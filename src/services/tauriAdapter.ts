@@ -4,6 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { demoAdapter } from "./demoAdapter";
 import type {
   AppSettings,
+  AudioJobOptions,
   EngineCapability,
   HistoryItem,
   ImageJobOptions,
@@ -69,6 +70,39 @@ export const tauriAdapter: JettKitService = {
     return null;
   },
 
+  async pickAudioFile(): Promise<string | null> {
+    const selected = await open({
+      multiple: false,
+      directory: false,
+      filters: [
+        {
+          name: "Audio (MP3, WAV, FLAC, M4A, OGG)",
+          extensions: ["mp3", "wav", "flac", "aac", "m4a", "ogg", "opus"],
+        },
+      ],
+    });
+    if (typeof selected === "string") return selected;
+    return null;
+  },
+
+  async pickAudioFiles(): Promise<string[]> {
+    const selected = await open({
+      multiple: true,
+      directory: false,
+      filters: [
+        {
+          name: "Audio (MP3, WAV, FLAC, M4A, OGG)",
+          extensions: ["mp3", "wav", "flac", "aac", "m4a", "ogg", "opus"],
+        },
+      ],
+    });
+    if (Array.isArray(selected)) {
+      return selected.filter((item): item is string => typeof item === "string");
+    }
+    if (typeof selected === "string") return [selected];
+    return [];
+  },
+
   async pickOutputFolder(defaultDir?: string): Promise<string | null> {
     const selected = await open({
       multiple: false,
@@ -99,6 +133,35 @@ export const tauriAdapter: JettKitService = {
       request: {
         sourcePath,
         options,
+      },
+    });
+  },
+
+  async enqueueAudioJob(
+    sourcePath: string,
+    options: AudioJobOptions
+  ): Promise<JobItem> {
+    const sampleRateHz = options.sampleRate.includes("96")
+      ? 96_000
+      : options.sampleRate.includes("44.1")
+        ? 44_100
+        : 48_000;
+    const channels = options.channels === "Mono" ? 1 : 2;
+    return invoke<JobItem>("enqueue_audio_job", {
+      request: {
+        sourcePath,
+        options: {
+          mode: options.mode,
+          format: options.format,
+          bitrateKbps: options.bitrateKbps,
+          sampleRateHz,
+          channels,
+          startSec: options.mode === "trim" ? options.startSec : undefined,
+          endSec: options.mode === "trim" ? options.endSec : undefined,
+          mergePaths: options.mode === "merge" ? options.mergePaths : undefined,
+          normalize: options.normalize ?? false,
+          outputDir: options.outputDir,
+        },
       },
     });
   },

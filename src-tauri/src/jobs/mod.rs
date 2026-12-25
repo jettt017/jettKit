@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use tokio::sync::mpsc;
 
+use crate::engines::audio::{process_audio, AudioEngineError, AudioJobOptions};
 use crate::engines::ffmpeg::{ActiveProcessRegistry, HardwareAccelMode};
 use crate::engines::image::{convert_image, ImageConvertOptions, ImageEngineError};
 use crate::engines::video::{process_video, VideoEngineError, VideoJobOptions};
@@ -184,6 +185,7 @@ impl JobManager {
 enum UnifiedJobResult {
     Image(Result<crate::engines::image::ImageConvertOutput, ImageEngineError>),
     Video(Result<crate::engines::video::VideoProcessOutput, VideoEngineError>),
+    Audio(Result<crate::engines::audio::AudioProcessOutput, AudioEngineError>),
 }
 
 fn read_hw_accel_mode(storage: &Storage) -> HardwareAccelMode {
@@ -346,6 +348,68 @@ async fn process_single_job(
             ))),
         };
         UnifiedJobResult::Video(vid_res)
+    } else if matches!(
+        job.operation.as_str(),
+        "audio_convert" | "audio_compress" | "audio_trim" | "audio_merge"
+    ) {
+        let parsed_options: Result<AudioJobOptions, _> = serde_json::from_str(&job.options_json);
+        let aud_res = match parsed_options {
+            Ok(mut opts) => {
+                opts.output_dir = job.output_dir.clone();
+                let source_path = PathBuf::from(&job.source_path);
+                let job_id_owned = job_id.to_string();
+                let flag_clone = Arc::clone(&cancel_flag);
+                let storage_clone = Arc::clone(storage);
+                let sink_clone = Arc::clone(sink);
+                let registry_clone = active_processes.clone();
+
+                tokio::task::spawn_blocking(move || {
+                    let mut last_emit = Instant::now() - Duration::from_secs(1);
+                    process_audio(
+                        &job_id_owned,
+                        &source_path,
+                        &opts,
+                        &flag_clone,
+                        Some(&registry_clone),
+                        |stage, progress, eta_sec| {
+                            let status = if stage.starts_with("Validating") {
+                                "validating"
+                            } else {
+                                "running"
+                            };
+                            let _ = storage_clone.update_job_state(
+                                &job_id_owned,
+                                status,
+                                stage,
+                                progress,
+                                eta_sec,
+                                None,
+                                None,
+                            );
+                            if last_emit.elapsed() >= Duration::from_millis(120)
+                                || progress.unwrap_or(0) >= 95
+                            {
+                                last_emit = Instant::now();
+                                sink_clone.emit_progress(JobProgressEvent {
+                                    id: job_id_owned.clone(),
+                                    status: status.to_string(),
+                                    stage_label: stage.to_string(),
+                                    progress,
+                                    eta_sec,
+                                });
+                            }
+                        },
+                    )
+                })
+                .await
+                .unwrap_or_else(|e| Err(AudioEngineError::Validation(e.to_string())))
+            }
+            Err(e) => Err(AudioEngineError::InvalidOptions(format!(
+                "Invalid audio job options: {}",
+                e
+            ))),
+        };
+        UnifiedJobResult::Audio(aud_res)
     } else {
         UnifiedJobResult::Image(Err(ImageEngineError::UnsupportedFormat(
             job.operation.clone(),
@@ -380,7 +444,8 @@ async fn process_single_job(
             );
         }
         UnifiedJobResult::Image(Err(ImageEngineError::Cancelled))
-        | UnifiedJobResult::Video(Err(VideoEngineError::Cancelled)) => {
+        | UnifiedJobResult::Video(Err(VideoEngineError::Cancelled))
+        | UnifiedJobResult::Audio(Err(AudioEngineError::Cancelled)) => {
             let _ = storage.update_job_state(
                 job_id,
                 "cancelled",
@@ -441,6 +506,43 @@ async fn process_single_job(
             let error_code = match &err {
                 VideoEngineError::OutputDir(_) => "output_folder_unavailable",
                 VideoEngineError::InvalidOptions(_) => "decode_error",
+                _ => "unknown",
+            };
+            let _ = storage.update_job_state(
+                job_id,
+                "failed",
+                "Failed",
+                None,
+                None,
+                Some(&err.to_string()),
+                Some(error_code),
+            );
+        }
+        UnifiedJobResult::Audio(Ok(out)) => {
+            let output_id = format!("out-{}", uuid::Uuid::new_v4());
+            let _ = storage.record_output(
+                &output_id,
+                job_id,
+                &out.output_name,
+                &out.output_path.display().to_string(),
+                &job.output_dir,
+                out.output_bytes,
+                None,
+            );
+            let _ = storage.update_job_state(
+                job_id,
+                "completed",
+                "Completed",
+                Some(100),
+                Some(0),
+                None,
+                None,
+            );
+        }
+        UnifiedJobResult::Audio(Err(err)) => {
+            let error_code = match &err {
+                AudioEngineError::OutputDir(_) => "output_folder_unavailable",
+                AudioEngineError::InvalidOptions(_) => "decode_error",
                 _ => "unknown",
             };
             let _ = storage.update_job_state(

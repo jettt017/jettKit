@@ -19,17 +19,9 @@ import {
 import audioGlassIcon from "../../assets/icons/audio-glass.webp";
 import { GlassSelect } from "../../components/GlassSelect";
 import { formatBytes, getJettKitService } from "../../services";
-import type { InspectedInput } from "../../services/types";
+import type { AudioJobOptions, InspectedInput } from "../../services/types";
 
-export interface AudioJobOptions {
-  mode: "trim" | "convert" | "compress" | "merge";
-  format: "wav" | "mp3" | "flac" | "aac";
-  sampleRate: string;
-  channels: "Stereo" | "Mono";
-  startSec: number;
-  endSec: number;
-  outputDir: string;
-}
+export type { AudioJobOptions };
 
 interface AudioStudioViewProps {
   activeInput: InspectedInput | null;
@@ -53,15 +45,19 @@ export function AudioStudioView({
   onEnqueueAudioDemo,
 }: AudioStudioViewProps) {
   const service = getJettKitService();
+  const isNative = service.mode === "native";
   const fileRef = useRef<HTMLInputElement>(null);
   const audioElRef = useRef<HTMLAudioElement>(null);
 
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [mode, setMode] = useState<AudioJobOptions["mode"]>("trim");
-  const [format, setFormat] = useState<AudioJobOptions["format"]>("wav");
+  const [format, setFormat] = useState<AudioJobOptions["format"]>("mp3");
+  const [bitrateKbps, setBitrateKbps] = useState<number>(192);
   const [sampleRate, setSampleRate] = useState("48.0 kHz");
   const [channels, setChannels] = useState<"Stereo" | "Mono">("Stereo");
+  const [normalize, setNormalize] = useState(false);
+  const [mergePaths, setMergePaths] = useState<string[]>([]);
   const [outputDir, setOutputDir] = useState(defaultOutputDir);
   const [validationError, setValidationError] = useState<string | null>(null);
 
@@ -121,11 +117,70 @@ export function AudioStudioView({
     return () => window.clearInterval(id);
   }, [isPlaying, objectUrl, mode, startSec, endSec, durationSec]);
 
+  const handleBrowseNativeOrFile = async () => {
+    if (isNative && service.pickAudioFile && service.inspectPath) {
+      try {
+        const selectedPath = await service.pickAudioFile();
+        if (!selectedPath) return;
+        const inspected = await service.inspectPath(selectedPath);
+        if (inspected.kind !== "audio") {
+          setValidationError(
+            `Unsupported file "${inspected.name}". Please select a WAV, MP3, FLAC, M4A, or OGG audio file.`
+          );
+          return;
+        }
+        if (objectUrl) {
+          URL.revokeObjectURL(objectUrl);
+          setObjectUrl(null);
+        }
+        onSelectInput(inspected);
+        setMergePaths([]);
+        setValidationError(null);
+      } catch (err) {
+        setValidationError(
+          err instanceof Error ? err.message : "Failed to inspect selected audio."
+        );
+      }
+      return;
+    }
+    fileRef.current?.click();
+  };
+
+  const handleAddMergeFiles = async () => {
+    if (isNative && service.pickAudioFiles) {
+      try {
+        const picked = await service.pickAudioFiles();
+        if (picked.length > 0) {
+          setMergePaths((prev) => {
+            const set = new Set([...prev, ...picked]);
+            if (activeInput?.path) set.delete(activeInput.path);
+            return Array.from(set);
+          });
+          setValidationError(null);
+        }
+      } catch (err) {
+        setValidationError(
+          err instanceof Error ? err.message : "Failed to pick additional audio files."
+        );
+      }
+    }
+  };
+
+  const handleBrowseOutputFolder = async () => {
+    if (!isNative || !service.pickOutputFolder) return;
+    try {
+      const picked = await service.pickOutputFolder(outputDir);
+      if (picked) setOutputDir(picked);
+    } catch {
+      // Ignore cancelled folder dialog
+    }
+  };
+
   const handleFilePicked = async (file: File) => {
     const inspected = await service.inspectFile(file);
     if (inspected.kind !== "audio") {
       setValidationError(
-        `Unsupported file "${file.name}". Please select a WAV, MP3, FLAC, AAC, or M4A audio file.`
+        `Unsupported file "${file.name}". Please select a WAV, MP3, FLAC, M4A, or OGG audio file.`
       );
       return;
     }
@@ -183,16 +238,27 @@ export function AudioStudioView({
   const rangeValid = startSec >= 0 && startSec < endSec && endSec <= durationSec;
   const selectedDuration = rangeValid ? endSec - startSec : 0;
 
+  const isLossyFormat = format === "mp3" || format === "m4a" || format === "ogg";
+  const effectiveDuration =
+    mode === "trim" && rangeValid ? selectedDuration : Math.max(1, durationSec);
+
   const estimatedBytes = activeInput
-    ? Math.max(
-        40_000,
-        Math.round(
-          activeInput.sizeBytes *
-            (mode === "trim" && rangeValid ? selectedDuration / Math.max(1, durationSec) : 1) *
-            (format === "mp3" ? 0.18 : format === "aac" ? 0.16 : format === "flac" ? 0.58 : 1)
+    ? isLossyFormat
+      ? Math.max(16_000, Math.round((bitrateKbps * 1000 * effectiveDuration) / 8))
+      : Math.max(
+          40_000,
+          Math.round(
+            activeInput.sizeBytes *
+              (mode === "trim" && rangeValid ? selectedDuration / Math.max(1, durationSec) : 1) *
+              (format === "flac" ? 0.58 : 1)
+          )
         )
-      )
     : 0;
+
+  const savingsPct =
+    activeInput && activeInput.sizeBytes > 0
+      ? Math.round(((activeInput.sizeBytes - estimatedBytes) / activeInput.sizeBytes) * 100)
+      : 0;
 
   const handleSubmit = () => {
     if (!activeInput) return;
@@ -204,14 +270,21 @@ export function AudioStudioView({
       setValidationError("Ensure 0 ≤ start time < end time ≤ audio duration.");
       return;
     }
+    if (mode === "merge" && isNative && mergePaths.length === 0) {
+      setValidationError("Select at least one additional audio file to merge.");
+      return;
+    }
     setValidationError(null);
     onEnqueueAudioDemo(activeInput, {
       mode,
       format,
       sampleRate,
+      bitrateKbps: isLossyFormat ? bitrateKbps : undefined,
       channels,
       startSec,
       endSec,
+      mergePaths: mode === "merge" ? mergePaths : undefined,
+      normalize,
       outputDir,
     });
   };
@@ -230,7 +303,7 @@ export function AudioStudioView({
       <input
         ref={fileRef}
         type="file"
-        accept="audio/*,.wav,.mp3,.flac,.aac,.m4a"
+        accept="audio/*,.wav,.mp3,.flac,.aac,.m4a,.ogg"
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];
@@ -292,20 +365,22 @@ export function AudioStudioView({
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <button
               type="button"
-              onClick={() => fileRef.current?.click()}
+              onClick={() => void handleBrowseNativeOrFile()}
               className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-[12px] bg-[var(--accent-primary)] px-5 text-[14px] font-semibold text-[var(--accent-primary-fg)] transition-opacity hover:opacity-90"
             >
               <Upload className="h-4 w-4" aria-hidden="true" />
               <span>Browse files</span>
             </button>
-            <button
-              type="button"
-              onClick={handleLoadSample}
-              className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-[12px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 text-[14px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
-            >
-              <Sparkles className="h-4 w-4 text-orange-500" aria-hidden="true" />
-              <span>Load sample audio (Demo)</span>
-            </button>
+            {!isNative && (
+              <button
+                type="button"
+                onClick={handleLoadSample}
+                className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-[12px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 text-[14px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
+              >
+                <Sparkles className="h-4 w-4 text-orange-500" aria-hidden="true" />
+                <span>Load sample audio (Demo)</span>
+              </button>
+            )}
           </div>
         </section>
       ) : (
@@ -333,7 +408,7 @@ export function AudioStudioView({
             <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
-                onClick={() => fileRef.current?.click()}
+                onClick={() => void handleBrowseNativeOrFile()}
                 className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/90 px-3.5 text-[13px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface)]"
               >
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -527,13 +602,19 @@ export function AudioStudioView({
                       Output preview
                     </h3>
                     <p className="text-[13px] text-[var(--text-secondary)]">
-                      {mode === "trim" ? "Trimmed audio segment" : `${actionLabel} preset`} (Demo)
+                      {mode === "trim" ? "Trimmed audio segment" : `${actionLabel} preset`}
+                      {!isNative ? " (Demo)" : ""}
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-1.5 text-[12px]">
                     <span className="rounded-md bg-[var(--bg-elevated)] px-2.5 py-1 font-medium uppercase">
                       {format}
                     </span>
+                    {isLossyFormat && (
+                      <span className="rounded-md bg-[var(--bg-elevated)] px-2.5 py-1 font-medium">
+                        {bitrateKbps} kbps
+                      </span>
+                    )}
                     <span className="rounded-md bg-[var(--bg-elevated)] px-2.5 py-1 font-medium">
                       {sampleRate}
                     </span>
@@ -553,6 +634,11 @@ export function AudioStudioView({
                       <strong className="text-[var(--text-primary)]">
                         ~{formatBytes(estimatedBytes)}
                       </strong>
+                      {savingsPct > 0 && (
+                        <span className="ml-1.5 font-medium text-emerald-600 dark:text-emerald-400">
+                          (-{savingsPct}%)
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -616,6 +702,42 @@ export function AudioStudioView({
                   </div>
                 )}
 
+                {/* Merge extra files (Merge mode) */}
+                {mode === "merge" && isNative && (
+                  <div className="space-y-2 rounded-[14px] bg-[var(--bg-elevated)]/70 p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[13px] font-medium text-[var(--text-secondary)]">
+                        Additional tracks ({mergePaths.length})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void handleAddMergeFiles()}
+                        className="cursor-pointer rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[12px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                      >
+                        + Add files
+                      </button>
+                    </div>
+                    {mergePaths.length > 0 && (
+                      <ul className="max-h-24 space-y-1 overflow-y-auto text-[12px] text-[var(--text-secondary)]">
+                        {mergePaths.map((p) => (
+                          <li key={p} className="flex items-center justify-between gap-2 truncate">
+                            <span className="truncate">{p.split(/[\\/]/).pop()}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setMergePaths((prev) => prev.filter((item) => item !== p))
+                              }
+                              className="shrink-0 cursor-pointer text-rose-500 hover:underline"
+                            >
+                              Remove
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+
                 {/* Single Format Selector */}
                 <div className="flex items-center justify-between gap-3">
                   <label htmlFor="aud-format" className="text-[14px] font-medium text-[var(--text-secondary)]">
@@ -629,13 +751,39 @@ export function AudioStudioView({
                     className="w-44"
                     align="right"
                     options={[
+                      { value: "mp3", label: "MP3" },
                       { value: "wav", label: "WAV (Lossless)" },
-                      { value: "mp3", label: "MP3 (320 kbps)" },
                       { value: "flac", label: "FLAC (Lossless)" },
-                      { value: "aac", label: "AAC (256 kbps)" },
+                      { value: "m4a", label: "M4A (AAC)" },
+                      { value: "ogg", label: "OGG (Vorbis)" },
                     ]}
                   />
                 </div>
+
+                {/* Bitrate (for lossy formats) */}
+                {isLossyFormat && (
+                  <div className="flex items-center justify-between gap-3">
+                    <label htmlFor="aud-br" className="text-[14px] font-medium text-[var(--text-secondary)]">
+                      Bitrate
+                    </label>
+                    <GlassSelect
+                      id="aud-br"
+                      ariaLabel="Bitrate"
+                      value={String(bitrateKbps)}
+                      onChange={(val) => setBitrateKbps(Number(val))}
+                      className="w-44"
+                      align="right"
+                      options={[
+                        { value: "64", label: "64 kbps" },
+                        { value: "96", label: "96 kbps" },
+                        { value: "128", label: "128 kbps" },
+                        { value: "192", label: "192 kbps" },
+                        { value: "256", label: "256 kbps" },
+                        { value: "320", label: "320 kbps" },
+                      ]}
+                    />
+                  </div>
+                )}
 
                 {/* Sample Rate */}
                 <div className="flex items-center justify-between gap-3">
@@ -676,6 +824,17 @@ export function AudioStudioView({
                   />
                 </div>
 
+                {/* Normalize Loudness */}
+                <label className="flex cursor-pointer items-center justify-between gap-3 text-[13px] font-medium text-[var(--text-secondary)]">
+                  <span>Normalize loudness</span>
+                  <input
+                    type="checkbox"
+                    checked={normalize}
+                    onChange={(e) => setNormalize(e.target.checked)}
+                    className="h-4 w-4 cursor-pointer accent-orange-500"
+                  />
+                </label>
+
                 {/* Output Folder */}
                 <div>
                   <label htmlFor="aud-out" className="text-[13px] font-medium text-[var(--text-secondary)]">
@@ -690,6 +849,15 @@ export function AudioStudioView({
                       onChange={(e) => setOutputDir(e.target.value)}
                       className="w-full bg-transparent text-[13px] text-[var(--text-primary)] focus:outline-none"
                     />
+                    {isNative && (
+                      <button
+                        type="button"
+                        onClick={() => void handleBrowseOutputFolder()}
+                        className="shrink-0 cursor-pointer rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      >
+                        Browse
+                      </button>
+                    )}
                   </div>
                 </div>
 

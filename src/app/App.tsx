@@ -809,7 +809,26 @@ export function App() {
     options: AudioJobOptions
   ) => {
     if (isNative) {
-      showToast("Audio Studio native processing is scheduled for Phase 3.");
+      if (!service.enqueueAudioJob) return;
+      void service
+        .enqueueAudioJob(input.path, options)
+        .then((created) => {
+          setJobs((prev) => {
+            const exists = prev.some((j) => j.id === created.id);
+            return exists
+              ? prev.map((j) => (j.id === created.id ? created : j))
+              : [created, ...prev];
+          });
+          setActiveRoute("queue");
+          showToast("Audio task added to native Queue.");
+        })
+        .catch((err) => {
+          showToast(
+            err instanceof Error
+              ? `Cannot enqueue audio task: ${err.message}`
+              : "Cannot enqueue audio task."
+          );
+        });
       return;
     }
     const baseName = input.name.replace(/\.[^.]+$/, "");

@@ -36,6 +36,9 @@ export type JobOperation =
   | "video_trim"
   | "video_extract_audio"
   | "audio_convert"
+  | "audio_compress"
+  | "audio_trim"
+  | "audio_merge"
   | "pdf_merge"
   | "media_download";
 
@@ -77,6 +80,19 @@ export interface VideoJobOptions {
   audioBitrateKbps: number;
   trimStartSec?: number;
   trimEndSec?: number;
+  outputDir: string;
+}
+
+export interface AudioJobOptions {
+  mode: "trim" | "convert" | "compress" | "merge";
+  format: "wav" | "mp3" | "flac" | "m4a" | "ogg";
+  sampleRate: string;
+  bitrateKbps?: number;
+  channels: "Stereo" | "Mono";
+  startSec: number;
+  endSec: number;
+  mergePaths?: string[];
+  normalize?: boolean;
   outputDir: string;
 }
 
@@ -168,9 +184,12 @@ export interface JettKitService {
   inspectPath?(path: string): Promise<InspectedInput>;
   pickImageFile?(): Promise<string | null>;
   pickVideoFile?(): Promise<string | null>;
+  pickAudioFile?(): Promise<string | null>;
+  pickAudioFiles?(): Promise<string[]>;
   pickOutputFolder?(defaultDir?: string): Promise<string | null>;
   enqueueImageJob?(sourcePath: string, options: ImageJobOptions): Promise<JobItem>;
   enqueueVideoJob?(sourcePath: string, options: VideoJobOptions): Promise<JobItem>;
+  enqueueAudioJob?(sourcePath: string, options: AudioJobOptions): Promise<JobItem>;
   listJobs?(): Promise<JobItem[]>;
   cancelJob?(jobId: string): Promise<JobItem>;
   retryJob?(jobId: string, newOutputDir?: string): Promise<JobItem>;

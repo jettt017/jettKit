@@ -4,6 +4,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
+use crate::engines::audio::AudioJobOptions;
 use crate::engines::ffmpeg::{get_ffmpeg_binaries, probe_media};
 use crate::engines::image::{inspect_image, ImageConvertOptions};
 use crate::engines::video::VideoJobOptions;
@@ -60,6 +61,13 @@ pub struct EnqueueVideoJobRequest {
     pub options: VideoJobOptions,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EnqueueAudioJobRequest {
+    pub source_path: String,
+    pub options: AudioJobOptions,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettingsDto {
@@ -93,7 +101,7 @@ pub fn get_capabilities() -> Vec<EngineCapability> {
             version: bins.version.clone(),
             status: "connected".to_string(),
             notes: Some(
-                "Local PATH binary detected (Video Studio native active; Audio Studio in Milestone 3.4)"
+                "Local PATH binary detected (Video Studio & Audio Studio native active)"
                     .to_string(),
             ),
         },
@@ -451,6 +459,80 @@ pub fn enqueue_video_job(
             mime_type: "video/mp4".to_string(),
             width: probed.width,
             height: probed.height,
+            has_alpha: None,
+        },
+    };
+
+    state.jobs.enqueue(&new_job).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn enqueue_audio_job(
+    state: State<'_, AppState>,
+    request: EnqueueAudioJobRequest,
+) -> Result<JobRecord, String> {
+    if get_ffmpeg_binaries().is_none() {
+        return Err(
+            "FFmpeg/FFprobe not found in Windows PATH. Please install FFmpeg to use Audio Studio."
+                .to_string(),
+        );
+    }
+
+    let source_pb = PathBuf::from(&request.source_path);
+    if !source_pb.exists() {
+        return Err(format!("Audio file not found: {}", request.source_path));
+    }
+
+    let probed = probe_media(&source_pb).map_err(|e| e.to_string())?;
+    if !probed.has_audio {
+        return Err("Selected file does not contain an audio stream.".to_string());
+    }
+
+    let name = source_pb
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("audio.wav")
+        .to_string();
+
+    let mode = request.options.mode.trim().to_ascii_lowercase();
+    let fmt_upper = request.options.format.trim().to_ascii_uppercase();
+    let (operation, operation_label) = match mode.as_str() {
+        "convert" => ("audio_convert", format!("Convert audio to {}", fmt_upper)),
+        "compress" => ("audio_compress", format!("Compress audio ({})", fmt_upper)),
+        "trim" => ("audio_trim", format!("Trim audio ({})", fmt_upper)),
+        "merge" => ("audio_merge", format!("Merge audio ({})", fmt_upper)),
+        other => {
+            return Err(format!("Unsupported audio mode: {}", other));
+        }
+    };
+
+    let output_dir = if request.options.output_dir.trim().is_empty() {
+        default_output_dir().display().to_string()
+    } else {
+        request.options.output_dir.clone()
+    };
+
+    let mut normalized_options = request.options.clone();
+    normalized_options.mode = mode;
+    normalized_options.output_dir = output_dir.clone();
+    let options_json = serde_json::to_string(&normalized_options).map_err(|e| e.to_string())?;
+
+    let job_id = format!("job-{}", uuid::Uuid::new_v4());
+    let new_job = NewJob {
+        id: job_id,
+        title: name.clone(),
+        operation: operation.to_string(),
+        operation_label,
+        output_dir,
+        options_json,
+        input: NewJobInput {
+            id: format!("in-{}", uuid::Uuid::new_v4()),
+            source_name: name,
+            source_path: request.source_path,
+            size_bytes: probed.size_bytes,
+            mime_type: "audio/mpeg".to_string(),
+            width: None,
+            height: None,
             has_alpha: None,
         },
     };

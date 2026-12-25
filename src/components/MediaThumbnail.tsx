@@ -69,6 +69,33 @@ export const OPERATION_META: Record<
     selectedRowClass:
       "bg-amber-500/10 dark:bg-amber-400/12",
   },
+  audio_compress: {
+    label: "Audio Studio",
+    iconSrc: audioGlass,
+    bannerClass: "studio-banner-audio",
+    thumbGradient:
+      "from-amber-400/35 via-orange-400/25 to-sky-400/25 dark:from-amber-500/28 dark:via-orange-500/20 dark:to-sky-500/20",
+    selectedRowClass:
+      "bg-amber-500/10 dark:bg-amber-400/12",
+  },
+  audio_trim: {
+    label: "Audio Studio",
+    iconSrc: audioGlass,
+    bannerClass: "studio-banner-audio",
+    thumbGradient:
+      "from-amber-400/35 via-orange-400/25 to-sky-400/25 dark:from-amber-500/28 dark:via-orange-500/20 dark:to-sky-500/20",
+    selectedRowClass:
+      "bg-amber-500/10 dark:bg-amber-400/12",
+  },
+  audio_merge: {
+    label: "Audio Studio",
+    iconSrc: audioGlass,
+    bannerClass: "studio-banner-audio",
+    thumbGradient:
+      "from-amber-400/35 via-orange-400/25 to-sky-400/25 dark:from-amber-500/28 dark:via-orange-500/20 dark:to-sky-500/20",
+    selectedRowClass:
+      "bg-amber-500/10 dark:bg-amber-400/12",
+  },
   pdf_merge: {
     label: "PDF Studio",
     iconSrc: pdfGlass,
