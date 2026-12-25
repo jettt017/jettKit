@@ -1,9 +1,11 @@
 use std::fs;
+use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
-use image::{ColorType, ImageReader};
+use image::{ColorType, ImageFormat, ImageReader, Rgb, RgbImage};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -17,13 +19,13 @@ const MAX_PIXELS: u64 = 64_000_000; // 64 MP safety limit
 pub enum ImageEngineError {
     #[error("Source file not found: {0}")]
     SourceNotFound(String),
-    #[error("Unsupported image format for Phase 2 native conversion: {0}")]
+    #[error("Unsupported image format: {0}")]
     UnsupportedFormat(String),
     #[error("Image exceeds maximum pixel limit (64 MP): {0}x{1}")]
     TooLarge(u32, u32),
     #[error("Failed to decode image: {0}")]
     Decode(String),
-    #[error("Failed to encode WebP: {0}")]
+    #[error("Failed to encode image: {0}")]
     Encode(String),
     #[error("Output validation failed: {0}")]
     Validation(String),
@@ -127,10 +129,10 @@ pub fn inspect_image(path: &Path) -> Result<ImageInspectResult, ImageEngineError
     })
 }
 
-/// Converts a PNG (or supported raster image) to WebP while preserving RGBA alpha,
-/// writing to a temporary file in the target volume, validating the output, and
-/// atomically renaming to a non-colliding filename.
-pub fn convert_to_webp<F>(
+/// Converts a supported raster image to WebP, JPEG (with alpha flattening), or PNG (lossless),
+/// writing to a temporary file in the target volume, validating the output, and atomically
+/// renaming to a non-colliding filename.
+pub fn convert_image<F>(
     job_id: &str,
     source_path: &Path,
     options: &ImageConvertOptions,
@@ -140,11 +142,17 @@ pub fn convert_to_webp<F>(
 where
     F: FnMut(&str, u8),
 {
-    if options.target_format.to_lowercase() != "webp" {
-        return Err(ImageEngineError::UnsupportedFormat(
-            options.target_format.clone(),
-        ));
-    }
+    let normalized_fmt = options.target_format.trim().to_lowercase();
+    let (ext, expected_format) = match normalized_fmt.as_str() {
+        "webp" => ("webp", ImageFormat::WebP),
+        "jpeg" | "jpg" => ("jpg", ImageFormat::Jpeg),
+        "png" => ("png", ImageFormat::Png),
+        _ => {
+            return Err(ImageEngineError::UnsupportedFormat(
+                options.target_format.clone(),
+            ));
+        }
+    };
 
     if cancel_flag.load(Ordering::SeqCst) {
         return Err(ImageEngineError::Cancelled);
@@ -201,30 +209,68 @@ where
         return Err(ImageEngineError::Cancelled);
     }
 
-    on_progress("Encoding WebP (preserving RGBA)", 60);
-    let rgba = img.to_rgba8();
-    let (out_w, out_h) = rgba.dimensions();
-    let encoder = webp::Encoder::from_rgba(rgba.as_raw(), out_w, out_h);
-    let quality = options.quality.clamp(1, 100);
-    let webp_memory = if quality >= 100 {
-        encoder.encode_lossless()
-    } else {
-        encoder.encode(quality as f32)
+    let (out_w, out_h) = (img.width(), img.height());
+    let encoded_bytes: Vec<u8> = match expected_format {
+        ImageFormat::WebP => {
+            on_progress("Encoding WebP (preserving RGBA)", 60);
+            let rgba = img.to_rgba8();
+            let encoder = webp::Encoder::from_rgba(rgba.as_raw(), out_w, out_h);
+            let quality = options.quality.clamp(1, 100);
+            let webp_memory = if quality >= 100 {
+                encoder.encode_lossless()
+            } else {
+                encoder.encode(quality as f32)
+            };
+            if webp_memory.is_empty() {
+                return Err(ImageEngineError::Encode(
+                    "WebP encoder produced empty output".to_string(),
+                ));
+            }
+            webp_memory.to_vec()
+        }
+        ImageFormat::Jpeg => {
+            on_progress("Encoding JPEG (flattening alpha)", 60);
+            let bg = parse_hex_rgb(options.jpeg_background.as_deref());
+            let rgb = flatten_rgba_to_rgb(&img.to_rgba8(), bg);
+            let mut buf = Vec::new();
+            let quality = options.quality.clamp(1, 100);
+            let mut encoder = JpegEncoder::new_with_quality(&mut buf, quality);
+            encoder
+                .encode(rgb.as_raw(), out_w, out_h, ColorType::Rgb8.into())
+                .map_err(|e| ImageEngineError::Encode(e.to_string()))?;
+            if buf.is_empty() {
+                return Err(ImageEngineError::Encode(
+                    "JPEG encoder produced empty output".to_string(),
+                ));
+            }
+            buf
+        }
+        ImageFormat::Png => {
+            on_progress("Encoding PNG (lossless)", 60);
+            let mut buf = Vec::new();
+            img.write_to(&mut Cursor::new(&mut buf), ImageFormat::Png)
+                .map_err(|e| ImageEngineError::Encode(e.to_string()))?;
+            if buf.is_empty() {
+                return Err(ImageEngineError::Encode(
+                    "PNG encoder produced empty output".to_string(),
+                ));
+            }
+            buf
+        }
+        _ => {
+            return Err(ImageEngineError::UnsupportedFormat(
+                options.target_format.clone(),
+            ));
+        }
     };
-
-    if webp_memory.is_empty() {
-        return Err(ImageEngineError::Encode(
-            "WebP encoder produced empty output".to_string(),
-        ));
-    }
 
     if cancel_flag.load(Ordering::SeqCst) {
         return Err(ImageEngineError::Cancelled);
     }
 
-    let temp_path = temp_output_path(&output_dir, job_id, "webp");
+    let temp_path = temp_output_path(&output_dir, job_id, ext);
     on_progress("Writing temporary output", 80);
-    if let Err(e) = fs::write(&temp_path, &*webp_memory) {
+    if let Err(e) = fs::write(&temp_path, &encoded_bytes) {
         cleanup_temp_file(&temp_path);
         return Err(ImageEngineError::Io(e));
     }
@@ -234,10 +280,15 @@ where
         return Err(ImageEngineError::Cancelled);
     }
 
-    // Validate the written WebP file before committing
-    on_progress("Validating WebP output", 92);
-    let validation_res = validate_webp_file(&temp_path, out_w, out_h);
-    if let Err(err) = validation_res {
+    // Validate the written file before committing
+    let validate_label = match expected_format {
+        ImageFormat::WebP => "Validating WebP output",
+        ImageFormat::Jpeg => "Validating JPEG output",
+        ImageFormat::Png => "Validating PNG output",
+        _ => "Validating output",
+    };
+    on_progress(validate_label, 92);
+    if let Err(err) = validate_image_file(&temp_path, expected_format, out_w, out_h) {
         cleanup_temp_file(&temp_path);
         return Err(err);
     }
@@ -251,7 +302,7 @@ where
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("image");
-    let final_path = resolve_non_colliding_path(&output_dir, stem, "webp");
+    let final_path = resolve_non_colliding_path(&output_dir, stem, ext);
 
     if let Err(e) = fs::rename(&temp_path, &final_path) {
         cleanup_temp_file(&temp_path);
@@ -259,10 +310,11 @@ where
     }
 
     let output_bytes = fs::metadata(&final_path)?.len();
+    let default_name = format!("output.{}", ext);
     let output_name = final_path
         .file_name()
         .and_then(|n| n.to_str())
-        .unwrap_or("output.webp")
+        .unwrap_or(&default_name)
         .to_string();
 
     on_progress("Completed", 100);
@@ -276,11 +328,66 @@ where
     })
 }
 
-fn validate_webp_file(path: &Path, expected_w: u32, expected_h: u32) -> Result<(), ImageEngineError> {
+/// Backwards-compatible wrapper for WebP conversion (Phase 2 API).
+pub fn convert_to_webp<F>(
+    job_id: &str,
+    source_path: &Path,
+    options: &ImageConvertOptions,
+    cancel_flag: &AtomicBool,
+    on_progress: F,
+) -> Result<ImageConvertOutput, ImageEngineError>
+where
+    F: FnMut(&str, u8),
+{
+    if options.target_format.trim().to_lowercase() != "webp" {
+        return Err(ImageEngineError::UnsupportedFormat(
+            options.target_format.clone(),
+        ));
+    }
+    convert_image(job_id, source_path, options, cancel_flag, on_progress)
+}
+
+fn parse_hex_rgb(hex: Option<&str>) -> [u8; 3] {
+    let raw = match hex {
+        Some(s) => s.trim().trim_start_matches('#'),
+        None => return [255, 255, 255],
+    };
+    if raw.len() == 6 {
+        if let (Ok(r), Ok(g), Ok(b)) = (
+            u8::from_str_radix(&raw[0..2], 16),
+            u8::from_str_radix(&raw[2..4], 16),
+            u8::from_str_radix(&raw[4..6], 16),
+        ) {
+            return [r, g, b];
+        }
+    }
+    [255, 255, 255]
+}
+
+fn flatten_rgba_to_rgb(rgba: &image::RgbaImage, bg: [u8; 3]) -> RgbImage {
+    let (w, h) = rgba.dimensions();
+    let mut rgb = RgbImage::new(w, h);
+    for (x, y, px) in rgba.enumerate_pixels() {
+        let a = px[3] as u16;
+        let inv_a = 255 - a;
+        let r = ((px[0] as u16 * a + bg[0] as u16 * inv_a + 127) / 255) as u8;
+        let g = ((px[1] as u16 * a + bg[1] as u16 * inv_a + 127) / 255) as u8;
+        let b = ((px[2] as u16 * a + bg[2] as u16 * inv_a + 127) / 255) as u8;
+        rgb.put_pixel(x, y, Rgb([r, g, b]));
+    }
+    rgb
+}
+
+fn validate_image_file(
+    path: &Path,
+    expected_format: ImageFormat,
+    expected_w: u32,
+    expected_h: u32,
+) -> Result<(), ImageEngineError> {
     let meta = fs::metadata(path).map_err(|e| ImageEngineError::Validation(e.to_string()))?;
     if meta.len() == 0 {
         return Err(ImageEngineError::Validation(
-            "Output WebP file is 0 bytes".to_string(),
+            "Output image file is 0 bytes".to_string(),
         ));
     }
 
@@ -289,10 +396,11 @@ fn validate_webp_file(path: &Path, expected_w: u32, expected_h: u32) -> Result<(
         .with_guessed_format()
         .map_err(|e| ImageEngineError::Validation(e.to_string()))?;
 
-    if reader.format() != Some(image::ImageFormat::WebP) {
-        return Err(ImageEngineError::Validation(
-            "Output file header is not valid WebP".to_string(),
-        ));
+    if reader.format() != Some(expected_format) {
+        return Err(ImageEngineError::Validation(format!(
+            "Output file header does not match expected format {:?}",
+            expected_format
+        )));
     }
 
     let (w, h) = reader

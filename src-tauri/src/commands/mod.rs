@@ -77,7 +77,7 @@ pub fn get_capabilities() -> Vec<EngineCapability> {
             name: "Rust Image + WebP Engine".to_string(),
             version: Some("image 0.25 + webp 0.3".to_string()),
             status: "connected".to_string(),
-            notes: Some("Native PNG to WebP conversion with RGBA alpha preservation".to_string()),
+            notes: Some("Native WebP, JPEG (alpha fill), and PNG lossless conversion & resize".to_string()),
         },
         EngineCapability {
             id: "ffmpeg".to_string(),
@@ -215,12 +215,18 @@ pub fn enqueue_job(
     state: State<'_, AppState>,
     request: EnqueueImageJobRequest,
 ) -> Result<JobRecord, String> {
-    if request.options.target_format.to_lowercase() != "webp" {
-        return Err(
-            "Only WebP output is enabled in Phase 2. JPEG and PNG native output arrive in Phase 3."
-                .to_string(),
-        );
-    }
+    let normalized_fmt = request.options.target_format.trim().to_lowercase();
+    let format_label = match normalized_fmt.as_str() {
+        "webp" => "WebP",
+        "jpeg" | "jpg" => "JPEG",
+        "png" => "PNG",
+        _ => {
+            return Err(format!(
+                "Unsupported image target format: {}. Supported formats: WebP, JPEG, PNG.",
+                request.options.target_format
+            ));
+        }
+    };
 
     let source_pb = PathBuf::from(&request.source_path);
     let inspected = inspect_image(&source_pb).map_err(|e| e.to_string())?;
@@ -232,6 +238,7 @@ pub fn enqueue_job(
     };
 
     let mut normalized_options = request.options.clone();
+    normalized_options.target_format = normalized_fmt;
     normalized_options.output_dir = output_dir.clone();
     let options_json = serde_json::to_string(&normalized_options).map_err(|e| e.to_string())?;
 
@@ -240,7 +247,7 @@ pub fn enqueue_job(
         id: job_id,
         title: inspected.name.clone(),
         operation: "image_convert".to_string(),
-        operation_label: "Convert image to WebP".to_string(),
+        operation_label: format!("Convert image to {}", format_label),
         output_dir,
         options_json,
         input: NewJobInput {

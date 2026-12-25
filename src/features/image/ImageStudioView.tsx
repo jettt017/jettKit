@@ -501,27 +501,20 @@ export function ImageStudioView({
               <div className="space-y-4">
                 {/* Format Selector */}
                 <div className="grid grid-cols-3 gap-2">
-                  {(["webp", "jpeg", "png"] as const).map((fmt) => {
-                    const disabled = isNative && fmt !== "webp";
-                    return (
-                      <button
-                        key={fmt}
-                        type="button"
-                        disabled={disabled}
-                        title={disabled ? "Available in Phase 3" : undefined}
-                        onClick={() => !disabled && setTargetFormat(fmt)}
-                        className={`inline-flex h-10 items-center justify-center rounded-[11px] border text-[13px] font-semibold uppercase transition-colors ${
-                          disabled
-                            ? "cursor-not-allowed border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-muted)] opacity-50"
-                            : targetFormat === fmt
-                              ? "cursor-pointer border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]"
-                              : "cursor-pointer border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
-                        }`}
-                      >
-                        {fmt}
-                      </button>
-                    );
-                  })}
+                  {(["webp", "jpeg", "png"] as const).map((fmt) => (
+                    <button
+                      key={fmt}
+                      type="button"
+                      onClick={() => setTargetFormat(fmt)}
+                      className={`inline-flex h-10 cursor-pointer items-center justify-center rounded-[11px] border text-[13px] font-semibold uppercase transition-colors ${
+                        targetFormat === fmt
+                          ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                      }`}
+                    >
+                      {fmt}
+                    </button>
+                  ))}
                 </div>
 
                 {/* Quality Slider (lossy encoders only) */}

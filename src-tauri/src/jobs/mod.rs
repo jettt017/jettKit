@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use tokio::sync::mpsc;
 
-use crate::engines::image::{convert_to_webp, ImageConvertOptions, ImageEngineError};
+use crate::engines::image::{convert_image, ImageConvertOptions, ImageEngineError};
 use crate::storage::{JobRecord, NewJob, Storage, StorageError};
 
 #[derive(Debug, Clone, Serialize)]
@@ -187,7 +187,7 @@ async fn process_single_job(
 
                 tokio::task::spawn_blocking(move || {
                     let mut last_emit = Instant::now() - Duration::from_secs(1);
-                    convert_to_webp(
+                    convert_image(
                         &job_id_owned,
                         &source_path,
                         &opts,
