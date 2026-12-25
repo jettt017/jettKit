@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -6,61 +6,183 @@ import {
   ClipboardPaste,
   Clock,
   Download,
-  ExternalLink,
+  FileText,
   Film,
   FolderOpen,
   Link2,
   Loader2,
+  Lock,
   Music,
   Play,
   RotateCcw,
   SlidersHorizontal,
   Sparkles,
+  WifiOff,
   X,
 } from "lucide-react";
 import downloadGlassIcon from "../../assets/icons/download-glass.webp";
+import { GlassSelect } from "../../components/GlassSelect";
+import { DelayedSkeleton } from "../../components/motion/DelayedSkeleton";
 import { formatBytes, getJettKitService } from "../../services";
-import type { DownloaderMetadata, JobItem } from "../../services/types";
+import type {
+  DownloadAnalysisResult,
+  DownloadAudioFormat,
+  DownloadJobOptions,
+  DownloadQualityPresetId,
+  JobItem,
+} from "../../services/types";
 
 interface DownloaderViewProps {
   defaultOutputDir: string;
   downloadJobs: JobItem[];
-  onEnqueueDownloadDemo: (
-    meta: DownloaderMetadata,
-    formatLabel: string,
-    outputDir: string
-  ) => void;
+  onEnqueueDownload: (options: DownloadJobOptions) => void;
   onCancelJob: (id: string) => void;
   onRetryJob: (id: string) => void;
-  onOpenFolderDemo: (dir: string) => void;
+  onOpenFolder: (dir: string, fileName?: string) => void;
+  onOpenInStudio: (job: JobItem, target: "video" | "audio") => void;
 }
 
 type TestScenario = "ok" | "invalid" | "offline" | "private" | "restricted";
 
+interface ParsedErrorInfo {
+  code: string | null;
+  title: string;
+  message: string;
+  canRetry: boolean;
+}
+
+const AUDIO_FORMAT_OPTIONS = [
+  { value: "mp3" as const, label: "MP3 (Universal)" },
+  { value: "m4a" as const, label: "M4A (AAC)" },
+  { value: "opus" as const, label: "Opus (Compact)" },
+];
+
+const PLATFORM_LABELS: Record<DownloadAnalysisResult["platform"], string> = {
+  youtube: "YouTube",
+  tiktok: "TikTok",
+  instagram: "Instagram",
+};
+
+function formatDuration(sec?: number): string {
+  if (!sec || !Number.isFinite(sec) || sec <= 0) return "—";
+  const total = Math.round(sec);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) {
+    return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+function formatSpeed(bytesPerSec?: number): string | null {
+  if (!bytesPerSec || !Number.isFinite(bytesPerSec) || bytesPerSec <= 0) return null;
+  if (bytesPerSec >= 1024 * 1024) {
+    return `${(bytesPerSec / (1024 * 1024)).toFixed(1)} MB/s`;
+  }
+  if (bytesPerSec >= 1024) {
+    return `${Math.round(bytesPerSec / 1024)} KB/s`;
+  }
+  return `${Math.round(bytesPerSec)} B/s`;
+}
+
+function formatEta(etaSec?: number): string | null {
+  if (etaSec === undefined || etaSec === null || !Number.isFinite(etaSec) || etaSec <= 0) {
+    return null;
+  }
+  const s = Math.round(etaSec);
+  if (s < 60) return `${s}s left`;
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}m ${rem}s left`;
+}
+
+function parseErrorMessage(raw: string): ParsedErrorInfo {
+  const match = raw.match(/^\[([a-z_]+)\]\s*(.+)$/i);
+  const code = match ? match[1].toLowerCase() : null;
+  const cleaned = match ? match[2].trim() : raw.trim();
+
+  switch (code) {
+    case "access_restricted":
+      return {
+        code,
+        title: "Login required or access restricted",
+        message: cleaned,
+        canRetry: false,
+      };
+    case "network_error":
+    case "timeout":
+      return {
+        code,
+        title: "Network connection issue",
+        message: cleaned,
+        canRetry: true,
+      };
+    case "engine_unavailable":
+      return {
+        code,
+        title: "Downloader engine unavailable",
+        message: cleaned,
+        canRetry: false,
+      };
+    case "invalid_url":
+    case "unsupported_platform":
+      return {
+        code,
+        title: "Unsupported or invalid link",
+        message: cleaned,
+        canRetry: false,
+      };
+    default:
+      return {
+        code,
+        title: "Unable to analyze link",
+        message: cleaned || "Failed to inspect URL.",
+        canRetry: true,
+      };
+  }
+}
+
+function isAudioFileName(fileName: string): boolean {
+  return /\.(mp3|m4a|opus|wav|flac|aac|ogg)$/i.test(fileName);
+}
+
 export function DownloaderView({
   defaultOutputDir,
   downloadJobs,
-  onEnqueueDownloadDemo,
+  onEnqueueDownload,
   onCancelJob,
   onRetryJob,
-  onOpenFolderDemo,
+  onOpenFolder,
+  onOpenInStudio,
 }: DownloaderViewProps) {
   const service = getJettKitService();
+  const isNative = service.mode === "native";
+
   const [url, setUrl] = useState("");
   const [scenario, setScenario] = useState<TestScenario>("ok");
   const [devMenuOpen, setDevMenuOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [metadata, setMetadata] = useState<DownloaderMetadata | null>(null);
-  const [selectedFormatId, setSelectedFormatId] = useState("1080p-mp4");
+  const [errorInfo, setErrorInfo] = useState<ParsedErrorInfo | null>(null);
+  const [analysis, setAnalysis] = useState<DownloadAnalysisResult | null>(null);
+  const [thumbFailed, setThumbFailed] = useState(false);
+  const [selectedQuality, setSelectedQuality] =
+    useState<DownloadQualityPresetId>("best_available");
+  const [audioFormat, setAudioFormat] = useState<DownloadAudioFormat>("mp3");
+  const [customFilename, setCustomFilename] = useState("");
   const [outputDir, setOutputDir] = useState(defaultOutputDir);
   const [duplicateNotice, setDuplicateNotice] = useState<string | null>(null);
 
+  useEffect(() => {
+    setOutputDir(defaultOutputDir);
+  }, [defaultOutputDir]);
+
   const handleUrlChange = (next: string) => {
     setUrl(next);
-    if (metadata) setMetadata(null);
-    if (error) setError(null);
+    if (analysis) setAnalysis(null);
+    if (errorInfo) setErrorInfo(null);
     if (duplicateNotice) setDuplicateNotice(null);
+    setThumbFailed(false);
   };
 
   const handlePaste = async () => {
@@ -71,53 +193,86 @@ export function DownloaderView({
         return;
       }
     } catch {
-      // Clipboard API may be blocked in non-HTTPS/headless context
+      // Clipboard API may be blocked in headless/non-HTTPS browser context
     }
-    handleUrlChange("https://www.youtube.com/watch?v=jettkit-demo");
+    if (!isNative) {
+      handleUrlChange("https://www.youtube.com/watch?v=jettkit-demo");
+    }
   };
 
   const handleAnalyze = async (overrideUrl?: string) => {
     const targetUrl = (overrideUrl ?? url).trim();
     if (!targetUrl) {
-      setError("Paste an HTTPS link from YouTube, TikTok, or Instagram first.");
+      setErrorInfo({
+        code: "invalid_url",
+        title: "Link required",
+        message: "Paste an HTTPS link from YouTube, TikTok, or Instagram first.",
+        canRetry: false,
+      });
       return;
     }
+
     setLoading(true);
-    setError(null);
-    setMetadata(null);
+    setErrorInfo(null);
+    setAnalysis(null);
     setDuplicateNotice(null);
+    setThumbFailed(false);
+
     try {
-      const result = await service.analyzeUrl(targetUrl, scenario);
-      setMetadata(result);
-      setSelectedFormatId(result.formats[0]?.id ?? "1080p-mp4");
+      if (!service.analyzeDownloadUrl) {
+        throw new Error("[engine_unavailable] Downloader analyzer is not available.");
+      }
+      const result = await service.analyzeDownloadUrl(targetUrl, scenario);
+      setAnalysis(result);
+      const firstId = result.formats[0]?.id ?? "best_available";
+      setSelectedQuality(firstId);
+      setCustomFilename("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to inspect URL.");
+      const raw = err instanceof Error ? err.message : String(err);
+      setErrorInfo(parseErrorMessage(raw));
     } finally {
       setLoading(false);
     }
   };
 
-  const selectedFormat = metadata?.formats.find((f) => f.id === selectedFormatId);
+  const handleBrowseOutputDir = async () => {
+    if (!service.pickOutputFolder) return;
+    const picked = await service.pickOutputFolder(outputDir);
+    if (picked) {
+      setOutputDir(picked);
+    }
+  };
+
+  const selectedFormat = analysis?.formats.find((f) => f.id === selectedQuality);
+  const isAudioMode = selectedQuality === "audio_only" || selectedFormat?.kind === "audio";
 
   const isDuplicateActive = Boolean(
-    metadata &&
+    analysis &&
       selectedFormat &&
       downloadJobs.some(
         (j) =>
-          j.sourceName === metadata.url &&
-          j.title.includes(selectedFormat.label) &&
+          j.sourceName === analysis.sanitizedUrl &&
           (j.status === "queued" || j.status === "running" || j.status === "validating")
       )
   );
 
   const handleStartDownload = () => {
-    if (!metadata || !selectedFormat) return;
+    if (!analysis || !selectedFormat) return;
     if (isDuplicateActive) {
-      setDuplicateNotice("This stream is already active in the queue.");
+      setDuplicateNotice("This media URL is already active in the download queue.");
       return;
     }
     setDuplicateNotice(null);
-    onEnqueueDownloadDemo(metadata, selectedFormat.label, outputDir);
+    onEnqueueDownload({
+      url: analysis.sanitizedUrl,
+      title: analysis.title,
+      mode: isAudioMode ? "audio_only" : "video",
+      quality: selectedFormat.id,
+      audioFormat,
+      customFilename: customFilename.trim() || undefined,
+      outputDir: outputDir.trim() || defaultOutputDir,
+      estimatedBytes: selectedFormat.estimatedSizeBytes,
+    });
   };
 
   return (
@@ -131,7 +286,7 @@ export function DownloaderView({
                 Paste a link
               </h2>
               <p className="mt-1.5 text-[15px] text-[var(--text-secondary)]">
-                Auto-detect and download authorized video, audio, or media streams in one step.
+                Analyze and download authorized video or audio streams locally with yt-dlp and FFmpeg.
               </p>
             </div>
 
@@ -196,70 +351,76 @@ export function DownloaderView({
               </button>
             </form>
 
-            {/* Quick sample & subtle developer scenario menu */}
+            {/* Supported platforms & Demo-only scenario controls */}
             <div className="flex flex-wrap items-center gap-3 text-[13px]">
-              <button
-                type="button"
-                onClick={() => {
-                  const sample = "https://www.youtube.com/watch?v=bali-at-dusk";
-                  handleUrlChange(sample);
-                  void handleAnalyze(sample);
-                }}
-                className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-[var(--text-secondary)] underline-offset-4 hover:text-[var(--text-primary)] hover:underline"
-              >
-                <Sparkles className="h-3.5 w-3.5 text-sky-500" aria-hidden="true" />
-                <span>Try sample link</span>
-              </button>
+              {!isNative && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const sample = "https://www.youtube.com/watch?v=bali-at-dusk";
+                      handleUrlChange(sample);
+                      void handleAnalyze(sample);
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-[var(--text-secondary)] underline-offset-4 hover:text-[var(--text-primary)] hover:underline"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-sky-500" aria-hidden="true" />
+                    <span>Try sample link (Demo)</span>
+                  </button>
+                  <span className="text-[var(--text-muted)]">·</span>
+                </>
+              )}
 
-              <span className="text-[var(--text-muted)]">·</span>
               <span className="text-[var(--text-muted)]">
-                Supports YouTube, TikTok, Instagram (HTTPS)
+                Supports YouTube, TikTok, Instagram (HTTPS · public media only)
               </span>
 
-              <div className="relative ml-auto">
-                <button
-                  type="button"
-                  onClick={() => setDevMenuOpen((v) => !v)}
-                  aria-expanded={devMenuOpen}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-[12px] text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface)]/70 hover:text-[var(--text-primary)]"
-                >
-                  <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Test scenario{scenario !== "ok" ? `: ${scenario}` : ""}</span>
-                </button>
+              {!isNative && (
+                <div className="relative ml-auto">
+                  <button
+                    type="button"
+                    onClick={() => setDevMenuOpen((v) => !v)}
+                    aria-expanded={devMenuOpen}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-[12px] text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface)]/70 hover:text-[var(--text-primary)]"
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Demo scenario{scenario !== "ok" ? `: ${scenario}` : ""}</span>
+                  </button>
 
-                {devMenuOpen && (
-                  <div className="solid-panel absolute right-0 top-9 z-20 w-52 rounded-[14px] p-1.5">
-                    {(
-                      [
-                        ["ok", "Valid stream"],
-                        ["invalid", "Invalid URL"],
-                        ["offline", "Network offline"],
-                        ["private", "Private media"],
-                        ["restricted", "Restricted access"],
-                      ] as const
-                    ).map(([id, label]) => (
-                      <button
-                        key={id}
-                        type="button"
-                        onClick={() => {
-                          setScenario(id);
-                          setDevMenuOpen(false);
-                        }}
-                        className={`flex w-full cursor-pointer items-center justify-between rounded-[10px] px-3 py-2 text-left text-[13px] transition-colors ${
-                          scenario === id
-                            ? "bg-[var(--nav-active-bg)] font-medium text-[var(--text-primary)]"
-                            : "text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]"
-                        }`}
-                      >
-                        <span>{label}</span>
-                        {scenario === id && (
-                          <CheckCircle2 className="h-3.5 w-3.5 text-sky-500" aria-hidden="true" />
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+                  {devMenuOpen && (
+                    <div className="solid-panel absolute right-0 top-9 z-20 w-52 rounded-[14px] p-1.5">
+                      {(
+                        [
+                          ["ok", "Valid stream"],
+                          ["invalid", "Invalid URL"],
+                          ["offline", "Network offline"],
+                          ["private", "Login required"],
+                          ["restricted", "Restricted access"],
+                        ] as const
+                      ).map(([id, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => {
+                            setScenario(id);
+                            setDevMenuOpen(false);
+                          }}
+                          className={`flex w-full cursor-pointer items-center justify-between rounded-[10px] px-3 py-2 text-left text-[13px] transition-colors ${
+                            scenario === id
+                              ? "bg-[var(--nav-active-bg)] font-medium text-[var(--text-primary)]"
+                              : "text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]"
+                          }`}
+                        >
+                          <span>{label}</span>
+                          {scenario === id && (
+                            <CheckCircle2 className="h-3.5 w-3.5 text-sky-500" aria-hidden="true" />
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -276,27 +437,35 @@ export function DownloaderView({
       </section>
 
       {/* Error State */}
-      {error && (
+      {errorInfo && (
         <div
           role="alert"
           className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-rose-500/30 bg-rose-500/10 px-5 py-4 text-[14px] text-rose-800 dark:text-rose-200"
         >
           <div className="flex items-start gap-3">
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            {errorInfo.code === "network_error" || errorInfo.code === "timeout" ? (
+              <WifiOff className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            ) : errorInfo.code === "access_restricted" ? (
+              <Lock className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            ) : (
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            )}
             <div>
-              <p className="font-semibold">Unable to analyze link</p>
-              <p className="mt-0.5 text-[13px] opacity-90">{error}</p>
+              <p className="font-semibold">{errorInfo.title}</p>
+              <p className="mt-0.5 text-[13px] opacity-90">{errorInfo.message}</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void handleAnalyze()}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] border border-rose-500/35 bg-[var(--bg-surface)] px-3 py-1.5 text-[13px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Retry</span>
-            </button>
+            {errorInfo.canRetry && (
+              <button
+                type="button"
+                onClick={() => void handleAnalyze()}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] border border-rose-500/35 bg-[var(--bg-surface)] px-3 py-1.5 text-[13px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Retry</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => handleUrlChange("")}
@@ -308,83 +477,145 @@ export function DownloaderView({
         </div>
       )}
 
-      {/* Loading Skeleton */}
-      {loading && (
-        <div
-          aria-live="polite"
-          className="studio-card flex flex-col gap-5 rounded-[22px] p-5 md:flex-row md:items-center"
-        >
-          <div className="h-36 w-full shrink-0 rounded-[16px] bg-[var(--bg-elevated)] md:w-64" />
-          <div className="flex-1 space-y-3">
-            <div className="h-6 w-2/3 rounded-lg bg-[var(--bg-elevated)]" />
-            <div className="h-4 w-1/2 rounded-lg bg-[var(--bg-elevated)]" />
-            <div className="flex gap-2 pt-1">
-              <div className="h-9 w-28 rounded-[10px] bg-[var(--bg-elevated)]" />
-              <div className="h-9 w-28 rounded-[10px] bg-[var(--bg-elevated)]" />
-              <div className="h-9 w-28 rounded-[10px] bg-[var(--bg-elevated)]" />
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Loading Skeleton (using JettKit motion system) */}
+      {loading && <DelayedSkeleton delayMs={150} variant="studio" />}
 
       {/* Analyzed Result Card */}
-      {metadata && !loading && (
+      {analysis && !loading && (
         <section className="studio-card rounded-[22px] p-5 md:p-6">
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-center">
-            {/* Thumbnail Preview (gradient, no external photo dependency) */}
-            <div className="relative flex h-40 w-full shrink-0 items-center justify-center overflow-hidden rounded-[16px] bg-gradient-to-br from-sky-500/80 via-indigo-500/75 to-amber-400/75 lg:w-[272px]">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-xs">
-                <Play className="ml-0.5 h-5 w-5 fill-current" aria-hidden="true" />
-              </div>
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+            {/* Thumbnail Preview */}
+            <div className="relative flex h-44 w-full shrink-0 items-center justify-center overflow-hidden rounded-[16px] bg-gradient-to-br from-sky-500/80 via-indigo-500/75 to-amber-400/75 lg:w-[276px]">
+              {analysis.thumbnailUrl && !thumbFailed ? (
+                <img
+                  src={analysis.thumbnailUrl}
+                  alt={analysis.title}
+                  onError={() => setThumbFailed(true)}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-xs">
+                  <Play className="ml-0.5 h-5 w-5 fill-current" aria-hidden="true" />
+                </div>
+              )}
               <span className="absolute bottom-2.5 right-2.5 rounded-md bg-black/70 px-2 py-0.5 text-[12px] font-medium text-white">
-                {metadata.durationLabel}
+                {formatDuration(analysis.durationSec)}
               </span>
-              <span className="absolute left-2.5 top-2.5 rounded-md bg-black/55 px-2 py-0.5 text-[11px] font-medium text-white">
-                {metadata.platform}
+              <span className="absolute left-2.5 top-2.5 rounded-md bg-black/60 px-2 py-0.5 text-[11px] font-medium text-white">
+                {PLATFORM_LABELS[analysis.platform]}
+                {analysis.isDemo ? " · Demo" : ""}
               </span>
             </div>
 
-            {/* Metadata & Format Selector */}
-            <div className="min-w-0 flex-1 space-y-3.5">
+            {/* Metadata & Stream Selector */}
+            <div className="min-w-0 flex-1 space-y-4">
               <div>
-                <h3 className="truncate text-[20px] font-bold tracking-tight text-[var(--text-primary)]">
-                  {metadata.title}
+                <h3 className="line-clamp-2 text-[20px] font-bold tracking-tight text-[var(--text-primary)]">
+                  {analysis.title}
                 </h3>
-                <p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">
-                  {metadata.channel} · {metadata.durationLabel}
+                <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
+                  {analysis.uploader ?? "Unknown creator"} · {formatDuration(analysis.durationSec)}
+                  {selectedFormat?.estimatedSizeBytes
+                    ? ` · Est. ${formatBytes(selectedFormat.estimatedSizeBytes)}`
+                    : ""}
                 </p>
               </div>
 
-              <div className="flex flex-wrap gap-2">
-                {metadata.formats.map((fmt) => {
-                  const isSelected = selectedFormatId === fmt.id;
-                  const isAudioOnly = fmt.container === "M4A";
-                  return (
-                    <button
-                      key={fmt.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedFormatId(fmt.id);
-                        setDuplicateNotice(null);
-                      }}
-                      className={`inline-flex cursor-pointer items-center gap-2 rounded-[11px] border px-3.5 py-2 text-[13px] transition-colors ${
-                        isSelected
-                          ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] font-semibold text-[var(--accent-primary-fg)]"
-                          : "border-[var(--border-subtle)] bg-[var(--bg-elevated)] font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)]"
-                      }`}
-                    >
-                      {isAudioOnly ? (
-                        <Music className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      ) : (
-                        <Film className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      )}
-                      <span>{fmt.label}</span>
-                      <span className="opacity-75">· {fmt.estimatedSizeLabel}</span>
-                    </button>
-                  );
-                })}
+              {/* Actual Available Qualities Only */}
+              <div className="space-y-2">
+                <p className="text-[12px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                  Available quality
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {analysis.formats.map((fmt) => {
+                    const isSelected = selectedQuality === fmt.id;
+                    const isAudioOpt = fmt.id === "audio_only" || fmt.kind === "audio";
+                    return (
+                      <button
+                        key={fmt.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedQuality(fmt.id);
+                          setDuplicateNotice(null);
+                        }}
+                        className={`inline-flex cursor-pointer items-center gap-2 rounded-[11px] border px-3.5 py-2 text-[13px] transition-colors ${
+                          isSelected
+                            ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] font-semibold text-[var(--accent-primary-fg)]"
+                            : "border-[var(--border-subtle)] bg-[var(--bg-elevated)] font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+                        }`}
+                      >
+                        {isAudioOpt ? (
+                          <Music className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        ) : (
+                          <Film className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        )}
+                        <span>{fmt.label}</span>
+                        {fmt.estimatedSizeBytes ? (
+                          <span className="opacity-75">
+                            · ~{formatBytes(fmt.estimatedSizeBytes)}
+                          </span>
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
+              {/* Format & Custom Filename Row */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="dl-format"
+                    className="block text-[12px] font-medium text-[var(--text-secondary)]"
+                  >
+                    Output format
+                  </label>
+                  {isAudioMode ? (
+                    <GlassSelect
+                      id="dl-format"
+                      ariaLabel="Audio output format"
+                      value={audioFormat}
+                      options={AUDIO_FORMAT_OPTIONS}
+                      onChange={setAudioFormat}
+                      className="w-full"
+                    />
+                  ) : (
+                    <div className="flex h-[38px] items-center justify-between rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-[13px] text-[var(--text-primary)]">
+                      <span className="font-medium">MP4 (H.264 + AAC)</span>
+                      {selectedFormat?.requiresFfmpegMerge && (
+                        <span className="text-[11px] text-[var(--text-muted)]">
+                          FFmpeg merge
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="dl-filename"
+                    className="block text-[12px] font-medium text-[var(--text-secondary)]"
+                  >
+                    Custom filename (optional)
+                  </label>
+                  <div className="flex h-[38px] items-center gap-2 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 focus-within:border-[var(--border-strong)]">
+                    <FileText
+                      className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="dl-filename"
+                      type="text"
+                      value={customFilename}
+                      onChange={(e) => setCustomFilename(e.target.value)}
+                      placeholder="Use media title"
+                      className="w-full bg-transparent text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Output Folder & Action Button */}
               <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center">
                 <div className="flex flex-1 items-center gap-2 rounded-[11px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2">
                   <FolderOpen
@@ -399,6 +630,15 @@ export function DownloaderView({
                     onChange={(e) => setOutputDir(e.target.value)}
                     className="w-full bg-transparent text-[13px] text-[var(--text-primary)] focus:outline-none"
                   />
+                  {isNative && service.pickOutputFolder && (
+                    <button
+                      type="button"
+                      onClick={() => void handleBrowseOutputDir()}
+                      className="shrink-0 cursor-pointer rounded-md px-2 py-0.5 text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                    >
+                      Browse
+                    </button>
+                  )}
                 </div>
 
                 <button
@@ -408,7 +648,13 @@ export function DownloaderView({
                   className="inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-[var(--accent-primary)] px-6 text-[14px] font-semibold text-[var(--accent-primary-fg)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   <Download className="h-4 w-4" aria-hidden="true" />
-                  <span>{isDuplicateActive ? "In Queue" : "Download"}</span>
+                  <span>
+                    {isDuplicateActive
+                      ? "In Queue"
+                      : isAudioMode
+                        ? `Download ${audioFormat.toUpperCase()}`
+                        : "Download video"}
+                  </span>
                 </button>
               </div>
 
@@ -451,9 +697,16 @@ export function DownloaderView({
               const isActive =
                 job.status === "queued" ||
                 job.status === "running" ||
-                job.status === "validating";
+                job.status === "validating" ||
+                job.status === "cancelling";
               const isDone = job.status === "completed";
-              const isFailed = job.status === "failed" || job.status === "cancelled";
+              const isFailed =
+                job.status === "failed" ||
+                job.status === "cancelled" ||
+                job.status === "interrupted";
+              const isAudioOutput = isAudioFileName(job.outputName);
+              const speedText = formatSpeed(job.speedBytesPerSec);
+              const etaText = formatEta(job.etaSec);
 
               return (
                 <div
@@ -461,87 +714,120 @@ export function DownloaderView({
                   className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="flex min-w-0 items-center gap-3.5">
-                    <div className="flex h-11 w-16 shrink-0 items-center justify-center rounded-[10px] bg-gradient-to-br from-sky-500/30 to-indigo-500/30 text-[var(--text-primary)]">
-                      <Film className="h-4 w-4" aria-hidden="true" />
+                    <div className="flex h-11 w-14 shrink-0 items-center justify-center rounded-[10px] bg-gradient-to-br from-sky-500/25 to-indigo-500/25 text-[var(--text-primary)]">
+                      {isAudioOutput ? (
+                        <Music className="h-4 w-4" aria-hidden="true" />
+                      ) : (
+                        <Film className="h-4 w-4" aria-hidden="true" />
+                      )}
                     </div>
                     <div className="min-w-0">
                       <p className="truncate text-[14px] font-semibold text-[var(--text-primary)]">
-                        {job.outputName}
+                        {job.outputName || job.title}
                       </p>
                       <p className="truncate text-[13px] text-[var(--text-secondary)]">
-                        {job.title} · {formatBytes(job.outputBytes ?? job.inputBytes)}
+                        {job.operationLabel ?? job.stageLabel}
+                        {(job.outputBytes ?? job.inputBytes) > 0
+                          ? ` · ${formatBytes(job.outputBytes ?? job.inputBytes)}`
+                          : ""}
+                        {job.isDemo ? " · Demo" : ""}
                       </p>
+                      {isActive && (speedText || etaText || job.stageLabel) && (
+                        <p className="mt-0.5 truncate text-[12px] text-[var(--text-muted)]">
+                          {[job.stageLabel, speedText, etaText].filter(Boolean).join(" · ")}
+                        </p>
+                      )}
+                      {job.status === "failed" && job.errorMessage && (
+                        <p className="mt-0.5 truncate text-[12px] text-rose-600 dark:text-rose-300">
+                          {job.errorMessage}
+                        </p>
+                      )}
                     </div>
                   </div>
 
-                  <div className="flex flex-1 items-center gap-4 sm:max-w-md sm:justify-end">
-                    <div className="w-full max-w-[180px]">
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
-                        <div
-                          className={`h-full rounded-full transition-all duration-300 ${
-                            isDone
-                              ? "bg-emerald-500"
-                              : isFailed
-                                ? "bg-rose-500"
-                                : "bg-sky-500"
-                          }`}
-                          style={{ width: `${job.progress ?? 0}%` }}
-                        />
+                  <div className="flex flex-wrap items-center gap-3 sm:justify-end">
+                    {isActive && (
+                      <div className="flex items-center gap-3">
+                        <div className="w-32">
+                          <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+                            <div
+                              className="h-full rounded-full bg-sky-500 transition-all duration-300"
+                              style={{ width: `${job.progress ?? 0}%` }}
+                            />
+                          </div>
+                        </div>
+                        <span className="w-10 text-right text-[12px] font-medium text-[var(--text-secondary)]">
+                          {job.progress !== null ? `${job.progress}%` : "…"}
+                        </span>
                       </div>
-                    </div>
+                    )}
 
-                    <span className="w-28 shrink-0 text-right text-[13px] text-[var(--text-secondary)]">
-                      {isDone
-                        ? "Simulated"
-                        : isFailed
-                          ? job.status === "cancelled"
-                            ? "Cancelled"
-                            : "Failed"
-                          : `${job.progress ?? 0}%`}
-                    </span>
+                    {isFailed && (
+                      <span className="rounded-md bg-rose-500/12 px-2 py-0.5 text-[12px] font-medium text-rose-700 dark:text-rose-300">
+                        {job.status === "cancelled"
+                          ? "Cancelled"
+                          : job.status === "interrupted"
+                            ? "Interrupted"
+                            : "Failed"}
+                      </span>
+                    )}
 
                     <div className="flex shrink-0 items-center gap-1.5">
                       {isActive && (
                         <button
                           type="button"
                           onClick={() => onCancelJob(job.id)}
-                          aria-label={`Cancel ${job.outputName}`}
-                          title="Cancel"
+                          aria-label={`Cancel ${job.outputName || job.title}`}
+                          title="Cancel download"
                           className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
                         >
                           <X className="h-4 w-4" aria-hidden="true" />
                         </button>
                       )}
+
                       {isFailed && (
                         <button
                           type="button"
                           onClick={() => onRetryJob(job.id)}
-                          aria-label={`Retry ${job.outputName}`}
-                          title="Retry"
-                          className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                          aria-label={`Retry ${job.outputName || job.title}`}
+                          title="Retry download"
+                          className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-2.5 text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
                         >
-                          <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Retry</span>
                         </button>
                       )}
+
                       {isDone && (
                         <>
                           <button
                             type="button"
-                            onClick={() => onOpenFolderDemo(job.outputDir)}
+                            onClick={() =>
+                              onOpenInStudio(job, isAudioOutput ? "audio" : "video")
+                            }
+                            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 text-[12px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface)]"
+                          >
+                            {isAudioOutput ? (
+                              <>
+                                <Music className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Open in Audio Studio</span>
+                              </>
+                            ) : (
+                              <>
+                                <Film className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Open in Video Studio</span>
+                              </>
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => onOpenFolder(job.outputDir, job.outputName)}
                             aria-label={`Open folder for ${job.outputName}`}
-                            title="Open output folder (Demo)"
+                            title="Open output folder"
                             className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
                           >
                             <FolderOpen className="h-4 w-4" aria-hidden="true" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onOpenFolderDemo(job.outputDir)}
-                            aria-label={`Preview ${job.outputName}`}
-                            title="Open file (Demo)"
-                            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
-                          >
-                            <ExternalLink className="h-4 w-4" aria-hidden="true" />
                           </button>
                         </>
                       )}

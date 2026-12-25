@@ -1,4 +1,5 @@
 import type {
+  DownloadAnalysisResult,
   DownloaderMetadata,
   EngineCapability,
   HistoryItem,
@@ -337,6 +338,132 @@ export const demoAdapter: JettKitService = {
       sizeBytes: 9_400_000,
       kind: "pdf",
       mimeType: "application/pdf",
+    };
+  },
+
+  async analyzeDownloadUrl(
+    url: string,
+    scenario: "ok" | "invalid" | "offline" | "private" | "restricted" = "ok"
+  ): Promise<DownloadAnalysisResult> {
+    await new Promise((r) => setTimeout(r, 380));
+    const trimmed = url.trim();
+    if (scenario === "invalid" || !/^https:\/\/.+/i.test(trimmed)) {
+      throw new Error(
+        "[invalid_url] Invalid URL: enter a valid HTTPS link from YouTube, TikTok, or Instagram."
+      );
+    }
+    if (scenario === "offline") {
+      throw new Error(
+        "[network_error] Network offline: cannot inspect URL. Local compression tools remain available."
+      );
+    }
+    if (scenario === "private") {
+      throw new Error(
+        "[access_restricted] Akses terbatas / memerlukan login (tidak didukung di v1.0)."
+      );
+    }
+    if (scenario === "restricted") {
+      throw new Error(
+        "[access_restricted] Platform restriction: stream extraction is currently limited for this URL."
+      );
+    }
+
+    const lower = trimmed.toLowerCase();
+    const platform: DownloadAnalysisResult["platform"] = lower.includes("tiktok")
+      ? "tiktok"
+      : lower.includes("instagram")
+        ? "instagram"
+        : "youtube";
+
+    return {
+      title:
+        platform === "youtube"
+          ? "JettKit Local-First Desktop Architecture Walkthrough (Demo)"
+          : platform === "tiktok"
+            ? "Glassmorphism UI Micro-Interactions Showcase (Demo)"
+            : "Product Design Reel 1080p (Demo)",
+      uploader: "JettKit Studio (Demo)",
+      durationSec: platform === "youtube" ? 504 : 45,
+      thumbnailUrl: undefined,
+      platform,
+      extractor: platform === "youtube" ? "Youtube" : platform === "tiktok" ? "TikTok" : "Instagram",
+      sanitizedUrl: trimmed.split("?")[0] + (trimmed.includes("v=") ? `?v=${trimmed.split("v=")[1]?.split("&")[0] ?? "demo"}` : ""),
+      webpageUrl: trimmed,
+      ffmpegMergeAvailable: true,
+      isDemo: true,
+      formats: [
+        {
+          id: "best_available",
+          label: "Best Available",
+          kind: "video",
+          formatSelector: "bv*+ba/b",
+          container: "mp4",
+          width: 1920,
+          height: 1080,
+          fps: 60,
+          videoCodec: "avc1",
+          audioCodec: "mp4a",
+          audioBitrateKbps: 192,
+          estimatedSizeBytes: 64_200_000,
+          requiresFfmpegMerge: true,
+        },
+        {
+          id: "p1080",
+          label: "1080p",
+          kind: "video",
+          formatSelector: "bv*[height<=1080]+ba/b[height<=1080]",
+          container: "mp4",
+          width: 1920,
+          height: 1080,
+          fps: 30,
+          videoCodec: "avc1",
+          audioCodec: "mp4a",
+          audioBitrateKbps: 192,
+          estimatedSizeBytes: 52_400_000,
+          requiresFfmpegMerge: true,
+        },
+        {
+          id: "p720",
+          label: "720p",
+          kind: "video",
+          formatSelector: "bv*[height<=720]+ba/b[height<=720]",
+          container: "mp4",
+          width: 1280,
+          height: 720,
+          fps: 30,
+          videoCodec: "avc1",
+          audioCodec: "mp4a",
+          audioBitrateKbps: 128,
+          estimatedSizeBytes: 28_600_000,
+          requiresFfmpegMerge: false,
+        },
+        {
+          id: "p480",
+          label: "480p",
+          kind: "video",
+          formatSelector: "bv*[height<=480]+ba/b[height<=480]",
+          container: "mp4",
+          width: 854,
+          height: 480,
+          fps: 30,
+          videoCodec: "avc1",
+          audioCodec: "mp4a",
+          audioBitrateKbps: 128,
+          estimatedSizeBytes: 15_200_000,
+          requiresFfmpegMerge: false,
+        },
+        {
+          id: "audio_only",
+          label: "Audio Only",
+          kind: "audio",
+          formatSelector: "ba/b",
+          container: "m4a",
+          audioCodec: "mp4a",
+          audioBitrateKbps: 192,
+          estimatedSizeBytes: 11_500_000,
+          requiresFfmpegMerge: false,
+        },
+      ],
     };
   },
 

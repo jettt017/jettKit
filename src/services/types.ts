@@ -171,6 +171,7 @@ export interface JobItem {
   stageLabel: string;
   progress: number | null;
   etaSec?: number;
+  speedBytesPerSec?: number;
   inputBytes: number;
   outputBytes?: number;
   createdAt: string;
@@ -180,6 +181,15 @@ export interface JobItem {
     | "decode_error"
     | "pdf_encrypted"
     | "pdfium_unavailable"
+    | "invalid_url"
+    | "unsupported_platform"
+    | "network_error"
+    | "access_restricted"
+    | "engine_unavailable"
+    | "timeout"
+    | "parse_error"
+    | "validation_failed"
+    | "process_error"
     | "unknown";
   isDemo: boolean;
 }
@@ -200,6 +210,61 @@ export interface HistoryItem {
   status: "completed" | "failed" | "cancelled";
   fileExists: boolean;
   isDemo: boolean;
+}
+
+export type DownloadQualityPresetId =
+  | "best_available"
+  | "p2160"
+  | "p1440"
+  | "p1080"
+  | "p720"
+  | "p480"
+  | "p360"
+  | "audio_only";
+
+export type DownloadMediaMode = "video" | "audio_only";
+
+export type DownloadAudioFormat = "mp3" | "m4a" | "opus";
+
+export interface DownloadFormatOption {
+  id: DownloadQualityPresetId;
+  label: string;
+  kind: "video" | "audio";
+  formatSelector: string;
+  container: string;
+  width?: number;
+  height?: number;
+  fps?: number;
+  videoCodec?: string;
+  audioCodec?: string;
+  audioBitrateKbps?: number;
+  estimatedSizeBytes?: number;
+  requiresFfmpegMerge: boolean;
+}
+
+export interface DownloadAnalysisResult {
+  title: string;
+  uploader?: string;
+  durationSec?: number;
+  thumbnailUrl?: string;
+  platform: "youtube" | "tiktok" | "instagram";
+  extractor?: string;
+  sanitizedUrl: string;
+  webpageUrl: string;
+  formats: DownloadFormatOption[];
+  ffmpegMergeAvailable: boolean;
+  isDemo?: boolean;
+}
+
+export interface DownloadJobOptions {
+  url: string;
+  title?: string;
+  mode: DownloadMediaMode;
+  quality: DownloadQualityPresetId;
+  audioFormat: DownloadAudioFormat;
+  customFilename?: string;
+  outputDir: string;
+  estimatedBytes?: number;
 }
 
 export interface DownloaderFormat {
@@ -243,6 +308,7 @@ export interface JobProgressEvent {
   stageLabel: string;
   progress: number | null;
   etaSec?: number;
+  speedBytesPerSec?: number;
 }
 
 export interface JettKitService {
@@ -264,6 +330,11 @@ export interface JettKitService {
   enqueueVideoJob?(sourcePath: string, options: VideoJobOptions): Promise<JobItem>;
   enqueueAudioJob?(sourcePath: string, options: AudioJobOptions): Promise<JobItem>;
   enqueuePdfJob?(sourcePath: string, options: PdfJobOptions): Promise<JobItem>;
+  analyzeDownloadUrl?(
+    url: string,
+    scenario?: "ok" | "invalid" | "offline" | "private" | "restricted"
+  ): Promise<DownloadAnalysisResult>;
+  enqueueDownloadJob?(options: DownloadJobOptions): Promise<JobItem>;
   renderPdfThumbnail?(
     path: string,
     page: number,

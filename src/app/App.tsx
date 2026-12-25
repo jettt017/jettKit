@@ -61,7 +61,7 @@ import {
 } from "../services/demoAdapter";
 import type {
   AppSettings,
-  DownloaderMetadata,
+  DownloadJobOptions,
   HistoryItem,
   ImageJobOptions,
   InspectedInput,
@@ -465,6 +465,7 @@ export function App() {
                         stageLabel: ev.stageLabel,
                         progress: ev.progress,
                         etaSec: ev.etaSec,
+                        speedBytesPerSec: ev.speedBytesPerSec,
                       }
                     : j
                 )
@@ -793,33 +794,105 @@ export function App() {
     showToast("Video task added to Queue.");
   };
 
-  const handleEnqueueDownloadDemo = (
-    meta: DownloaderMetadata,
-    formatLabel: string,
-    outputDir: string
-  ) => {
+  const handleEnqueueDownload = (options: DownloadJobOptions) => {
     if (isNative) {
-      showToast("Downloader native processing is scheduled for Phase 5.");
+      if (!service.enqueueDownloadJob) return;
+      void service
+        .enqueueDownloadJob(options)
+        .then((created) => {
+          setJobs((prev) => {
+            const exists = prev.some((j) => j.id === created.id);
+            return exists
+              ? prev.map((j) => (j.id === created.id ? created : j))
+              : [created, ...prev];
+          });
+          showToast("Download added to native Queue.");
+        })
+        .catch((err) => {
+          showToast(
+            err instanceof Error
+              ? `Cannot start download: ${err.message}`
+              : "Cannot start download."
+          );
+        });
       return;
     }
-    const outputName = `${meta.platform.toLowerCase()}-clip.mp4`;
+
+    const ext = options.mode === "audio_only" ? options.audioFormat : "mp4";
+    const stem = (options.customFilename?.trim() || options.title?.trim() || "jettkit-download")
+      .replace(/[<>:"/\\|?*]+/g, "_")
+      .slice(0, 80);
+    const outputName = `${stem}.${ext}`;
+    const opLabel =
+      options.mode === "audio_only"
+        ? `Download audio (${options.audioFormat.toUpperCase()})`
+        : `Download video (${options.quality.replace(/^p/, "")} MP4)`;
+
     enqueueJob({
       id: `job-${Date.now()}`,
-      title: meta.title,
-      sourceName: meta.url,
+      title: options.title?.trim() || stem,
+      sourceName: options.url,
       outputName,
-      outputDir,
+      outputDir: options.outputDir,
       operation: "media_download",
-      operationLabel: `Download (${formatLabel})`,
+      operationLabel: opLabel,
       status: "queued",
       stageLabel: "Waiting",
       progress: 0,
-      inputBytes: 64_200_000,
-      outputBytes: 64_200_000,
+      inputBytes: options.estimatedBytes ?? 48_000_000,
+      outputBytes: options.estimatedBytes ?? 48_000_000,
       createdAt: formatCurrentTime(),
       isDemo: true,
     });
-    showToast("Download added to Queue.");
+    showToast("Download added to Queue (Demo).");
+  };
+
+  const handleOpenDownloadedInStudio = async (
+    job: JobItem,
+    target: "video" | "audio"
+  ) => {
+    const cleanDir = job.outputDir.replace(/[\\/]+$/, "");
+    const fullPath = `${cleanDir}\\${job.outputName}`;
+
+    if (isNative && service.inspectPath) {
+      try {
+        const inspected = await service.inspectPath(fullPath);
+        if (target === "video") {
+          setActiveVideoInput(inspected);
+          setActiveRoute("video");
+          showToast(`Opened "${job.outputName}" in Video Studio.`);
+        } else {
+          setActiveAudioInput(inspected);
+          setActiveRoute("audio");
+          showToast(`Opened "${job.outputName}" in Audio Studio.`);
+        }
+      } catch (err) {
+        showToast(
+          err instanceof Error
+            ? `Unable to open file in Studio: ${err.message}`
+            : "Unable to open file in Studio."
+        );
+      }
+      return;
+    }
+
+    const demoInput: InspectedInput = {
+      ...service.createDemoInput(target),
+      id: `dl-handoff-${Date.now()}`,
+      name: job.outputName,
+      path: fullPath,
+      sizeBytes: job.outputBytes ?? job.inputBytes,
+      kind: target,
+    };
+    if (target === "video") {
+      setActiveVideoInput(demoInput);
+      setActiveRoute("video");
+      showToast(`Opened "${job.outputName}" in Video Studio (Demo).`);
+    } else {
+      setActiveAudioInput(demoInput);
+      setActiveRoute("audio");
+      showToast(`Opened "${job.outputName}" in Audio Studio (Demo).`);
+    }
   };
 
   const handleEnqueueAudioDemo = (
@@ -1126,10 +1199,13 @@ export function App() {
                 <DownloaderView
                   defaultOutputDir={settings.defaultOutputDir}
                   downloadJobs={jobs.filter((j) => j.operation === "media_download")}
-                  onEnqueueDownloadDemo={handleEnqueueDownloadDemo}
+                  onEnqueueDownload={handleEnqueueDownload}
                   onCancelJob={handleCancelJob}
                   onRetryJob={(id) => handleRetryJob(id)}
-                  onOpenFolderDemo={(dir) => handleOpenFolder(dir)}
+                  onOpenFolder={(dir, fileName) => handleOpenFolder(dir, fileName)}
+                  onOpenInStudio={(job, target) =>
+                    void handleOpenDownloadedInStudio(job, target)
+                  }
                 />
               )}
 

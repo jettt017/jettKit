@@ -57,6 +57,8 @@ pub fn run() {
             commands::enqueue_audio_job,
             commands::enqueue_pdf_job,
             commands::render_pdf_page_thumbnail,
+            commands::analyze_download_url,
+            commands::enqueue_download_job,
             commands::list_jobs,
             commands::cancel_job,
             commands::retry_job,

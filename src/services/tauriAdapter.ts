@@ -5,6 +5,8 @@ import { demoAdapter } from "./demoAdapter";
 import type {
   AppSettings,
   AudioJobOptions,
+  DownloadAnalysisResult,
+  DownloadJobOptions,
   EngineCapability,
   HistoryItem,
   ImageJobOptions,
@@ -244,6 +246,16 @@ export const tauriAdapter: JettKitService = {
     });
   },
 
+  async analyzeDownloadUrl(url: string): Promise<DownloadAnalysisResult> {
+    return invoke<DownloadAnalysisResult>("analyze_download_url", { url });
+  },
+
+  async enqueueDownloadJob(options: DownloadJobOptions): Promise<JobItem> {
+    return invoke<JobItem>("enqueue_download_job", {
+      request: options,
+    });
+  },
+
   async renderPdfThumbnail(
     path: string,
     page: number,
@@ -323,8 +335,33 @@ export const tauriAdapter: JettKitService = {
     return demoAdapter.createDemoInput(kind);
   },
 
-  async analyzeUrl() {
-    throw new Error("Downloader is not enabled in Phase 2 desktop build (scheduled for Phase 5).");
+  async analyzeUrl(url: string) {
+    const res = await invoke<DownloadAnalysisResult>("analyze_download_url", { url });
+    const platformMap = {
+      youtube: "YouTube",
+      tiktok: "TikTok",
+      instagram: "Instagram",
+    } as const;
+    const durSec = Math.max(0, Math.round(res.durationSec ?? 0));
+    const mins = Math.floor(durSec / 60);
+    const secs = durSec % 60;
+    return {
+      url: res.sanitizedUrl,
+      platform: platformMap[res.platform],
+      title: res.title,
+      channel: res.uploader ?? "Unknown creator",
+      durationLabel: durSec > 0 ? `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}` : "—",
+      formats: res.formats.map((f) => ({
+        id: f.id,
+        label: f.label,
+        container: f.container.toUpperCase(),
+        estimatedSizeLabel: f.estimatedSizeBytes
+          ? `~${(f.estimatedSizeBytes / (1024 * 1024)).toFixed(1)} MB`
+          : "Size unknown",
+        hasAudio: true,
+      })),
+      isDemo: false,
+    };
   },
 
   estimateImageOutputBytes(input, options) {

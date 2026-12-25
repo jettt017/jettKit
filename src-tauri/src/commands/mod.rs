@@ -5,7 +5,10 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::engines::audio::AudioJobOptions;
-use crate::engines::downloader::get_downloader_capabilities;
+use crate::engines::downloader::{
+    analyze_url, get_downloader_capabilities, validate_and_sanitize_url, AudioOutputFormat,
+    DownloadAnalysisResult, DownloadMediaMode, DownloadMediaOptions, QualityPresetId,
+};
 use crate::engines::ffmpeg::{get_ffmpeg_binaries, probe_media};
 use crate::engines::image::{inspect_image, ImageConvertOptions};
 use crate::engines::pdf::{
@@ -87,6 +90,28 @@ pub struct EnqueueAudioJobRequest {
 pub struct EnqueuePdfJobRequest {
     pub source_path: String,
     pub options: PdfJobOptions,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EnqueueDownloadJobRequest {
+    pub url: String,
+    pub title: Option<String>,
+    #[serde(default)]
+    pub mode: DownloadMediaMode,
+    #[serde(default = "default_download_quality")]
+    pub quality: QualityPresetId,
+    #[serde(default)]
+    pub audio_format: AudioOutputFormat,
+    #[serde(default)]
+    pub custom_filename: Option<String>,
+    pub output_dir: String,
+    #[serde(default)]
+    pub estimated_bytes: Option<u64>,
+}
+
+fn default_download_quality() -> QualityPresetId {
+    QualityPresetId::BestAvailable
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -778,6 +803,111 @@ pub async fn render_pdf_page_thumbnail(
     })
     .await
     .map_err(|e| format!("Thumbnail render task failed: {}", e))?
+}
+
+#[tauri::command]
+pub async fn analyze_download_url(url: String) -> Result<DownloadAnalysisResult, String> {
+    tokio::task::spawn_blocking(move || {
+        analyze_url(&url, None).map_err(|e| format!("[{}] {}", e.code(), e))
+    })
+    .await
+    .map_err(|e| format!("[process_error] Analysis task failed: {}", e))?
+}
+
+#[tauri::command]
+pub fn enqueue_download_job(
+    state: State<'_, AppState>,
+    request: EnqueueDownloadJobRequest,
+) -> Result<JobRecord, String> {
+    let validated = validate_and_sanitize_url(&request.url)
+        .map_err(|e| format!("[{}] {}", e.code(), e))?;
+
+    let caps = get_downloader_capabilities();
+    if !caps.available {
+        return Err(
+            "[engine_unavailable] Mesin yt-dlp belum ditemukan (cek YT_DLP_PATH, folder bin/, atau PATH Windows). Fitur lokal tetap dapat digunakan."
+                .to_string(),
+        );
+    }
+    if request.mode == DownloadMediaMode::AudioOnly && !caps.ffmpeg_merge_available {
+        return Err(
+            "[engine_unavailable] FFmpeg lokal tidak ditemukan untuk ekstraksi audio (MP3/M4A/Opus)."
+                .to_string(),
+        );
+    }
+
+    let output_dir = if request.output_dir.trim().is_empty() {
+        default_output_dir().display().to_string()
+    } else {
+        request.output_dir.clone()
+    };
+    validate_output_dir(&PathBuf::from(&output_dir))
+        .map_err(|e| format!("[output_folder_unavailable] {}", e))?;
+
+    let clean_custom_filename = request
+        .custom_filename
+        .as_deref()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    // Always persist ONLY the sanitized URL (sensitive query params stripped).
+    let normalized_options = DownloadMediaOptions {
+        url: validated.sanitized_url.clone(),
+        output_dir: PathBuf::from(&output_dir),
+        mode: request.mode,
+        quality: request.quality,
+        audio_format: request.audio_format,
+        custom_filename: clean_custom_filename.clone(),
+    };
+    let options_json = serde_json::to_string(&normalized_options).map_err(|e| e.to_string())?;
+
+    let operation_label = match request.mode {
+        DownloadMediaMode::AudioOnly => format!(
+            "Download audio ({})",
+            request.audio_format.as_str().to_uppercase()
+        ),
+        DownloadMediaMode::Video => format!("Download video ({} MP4)", request.quality.label()),
+    };
+
+    let display_title = request
+        .title
+        .as_deref()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .or(clean_custom_filename)
+        .unwrap_or_else(|| format!("{} media", validated.platform.display_name()));
+
+    let mime_type = match request.mode {
+        DownloadMediaMode::AudioOnly => match request.audio_format {
+            AudioOutputFormat::Mp3 => "audio/mpeg",
+            AudioOutputFormat::M4a => "audio/mp4",
+            AudioOutputFormat::Opus => "audio/ogg",
+        },
+        DownloadMediaMode::Video => "video/mp4",
+    }
+    .to_string();
+
+    let job_id = format!("job-{}", uuid::Uuid::new_v4());
+    let new_job = NewJob {
+        id: job_id,
+        title: display_title,
+        operation: "media_download".to_string(),
+        operation_label,
+        output_dir,
+        options_json,
+        input: NewJobInput {
+            id: format!("in-{}", uuid::Uuid::new_v4()),
+            source_name: validated.sanitized_url.clone(),
+            source_path: validated.sanitized_url,
+            size_bytes: request.estimated_bytes.unwrap_or(0),
+            mime_type,
+            width: None,
+            height: None,
+            has_alpha: None,
+        },
+    };
+
+    state.jobs.enqueue(&new_job).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

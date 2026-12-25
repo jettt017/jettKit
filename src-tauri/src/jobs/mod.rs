@@ -8,6 +8,9 @@ use serde::Serialize;
 use tokio::sync::mpsc;
 
 use crate::engines::audio::{process_audio, AudioEngineError, AudioJobOptions};
+use crate::engines::downloader::{
+    download_media, DownloadMediaOptions, DownloadMediaResult, DownloadStage, DownloaderError,
+};
 use crate::engines::ffmpeg::{ActiveProcessRegistry, HardwareAccelMode};
 use crate::engines::image::{convert_image, ImageConvertOptions, ImageEngineError};
 use crate::engines::pdf::{process_pdf_job, PdfEngineError, PdfJobOptions};
@@ -22,6 +25,8 @@ pub struct JobProgressEvent {
     pub stage_label: String,
     pub progress: Option<u8>,
     pub eta_sec: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub speed_bytes_per_sec: Option<f64>,
 }
 
 pub trait JobEventSink: Send + Sync + 'static {
@@ -188,6 +193,7 @@ enum UnifiedJobResult {
     Video(Result<crate::engines::video::VideoProcessOutput, VideoEngineError>),
     Audio(Result<crate::engines::audio::AudioProcessOutput, AudioEngineError>),
     Pdf(Result<crate::engines::pdf::PdfJobOutput, PdfEngineError>),
+    Download(Result<DownloadMediaResult, DownloaderError>),
 }
 
 fn read_hw_accel_mode(storage: &Storage) -> HardwareAccelMode {
@@ -272,6 +278,7 @@ async fn process_single_job(
                                     stage_label: stage.to_string(),
                                     progress: Some(progress),
                                     eta_sec: None,
+                                    speed_bytes_per_sec: None,
                                 });
                             }
                         },
@@ -336,6 +343,7 @@ async fn process_single_job(
                                     stage_label: stage.to_string(),
                                     progress,
                                     eta_sec,
+                                    speed_bytes_per_sec: None,
                                 });
                             }
                         },
@@ -398,6 +406,7 @@ async fn process_single_job(
                                     stage_label: stage.to_string(),
                                     progress,
                                     eta_sec,
+                                    speed_bytes_per_sec: None,
                                 });
                             }
                         },
@@ -462,6 +471,7 @@ async fn process_single_job(
                                     stage_label: stage.to_string(),
                                     progress: Some(progress),
                                     eta_sec: None,
+                                    speed_bytes_per_sec: None,
                                 });
                             }
                         },
@@ -476,6 +486,58 @@ async fn process_single_job(
             ))),
         };
         UnifiedJobResult::Pdf(pdf_res)
+    } else if job.operation == "media_download" {
+        let parsed_options: Result<DownloadMediaOptions, _> =
+            serde_json::from_str(&job.options_json);
+        let dl_res = match parsed_options {
+            Ok(mut opts) => {
+                opts.output_dir = PathBuf::from(&job.output_dir);
+                let job_id_owned = job_id.to_string();
+                let flag_clone = Arc::clone(&cancel_flag);
+                let storage_clone = Arc::clone(storage);
+                let sink_clone = Arc::clone(sink);
+                let registry_clone = active_processes.clone();
+
+                tokio::task::spawn_blocking(move || {
+                    download_media(
+                        &job_id_owned,
+                        &opts,
+                        &flag_clone,
+                        Some(&registry_clone),
+                        |update| {
+                            let status = match update.stage {
+                                DownloadStage::Validating => "validating",
+                                _ => "running",
+                            };
+                            let _ = storage_clone.update_job_state(
+                                &job_id_owned,
+                                status,
+                                &update.stage_label,
+                                update.progress,
+                                update.eta_sec,
+                                None,
+                                None,
+                            );
+                            sink_clone.emit_progress(JobProgressEvent {
+                                id: job_id_owned.clone(),
+                                status: status.to_string(),
+                                stage_label: update.stage_label,
+                                progress: update.progress,
+                                eta_sec: update.eta_sec,
+                                speed_bytes_per_sec: update.speed_bytes_per_sec,
+                            });
+                        },
+                    )
+                })
+                .await
+                .unwrap_or_else(|e| Err(DownloaderError::ProcessError(e.to_string())))
+            }
+            Err(e) => Err(DownloaderError::ParseError(format!(
+                "Invalid download job options: {}",
+                e
+            ))),
+        };
+        UnifiedJobResult::Download(dl_res)
     } else {
         UnifiedJobResult::Image(Err(ImageEngineError::UnsupportedFormat(
             job.operation.clone(),
@@ -512,7 +574,8 @@ async fn process_single_job(
         UnifiedJobResult::Image(Err(ImageEngineError::Cancelled))
         | UnifiedJobResult::Video(Err(VideoEngineError::Cancelled))
         | UnifiedJobResult::Audio(Err(AudioEngineError::Cancelled))
-        | UnifiedJobResult::Pdf(Err(PdfEngineError::Cancelled)) => {
+        | UnifiedJobResult::Pdf(Err(PdfEngineError::Cancelled))
+        | UnifiedJobResult::Download(Err(DownloaderError::Cancelled)) => {
             let _ = storage.update_job_state(
                 job_id,
                 "cancelled",
@@ -650,6 +713,46 @@ async fn process_single_job(
                 PdfEngineError::Encrypted(_) => "pdf_encrypted",
                 PdfEngineError::PdfiumUnavailable(_) => "pdfium_unavailable",
                 _ => "unknown",
+            };
+            let _ = storage.update_job_state(
+                job_id,
+                "failed",
+                "Failed",
+                None,
+                None,
+                Some(&err.to_string()),
+                Some(error_code),
+            );
+        }
+        UnifiedJobResult::Download(Ok(out)) => {
+            let output_id = format!("out-{}", uuid::Uuid::new_v4());
+            let dims = match (out.width, out.height) {
+                (Some(w), Some(h)) => Some(format!("{}×{}", w, h)),
+                _ => out.audio_codec.clone(),
+            };
+            let _ = storage.record_output(
+                &output_id,
+                job_id,
+                &out.file_name,
+                &out.output_path.display().to_string(),
+                &job.output_dir,
+                out.size_bytes,
+                dims.as_deref(),
+            );
+            let _ = storage.update_job_state(
+                job_id,
+                "completed",
+                "Completed",
+                Some(100),
+                Some(0),
+                None,
+                None,
+            );
+        }
+        UnifiedJobResult::Download(Err(err)) => {
+            let error_code = match &err {
+                DownloaderError::InvalidOutputPath(_) => "output_folder_unavailable",
+                other => other.code(),
             };
             let _ = storage.update_job_state(
                 job_id,
