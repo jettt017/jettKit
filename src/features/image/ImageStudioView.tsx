@@ -36,6 +36,7 @@ export function ImageStudioView({
   onEnqueueImageJob,
 }: ImageStudioViewProps) {
   const service = getJettKitService();
+  const isNative = service.mode === "native";
   const fileRef = useRef<HTMLInputElement>(null);
 
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
@@ -55,6 +56,10 @@ export function ImageStudioView({
   const [comparePosition, setComparePosition] = useState(50);
   const [zoomPct, setZoomPct] = useState(100);
   const [previewReady, setPreviewReady] = useState(true);
+
+  useEffect(() => {
+    setOutputDir(defaultOutputDir);
+  }, [defaultOutputDir]);
 
   useEffect(() => {
     if (activeInput?.width) setWidth(activeInput.width);
@@ -81,6 +86,35 @@ export function ImageStudioView({
     onSelectInput(inspected);
     setPreviewReady(true);
     setValidationError(null);
+  };
+
+  const handleBrowseClick = async () => {
+    if (isNative && service.pickImageFile && service.inspectPath) {
+      try {
+        const pickedPath = await service.pickImageFile();
+        if (!pickedPath) return;
+        const inspected = await service.inspectPath(pickedPath);
+        if (inspected.kind !== "image") {
+          setValidationError(
+            `Unsupported file "${inspected.name}". Please select a PNG, JPEG, or WebP image.`
+          );
+          return;
+        }
+        if (objectUrl) {
+          URL.revokeObjectURL(objectUrl);
+          setObjectUrl(null);
+        }
+        onSelectInput(inspected);
+        setPreviewReady(true);
+        setValidationError(null);
+      } catch (err) {
+        setValidationError(
+          err instanceof Error ? err.message : "Failed to inspect selected image."
+        );
+      }
+      return;
+    }
+    fileRef.current?.click();
   };
 
   const handleLoadSample = () => {
@@ -204,20 +238,22 @@ export function ImageStudioView({
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <button
               type="button"
-              onClick={() => fileRef.current?.click()}
+              onClick={() => void handleBrowseClick()}
               className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-[12px] bg-[var(--accent-primary)] px-5 text-[14px] font-semibold text-[var(--accent-primary-fg)] transition-opacity hover:opacity-90"
             >
               <Upload className="h-4 w-4" aria-hidden="true" />
               <span>Browse files</span>
             </button>
-            <button
-              type="button"
-              onClick={handleLoadSample}
-              className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-[12px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 text-[14px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
-            >
-              <Sparkles className="h-4 w-4 text-emerald-500" aria-hidden="true" />
-              <span>Load sample PNG (Demo)</span>
-            </button>
+            {!isNative && (
+              <button
+                type="button"
+                onClick={handleLoadSample}
+                className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-[12px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 text-[14px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
+              >
+                <Sparkles className="h-4 w-4 text-emerald-500" aria-hidden="true" />
+                <span>Load sample PNG (Demo)</span>
+              </button>
+            )}
           </div>
         </section>
       ) : (
@@ -247,7 +283,7 @@ export function ImageStudioView({
             <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
-                onClick={() => fileRef.current?.click()}
+                onClick={() => void handleBrowseClick()}
                 className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/90 px-3.5 text-[13px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface)]"
               >
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -465,20 +501,27 @@ export function ImageStudioView({
               <div className="space-y-4">
                 {/* Format Selector */}
                 <div className="grid grid-cols-3 gap-2">
-                  {(["webp", "jpeg", "png"] as const).map((fmt) => (
-                    <button
-                      key={fmt}
-                      type="button"
-                      onClick={() => setTargetFormat(fmt)}
-                      className={`inline-flex h-10 cursor-pointer items-center justify-center rounded-[11px] border text-[13px] font-semibold uppercase transition-colors ${
-                        targetFormat === fmt
-                          ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]"
-                          : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
-                      }`}
-                    >
-                      {fmt}
-                    </button>
-                  ))}
+                  {(["webp", "jpeg", "png"] as const).map((fmt) => {
+                    const disabled = isNative && fmt !== "webp";
+                    return (
+                      <button
+                        key={fmt}
+                        type="button"
+                        disabled={disabled}
+                        title={disabled ? "Available in Phase 3" : undefined}
+                        onClick={() => !disabled && setTargetFormat(fmt)}
+                        className={`inline-flex h-10 items-center justify-center rounded-[11px] border text-[13px] font-semibold uppercase transition-colors ${
+                          disabled
+                            ? "cursor-not-allowed border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-muted)] opacity-50"
+                            : targetFormat === fmt
+                              ? "cursor-pointer border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]"
+                              : "cursor-pointer border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                        }`}
+                      >
+                        {fmt}
+                      </button>
+                    );
+                  })}
                 </div>
 
                 {/* Quality Slider (lossy encoders only) */}
@@ -609,6 +652,19 @@ export function ImageStudioView({
                       onChange={(e) => setOutputDir(e.target.value)}
                       className="w-full bg-transparent text-[13px] text-[var(--text-primary)] focus:outline-none"
                     />
+                    {isNative && service.pickOutputFolder && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void service.pickOutputFolder?.(outputDir).then((picked) => {
+                            if (picked) setOutputDir(picked);
+                          });
+                        }}
+                        className="shrink-0 cursor-pointer rounded-md border border-[var(--border-subtle)] px-2 py-0.5 text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                      >
+                        Browse
+                      </button>
+                    )}
                   </div>
                 </div>
 

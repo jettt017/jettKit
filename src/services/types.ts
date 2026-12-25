@@ -23,6 +23,7 @@ export type JobStatus =
   | "running"
   | "paused"
   | "validating"
+  | "cancelling"
   | "completed"
   | "cancelled"
   | "failed"
@@ -141,10 +142,36 @@ export interface AppSettings {
   hardwareAcceleration: "auto" | "cpu_only";
 }
 
+export interface JobProgressEvent {
+  id: string;
+  status: JobStatus;
+  stageLabel: string;
+  progress: number | null;
+  etaSec?: number;
+}
+
 export interface JettKitService {
   readonly mode: "demo" | "native";
   getCapabilities(): Promise<EngineCapability[]>;
   inspectFile(file: File): Promise<InspectedInput>;
+  inspectPath?(path: string): Promise<InspectedInput>;
+  pickImageFile?(): Promise<string | null>;
+  pickOutputFolder?(defaultDir?: string): Promise<string | null>;
+  enqueueImageJob?(sourcePath: string, options: ImageJobOptions): Promise<JobItem>;
+  listJobs?(): Promise<JobItem[]>;
+  cancelJob?(jobId: string): Promise<JobItem>;
+  retryJob?(jobId: string, newOutputDir?: string): Promise<JobItem>;
+  listHistory?(): Promise<HistoryItem[]>;
+  deleteHistoryItem?(historyId: string): Promise<void>;
+  clearHistory?(ids: string[]): Promise<number>;
+  openOutputFolder?(dir: string, fileName?: string): Promise<void>;
+  validateOutputFolder?(dir: string): Promise<void>;
+  getSettings?(): Promise<AppSettings>;
+  saveSettings?(settings: AppSettings): Promise<AppSettings>;
+  subscribeJobEvents?(handlers: {
+    onProgress: (event: JobProgressEvent) => void;
+    onUpdated: (job: JobItem) => void;
+  }): Promise<() => void>;
   createDemoInput(kind: "image" | "video" | "audio" | "pdf"): InspectedInput;
   analyzeUrl(
     url: string,

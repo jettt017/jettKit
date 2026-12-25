@@ -279,10 +279,12 @@ export function SplashOverlay({
       if (readyRef.current) {
         performHandoff();
       } else {
-        // Poll briefly only if adapter is still initializing (no artificial wait)
+        // Poll briefly while native backend initializes, with a safe 4s fallback cap
+        const waitStart = Date.now();
+        const MAX_READY_WAIT_MS = 4000;
         const waitCheck = () => {
           if (!active || finishedRef.current) return;
-          if (readyRef.current) {
+          if (readyRef.current || Date.now() - waitStart >= MAX_READY_WAIT_MS) {
             performHandoff();
           } else {
             schedule(60, waitCheck);

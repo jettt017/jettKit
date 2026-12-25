@@ -191,6 +191,7 @@ function formatCurrentTime(): string {
 
 export function App() {
   const service = getJettKitService();
+  const isNative = service.mode === "native";
   const [activeRoute, setActiveRoute] = useState<NavRoute>(() => {
     const paramRoute =
       typeof window !== "undefined"
@@ -236,18 +237,22 @@ export function App() {
 
   const [activeImageInput, setActiveImageInput] =
     useState<InspectedInput | null>(() =>
-      wantsSample ? service.createDemoInput("image") : null
+      !isNative && wantsSample ? service.createDemoInput("image") : null
     );
   const [activeVideoInput, setActiveVideoInput] =
     useState<InspectedInput | null>(() =>
-      wantsSample ? service.createDemoInput("video") : null
+      !isNative && wantsSample ? service.createDemoInput("video") : null
     );
   const [activeAudioInput, setActiveAudioInput] =
     useState<InspectedInput | null>(() =>
-      wantsSample ? service.createDemoInput("audio") : null
+      !isNative && wantsSample ? service.createDemoInput("audio") : null
     );
-  const [jobs, setJobs] = useState<JobItem[]>(INITIAL_DEMO_JOBS);
-  const [history, setHistory] = useState<HistoryItem[]>(INITIAL_DEMO_HISTORY);
+  const [jobs, setJobs] = useState<JobItem[]>(() =>
+    isNative ? [] : INITIAL_DEMO_JOBS
+  );
+  const [history, setHistory] = useState<HistoryItem[]>(() =>
+    isNative ? [] : INITIAL_DEMO_HISTORY
+  );
   const [toast, setToast] = useState<string | null>(null);
   const [successNotice, setSuccessNotice] = useState<SuccessNotification | null>(null);
   const recordedHistoryIdsRef = useRef<Set<string>>(new Set());
@@ -266,6 +271,7 @@ export function App() {
     if (params.get("splash") === "0") return false;
     return true;
   });
+  const [isAppReady, setIsAppReady] = useState<boolean>(() => !isNative);
   const [showOnboardingComplete, setShowOnboardingComplete] = useState(false);
 
   const handleSplashComplete = useCallback(() => {
@@ -325,11 +331,16 @@ export function App() {
           savedOk = false;
           showToast("Failed to save preferences to local storage.");
         }
+        if (isNative) {
+          void service.saveSettings?.(next).catch(() => {
+            showToast("Failed to persist settings to SQLite.");
+          });
+        }
         return next;
       });
       return savedOk;
     },
-    [showToast]
+    [isNative, service, showToast]
   );
 
   const handleOnboardingStepChange = useCallback(
@@ -411,9 +422,108 @@ export function App() {
     setShowOnboarding(true);
   }, [settings]);
 
+  // Native desktop bootstrap: load SQLite snapshot (settings, jobs, history)
+  // and subscribe to real-time Rust worker events.
+  useEffect(() => {
+    if (!isNative) {
+      setIsAppReady(true);
+      return;
+    }
+    let active = true;
+    let unlisten: (() => void) | null = null;
+    const readyFallbackTimer = window.setTimeout(() => {
+      if (active) setIsAppReady(true);
+    }, 3500);
+
+    void (async () => {
+      try {
+        const [savedSettings, initialJobs, initialHistory] = await Promise.all([
+          service.getSettings?.(),
+          service.listJobs?.(),
+          service.listHistory?.(),
+        ]);
+        if (!active) return;
+        if (savedSettings) {
+          setSettings(savedSettings);
+        }
+        if (initialJobs) {
+          setJobs(initialJobs);
+        }
+        if (initialHistory) {
+          setHistory(initialHistory);
+        }
+
+        if (service.subscribeJobEvents) {
+          unlisten = await service.subscribeJobEvents({
+            onProgress: (ev) => {
+              setJobs((prev) =>
+                prev.map((j) =>
+                  j.id === ev.id
+                    ? {
+                        ...j,
+                        status: ev.status,
+                        stageLabel: ev.stageLabel,
+                        progress: ev.progress,
+                        etaSec: ev.etaSec,
+                      }
+                    : j
+                )
+              );
+            },
+            onUpdated: (updatedJob) => {
+              setJobs((prev) => {
+                const exists = prev.some((j) => j.id === updatedJob.id);
+                if (exists) {
+                  return prev.map((j) => (j.id === updatedJob.id ? updatedJob : j));
+                }
+                return [updatedJob, ...prev];
+              });
+
+              if (updatedJob.status === "completed") {
+                void service.listHistory?.().then((fresh) => {
+                  if (fresh) setHistory(fresh);
+                });
+                if (!notifiedSuccessIdsRef.current.has(updatedJob.id)) {
+                  notifiedSuccessIdsRef.current.add(updatedJob.id);
+                  const inKb = (updatedJob.inputBytes / 1024).toFixed(1);
+                  const outKb = ((updatedJob.outputBytes ?? 0) / 1024).toFixed(1);
+                  setSuccessNotice({
+                    id: updatedJob.id,
+                    title: updatedJob.outputName,
+                    summary: `${updatedJob.outputName} · ${inKb} KB → ${outKb} KB`,
+                    outputDir: updatedJob.outputDir,
+                    isDemo: false,
+                  });
+                }
+              }
+            },
+          });
+        }
+      } catch (err) {
+        if (active) {
+          showToast(
+            err instanceof Error
+              ? `Failed to initialize desktop backend: ${err.message}`
+              : "Failed to initialize desktop backend."
+          );
+        }
+      } finally {
+        window.clearTimeout(readyFallbackTimer);
+        if (active) setIsAppReady(true);
+      }
+    })();
+
+    return () => {
+      active = false;
+      window.clearTimeout(readyFallbackTimer);
+      unlisten?.();
+    };
+  }, [isNative, service, showToast]);
+
   // Background demo queue scheduler: respects maxConcurrency, supports pause/resume,
   // never stops on route change, and records each completed job to History exactly once.
   useEffect(() => {
+    if (isNative) return;
     const interval = window.setInterval(() => {
       const newlyCompleted: JobItem[] = [];
 
@@ -516,7 +626,7 @@ export function App() {
     }, 1000);
 
     return () => window.clearInterval(interval);
-  }, [settings.maxConcurrency]);
+  }, [isNative, settings.maxConcurrency]);
 
   const enqueueJob = (job: JobItem) => {
     setJobs((prev) => [...prev, job]);
@@ -546,10 +656,51 @@ export function App() {
     }
   };
 
+  const handleOpenFolder = useCallback(
+    (dir: string, fileName?: string) => {
+      if (isNative) {
+        void service.openOutputFolder?.(dir, fileName).catch((err) => {
+          showToast(
+            err instanceof Error
+              ? `Could not open folder: ${err.message}`
+              : "Could not open output folder."
+          );
+        });
+        return;
+      }
+      showToast(`Demo preview: would open folder "${dir}" on Windows.`);
+    },
+    [isNative, service, showToast]
+  );
+
   const handleEnqueueImageJob = (
     input: InspectedInput,
     options: ImageJobOptions
   ) => {
+    if (isNative) {
+      if (!service.enqueueImageJob) return;
+      void service
+        .enqueueImageJob(input.path, options)
+        .then((created) => {
+          setJobs((prev) => {
+            const exists = prev.some((j) => j.id === created.id);
+            return exists
+              ? prev.map((j) => (j.id === created.id ? created : j))
+              : [created, ...prev];
+          });
+          setActiveRoute("queue");
+          showToast("Task added to native Queue.");
+        })
+        .catch((err) => {
+          showToast(
+            err instanceof Error
+              ? `Cannot enqueue task: ${err.message}`
+              : "Cannot enqueue image task."
+          );
+        });
+      return;
+    }
+
     const baseName = input.name.replace(/\.[^.]+$/, "");
     const outputName = `${baseName}.${options.targetFormat}`;
     const estBytes = service.estimateImageOutputBytes(input, options);
@@ -577,6 +728,10 @@ export function App() {
     input: InspectedInput,
     options: VideoJobOptions
   ) => {
+    if (isNative) {
+      showToast("Video Studio native processing is scheduled for Phase 3.");
+      return;
+    }
     const outputName = input.name.replace(
       /\.[^.]+$/,
       ` (${options.targetMb}MB).mp4`
@@ -606,6 +761,10 @@ export function App() {
     formatLabel: string,
     outputDir: string
   ) => {
+    if (isNative) {
+      showToast("Downloader native processing is scheduled for Phase 5.");
+      return;
+    }
     const outputName = `${meta.platform.toLowerCase()}-clip.mp4`;
     enqueueJob({
       id: `job-${Date.now()}`,
@@ -630,6 +789,10 @@ export function App() {
     input: InspectedInput,
     options: AudioJobOptions
   ) => {
+    if (isNative) {
+      showToast("Audio Studio native processing is scheduled for Phase 3.");
+      return;
+    }
     const baseName = input.name.replace(/\.[^.]+$/, "");
     const outputName = `${baseName}-${options.mode}.${options.format}`;
     enqueueJob({
@@ -653,6 +816,10 @@ export function App() {
   };
 
   const handleEnqueuePdfDemo = (options: PdfJobOptions) => {
+    if (isNative) {
+      showToast("PDF Studio native processing is scheduled for Phase 4.");
+      return;
+    }
     const totalBytes = options.docs.reduce((sum, d) => sum + d.sizeBytes, 0);
     enqueueJob({
       id: `job-${Date.now()}`,
@@ -695,11 +862,43 @@ export function App() {
   };
 
   const handleCancelJob = (id: string) => {
+    if (isNative) {
+      void service
+        .cancelJob?.(id)
+        .then((updated) => {
+          setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
+          showToast("Cancellation requested.");
+        })
+        .catch((err) => {
+          showToast(
+            err instanceof Error ? `Cancel failed: ${err.message}` : "Cancel failed."
+          );
+        });
+      return;
+    }
     setJobs((prev) => prev.filter((j) => j.id !== id));
     showToast("Task cancelled.");
   };
 
   const handleRetryJob = (id: string, newOutputDir?: string) => {
+    if (isNative) {
+      void service
+        .retryJob?.(id, newOutputDir)
+        .then((updated) => {
+          setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
+          showToast(
+            newOutputDir
+              ? `Output folder updated to "${newOutputDir}" and task requeued.`
+              : "Task requeued."
+          );
+        })
+        .catch((err) => {
+          showToast(
+            err instanceof Error ? `Retry failed: ${err.message}` : "Retry failed."
+          );
+        });
+      return;
+    }
     setJobs((prev) =>
       prev.map((j) =>
         j.id === id
@@ -724,6 +923,10 @@ export function App() {
   };
 
   const handleSimulateFailedJob = () => {
+    if (isNative) {
+      showToast("Simulated errors are disabled in native desktop mode.");
+      return;
+    }
     const failedJob: JobItem = {
       id: `job-fail-${Date.now()}`,
       title: "corrupted-input.png",
@@ -772,7 +975,7 @@ export function App() {
         {showSplash && (
           <SplashOverlay
             isFirstLaunch={true}
-            isAppReady={true}
+            isAppReady={isAppReady}
             targetBrand="onboarding"
             reducedMotion={effectiveReducedMotion}
             reducedTransparency={settings.reducedTransparency}
@@ -824,9 +1027,7 @@ export function App() {
                   recentHistory={history}
                   onNavigate={setActiveRoute}
                   onFilesSelected={(files) => void handleFilesSelected(files)}
-                  onOpenFolderDemo={(dir) =>
-                    showToast(`Demo preview: would open folder "${dir}" on Windows.`)
-                  }
+                  onOpenFolderDemo={(dir) => handleOpenFolder(dir)}
                 />
               )}
 
@@ -855,9 +1056,7 @@ export function App() {
                   onEnqueueDownloadDemo={handleEnqueueDownloadDemo}
                   onCancelJob={handleCancelJob}
                   onRetryJob={(id) => handleRetryJob(id)}
-                  onOpenFolderDemo={(dir) =>
-                    showToast(`Demo preview: would open folder "${dir}" on Windows.`)
-                  }
+                  onOpenFolderDemo={(dir) => handleOpenFolder(dir)}
                 />
               )}
 
@@ -914,14 +1113,30 @@ export function App() {
               {activeRoute === "history" && (
                 <HistoryView
                   items={history}
-                  onOpenFolderDemo={(dir) =>
-                    showToast(`Demo preview: would open folder "${dir}" on Windows.`)
-                  }
+                  onOpenFolderDemo={(dir) => handleOpenFolder(dir)}
                   onRemoveHistoryItem={(id) => {
+                    if (isNative) {
+                      void service.deleteHistoryItem?.(id).catch((err) => {
+                        showToast(
+                          err instanceof Error
+                            ? `Failed to remove history: ${err.message}`
+                            : "Failed to remove history record."
+                        );
+                      });
+                    }
                     setHistory((prev) => prev.filter((item) => item.id !== id));
                     showToast("History record removed (files untouched).");
                   }}
                   onClearHistory={(ids) => {
+                    if (isNative) {
+                      void service.clearHistory?.(ids).catch((err) => {
+                        showToast(
+                          err instanceof Error
+                            ? `Failed to clear history: ${err.message}`
+                            : "Failed to clear history records."
+                        );
+                      });
+                    }
                     const idSet = new Set(ids);
                     setHistory((prev) => prev.filter((item) => !idSet.has(item.id)));
                     showToast(
@@ -948,7 +1163,7 @@ export function App() {
       {showSplash && (
         <SplashOverlay
           isFirstLaunch={false}
-          isAppReady={true}
+          isAppReady={isAppReady}
           targetBrand="sidebar"
           reducedMotion={effectiveReducedMotion}
           reducedTransparency={settings.reducedTransparency}
@@ -967,9 +1182,7 @@ export function App() {
       <SuccessFeedback
         notification={successNotice}
         reducedMotion={effectiveReducedMotion}
-        onOpenFolder={(dir) =>
-          showToast(`Demo preview: would open folder "${dir}" on Windows.`)
-        }
+        onOpenFolder={(dir) => handleOpenFolder(dir)}
         onDismiss={() => setSuccessNotice(null)}
       />
 

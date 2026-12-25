@@ -1,12 +1,156 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { open } from "@tauri-apps/plugin-dialog";
 import { demoAdapter } from "./demoAdapter";
-import type { JettKitService } from "./types";
+import type {
+  AppSettings,
+  EngineCapability,
+  HistoryItem,
+  ImageJobOptions,
+  InspectedInput,
+  JettKitService,
+  JobItem,
+  JobProgressEvent,
+} from "./types";
 
 /**
- * Phase 2 stub for Tauri v2 IPC adapter.
- * When running inside Tauri desktop after MSVC + Rust IPC commands are implemented,
- * each method will invoke Rust commands via `@tauri-apps/api/core`.
+ * Phase 2 native Tauri v2 IPC adapter.
+ * Communicates directly with Rust commands, SQLite storage, and the single-worker queue.
  */
 export const tauriAdapter: JettKitService = {
-  ...demoAdapter,
   mode: "native",
+
+  async getCapabilities(): Promise<EngineCapability[]> {
+    return invoke<EngineCapability[]>("get_capabilities");
+  },
+
+  async inspectFile(file: File): Promise<InspectedInput> {
+    // When a file comes from a browser File input without a native path, fall back to demo inspection
+    // for preview metadata, while native flows should prefer pickImageFile + inspectPath.
+    const maybePath = (file as File & { path?: string }).path;
+    if (maybePath) {
+      return invoke<InspectedInput>("inspect_input", { path: maybePath });
+    }
+    return demoAdapter.inspectFile(file);
+  },
+
+  async inspectPath(path: string): Promise<InspectedInput> {
+    return invoke<InspectedInput>("inspect_input", { path });
+  },
+
+  async pickImageFile(): Promise<string | null> {
+    const selected = await open({
+      multiple: false,
+      directory: false,
+      filters: [
+        {
+          name: "Images (PNG, WebP, JPEG)",
+          extensions: ["png", "webp", "jpg", "jpeg"],
+        },
+      ],
+    });
+    if (typeof selected === "string") return selected;
+    return null;
+  },
+
+  async pickOutputFolder(defaultDir?: string): Promise<string | null> {
+    const selected = await open({
+      multiple: false,
+      directory: true,
+      defaultPath: defaultDir,
+    });
+    if (typeof selected === "string") return selected;
+    return null;
+  },
+
+  async enqueueImageJob(
+    sourcePath: string,
+    options: ImageJobOptions
+  ): Promise<JobItem> {
+    return invoke<JobItem>("enqueue_job", {
+      request: {
+        sourcePath,
+        options,
+      },
+    });
+  },
+
+  async listJobs(): Promise<JobItem[]> {
+    return invoke<JobItem[]>("list_jobs");
+  },
+
+  async cancelJob(jobId: string): Promise<JobItem> {
+    return invoke<JobItem>("cancel_job", { jobId });
+  },
+
+  async retryJob(jobId: string, newOutputDir?: string): Promise<JobItem> {
+    return invoke<JobItem>("retry_job", {
+      jobId,
+      newOutputDir: newOutputDir ?? null,
+    });
+  },
+
+  async listHistory(): Promise<HistoryItem[]> {
+    return invoke<HistoryItem[]>("list_history");
+  },
+
+  async deleteHistoryItem(historyId: string): Promise<void> {
+    return invoke<void>("delete_history_item", { historyId });
+  },
+
+  async clearHistory(ids: string[]): Promise<number> {
+    return invoke<number>("clear_history", { ids });
+  },
+
+  async openOutputFolder(dir: string, fileName?: string): Promise<void> {
+    return invoke<void>("open_output_folder", {
+      dir,
+      fileName: fileName ?? null,
+    });
+  },
+
+  async validateOutputFolder(dir: string): Promise<void> {
+    return invoke<void>("validate_output_folder", { dir });
+  },
+
+  async getSettings(): Promise<AppSettings> {
+    return invoke<AppSettings>("get_settings");
+  },
+
+  async saveSettings(settings: AppSettings): Promise<AppSettings> {
+    return invoke<AppSettings>("save_settings", { settings });
+  },
+
+  async subscribeJobEvents(handlers: {
+    onProgress: (event: JobProgressEvent) => void;
+    onUpdated: (job: JobItem) => void;
+  }): Promise<() => void> {
+    const unlistenProgress = await listen<JobProgressEvent>(
+      "job_progress",
+      (event) => handlers.onProgress(event.payload)
+    );
+    const unlistenUpdated = await listen<JobItem>("job_updated", (event) =>
+      handlers.onUpdated(event.payload)
+    );
+    return () => {
+      unlistenProgress();
+      unlistenUpdated();
+    };
+  },
+
+  createDemoInput(kind) {
+    return demoAdapter.createDemoInput(kind);
+  },
+
+  async analyzeUrl() {
+    throw new Error("Downloader is not enabled in Phase 2 desktop build (scheduled for Phase 5).");
+  },
+
+  estimateImageOutputBytes(input, options) {
+    return demoAdapter.estimateImageOutputBytes(input, options);
+  },
+
+  calculateVideoBitrateKbps(targetMb, durationSec, audioBitrateKbps) {
+    return demoAdapter.calculateVideoBitrateKbps(targetMb, durationSec, audioBitrateKbps);
+  },
 };

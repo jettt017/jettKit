@@ -16,9 +16,9 @@ Centang setelah ada bukti. Tambahkan tautan relatif ke catatan sesi untuk setiap
 
 ### Fase 2 · Fondasi native dan hasil pertama
 
-- [ ] Hubungkan React ke Rust melalui adapter Tauri, buat migrasi SQLite dan satu worker antrean.
-- [ ] Implementasikan PNG ke WebP, lokasi output, penanganan nama bentrok, pembatalan, retry, dan history persisten.
-- [ ] Pisahkan mode demo dari build desktop. Nonaktifkan aksi yang belum didukung.
+- [x] Hubungkan React ke Rust melalui adapter Tauri, buat migrasi SQLite dan satu worker antrean. ([2026-12-25-11](sessions/2026-12-25-11.md))
+- [x] Implementasikan PNG ke WebP, lokasi output, penanganan nama bentrok, pembatalan, retry, dan history persisten. ([2026-12-25-11](sessions/2026-12-25-11.md))
+- [x] Pisahkan mode demo dari build desktop. Nonaktifkan aksi yang belum didukung. ([2026-12-25-11](sessions/2026-12-25-11.md))
 
 ### Fase 3 · Video, audio dan gambar
 

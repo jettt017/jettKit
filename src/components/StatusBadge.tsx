@@ -42,6 +42,13 @@ const STATUS_META: Record<
       "bg-violet-500/15 text-violet-800 dark:text-violet-300 border-violet-500/30",
     icon: ShieldCheck,
   },
+  cancelling: {
+    label: "Cancelling",
+    className:
+      "bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30",
+    icon: Loader2,
+    spin: true,
+  },
   completed: {
     label: "Completed",
     className:
