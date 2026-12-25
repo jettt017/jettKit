@@ -59,6 +59,10 @@ export interface InspectedInput {
   videoCodec?: string;
   audioCodec?: string;
   fps?: number;
+  pageCount?: number;
+  isEncrypted?: boolean;
+  hasSignature?: boolean;
+  pdfWarnings?: string[];
 }
 
 export interface ImageJobOptions {

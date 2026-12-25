@@ -7,6 +7,7 @@ use tauri::State;
 use crate::engines::audio::AudioJobOptions;
 use crate::engines::ffmpeg::{get_ffmpeg_binaries, probe_media};
 use crate::engines::image::{inspect_image, ImageConvertOptions};
+use crate::engines::pdf::{get_pdf_capabilities, inspect_pdf};
 use crate::engines::video::{
     check_video_merge_compatibility, VideoJobOptions, VideoMergeCompatibility,
 };
@@ -47,6 +48,14 @@ pub struct InspectedInputDto {
     pub video_codec: Option<String>,
     pub audio_codec: Option<String>,
     pub fps: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page_count: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_encrypted: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub has_signature: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pdf_warnings: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -119,6 +128,19 @@ pub fn get_capabilities() -> Vec<EngineCapability> {
         },
     };
 
+    let pdf_caps = get_pdf_capabilities();
+    let pdf_cap = EngineCapability {
+        id: "pdf".to_string(),
+        name: if pdf_caps.pdfium_available {
+            "PDF Engine (lopdf + PDFium)".to_string()
+        } else {
+            "PDF Engine (lopdf)".to_string()
+        },
+        version: Some(format!("lopdf {}", pdf_caps.lopdf_version)),
+        status: "connected".to_string(),
+        notes: Some(pdf_caps.notes.clone()),
+    };
+
     vec![
         EngineCapability {
             id: "image".to_string(),
@@ -128,13 +150,7 @@ pub fn get_capabilities() -> Vec<EngineCapability> {
             notes: Some("Native WebP, JPEG (alpha fill), and PNG lossless conversion & resize".to_string()),
         },
         ffmpeg_cap,
-        EngineCapability {
-            id: "pdf".to_string(),
-            name: "PDF Engine (lopdf)".to_string(),
-            version: None,
-            status: "not_connected".to_string(),
-            notes: Some("Scheduled for Phase 4 (PDF Studio)".to_string()),
-        },
+        pdf_cap,
         EngineCapability {
             id: "ytdlp".to_string(),
             name: "Downloader (yt-dlp)".to_string(),
@@ -177,6 +193,10 @@ pub fn inspect_input(path: String) -> Result<InspectedInputDto, String> {
                 video_codec: None,
                 audio_codec: None,
                 fps: None,
+                page_count: None,
+                is_encrypted: None,
+                has_signature: None,
+                pdf_warnings: None,
             })
         }
         "mp4" | "mov" | "mkv" | "webm" | "avi" | "m4v" | "flv" | "wmv" => {
@@ -211,6 +231,10 @@ pub fn inspect_input(path: String) -> Result<InspectedInputDto, String> {
                     video_codec: probed.video_codec,
                     audio_codec: probed.audio_codec,
                     fps: probed.fps,
+                    page_count: None,
+                    is_encrypted: None,
+                    has_signature: None,
+                    pdf_warnings: None,
                 }),
                 Err(crate::engines::ffmpeg::FfmpegError::FfprobeNotFound) => {
                     let size_bytes = std::fs::metadata(&pb).map(|m| m.len()).unwrap_or(0);
@@ -230,6 +254,10 @@ pub fn inspect_input(path: String) -> Result<InspectedInputDto, String> {
                         video_codec: None,
                         audio_codec: None,
                         fps: None,
+                        page_count: None,
+                        is_encrypted: None,
+                        has_signature: None,
+                        pdf_warnings: None,
                     })
                 }
                 Err(err) => Err(err.to_string()),
@@ -267,6 +295,10 @@ pub fn inspect_input(path: String) -> Result<InspectedInputDto, String> {
                     video_codec: None,
                     audio_codec: probed.audio_codec,
                     fps: None,
+                    page_count: None,
+                    is_encrypted: None,
+                    has_signature: None,
+                    pdf_warnings: None,
                 }),
                 Err(crate::engines::ffmpeg::FfmpegError::FfprobeNotFound) => {
                     let size_bytes = std::fs::metadata(&pb).map(|m| m.len()).unwrap_or(0);
@@ -286,23 +318,22 @@ pub fn inspect_input(path: String) -> Result<InspectedInputDto, String> {
                         video_codec: None,
                         audio_codec: None,
                         fps: None,
+                        page_count: None,
+                        is_encrypted: None,
+                        has_signature: None,
+                        pdf_warnings: None,
                     })
                 }
                 Err(err) => Err(err.to_string()),
             }
         }
         "pdf" => {
-            let size_bytes = std::fs::metadata(&pb).map(|m| m.len()).unwrap_or(0);
-            let name = pb
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("document.pdf")
-                .to_string();
+            let info = inspect_pdf(&pb).map_err(|e| e.to_string())?;
             Ok(InspectedInputDto {
                 id: format!("in-{}", uuid::Uuid::new_v4()),
-                name,
-                path,
-                size_bytes,
+                name: info.name,
+                path: info.path,
+                size_bytes: info.size_bytes,
                 kind: "pdf".to_string(),
                 mime_type: "application/pdf".to_string(),
                 width: None,
@@ -314,6 +345,14 @@ pub fn inspect_input(path: String) -> Result<InspectedInputDto, String> {
                 video_codec: None,
                 audio_codec: None,
                 fps: None,
+                page_count: Some(info.page_count),
+                is_encrypted: Some(info.is_encrypted),
+                has_signature: Some(info.has_signature),
+                pdf_warnings: if info.warnings.is_empty() {
+                    None
+                } else {
+                    Some(info.warnings)
+                },
             })
         }
         _ => {
@@ -339,6 +378,10 @@ pub fn inspect_input(path: String) -> Result<InspectedInputDto, String> {
                 video_codec: None,
                 audio_codec: None,
                 fps: None,
+                page_count: None,
+                is_encrypted: None,
+                has_signature: None,
+                pdf_warnings: None,
             })
         }
     }
