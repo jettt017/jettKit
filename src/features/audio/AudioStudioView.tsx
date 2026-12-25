@@ -19,6 +19,7 @@ import {
 import audioGlassIcon from "../../assets/icons/audio-glass.webp";
 import { GlassSelect } from "../../components/GlassSelect";
 import { formatBytes, getJettKitService } from "../../services";
+import { resolveMediaUrl } from "../../services/mediaUrl";
 import type { AudioJobOptions, InspectedInput } from "../../services/types";
 
 export type { AudioJobOptions };
@@ -67,6 +68,7 @@ export function AudioStudioView({
   const [playheadSec, setPlayheadSec] = useState(30);
   const [isPlaying, setIsPlaying] = useState(false);
   const [volume, setVolume] = useState(80);
+  const mediaSrc = resolveMediaUrl(activeInput?.path, objectUrl);
 
   // Deterministic waveform bars
   const bars = useMemo(() => {
@@ -100,10 +102,20 @@ export function AudioStudioView({
     if (audioElRef.current) {
       audioElRef.current.volume = volume / 100;
     }
-  }, [volume]);
+  }, [volume, mediaSrc]);
 
   useEffect(() => {
-    if (!isPlaying || objectUrl) return;
+    const el = audioElRef.current;
+    return () => {
+      if (el) {
+        el.pause();
+        el.currentTime = 0;
+      }
+    };
+  }, [mediaSrc]);
+
+  useEffect(() => {
+    if (!isPlaying || mediaSrc) return;
     const id = window.setInterval(() => {
       setPlayheadSec((prev) => {
         const limit = mode === "trim" ? endSec : durationSec;
@@ -115,7 +127,7 @@ export function AudioStudioView({
       });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [isPlaying, objectUrl, mode, startSec, endSec, durationSec]);
+  }, [isPlaying, mediaSrc, mode, startSec, endSec, durationSec]);
 
   const handleBrowseNativeOrFile = async () => {
     if (isNative && service.pickAudioFile && service.inspectPath) {
@@ -216,19 +228,27 @@ export function AudioStudioView({
   const seekTo = (next: number) => {
     const clamped = Math.max(0, Math.min(durationSec, next));
     setPlayheadSec(clamped);
-    if (audioElRef.current && objectUrl) {
+    if (audioElRef.current && mediaSrc) {
       audioElRef.current.currentTime = clamped;
     }
   };
 
   const togglePlay = () => {
-    if (audioElRef.current && objectUrl) {
+    if (audioElRef.current && mediaSrc) {
+      const el = audioElRef.current;
       if (isPlaying) {
-        audioElRef.current.pause();
+        el.pause();
         setIsPlaying(false);
       } else {
-        void audioElRef.current.play();
-        setIsPlaying(true);
+        el.volume = volume / 100;
+        if (mode === "trim" && rangeValid && (el.currentTime < startSec || el.currentTime >= endSec)) {
+          el.currentTime = startSec;
+          setPlayheadSec(startSec);
+        }
+        void el
+          .play()
+          .then(() => setIsPlaying(true))
+          .catch(() => setIsPlaying(false));
       }
     } else {
       setIsPlaying((p) => !p);
@@ -312,11 +332,27 @@ export function AudioStudioView({
         }}
       />
 
-      {objectUrl && (
+      {mediaSrc && (
         <audio
           ref={audioElRef}
-          src={objectUrl}
-          onTimeUpdate={(e) => setPlayheadSec(e.currentTarget.currentTime)}
+          src={mediaSrc}
+          preload="metadata"
+          onLoadedMetadata={(e) => {
+            e.currentTarget.volume = volume / 100;
+          }}
+          onTimeUpdate={(e) => {
+            const current = e.currentTarget.currentTime;
+            if (mode === "trim" && rangeValid && current >= endSec) {
+              e.currentTarget.pause();
+              e.currentTarget.currentTime = startSec;
+              setPlayheadSec(startSec);
+              setIsPlaying(false);
+              return;
+            }
+            setPlayheadSec(current);
+          }}
+          onPlay={() => setIsPlaying(true)}
+          onPause={() => setIsPlaying(false)}
           onEnded={() => setIsPlaying(false)}
           className="hidden"
         />

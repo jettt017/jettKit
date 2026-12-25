@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import imageGlassIcon from "../../assets/icons/image-glass.webp";
 import { formatBytes, getJettKitService } from "../../services";
+import { resolveMediaUrl } from "../../services/mediaUrl";
 import type { ImageJobOptions, InspectedInput } from "../../services/types";
 
 interface ImageStudioViewProps {
@@ -56,6 +57,13 @@ export function ImageStudioView({
   const [comparePosition, setComparePosition] = useState(50);
   const [zoomPct, setZoomPct] = useState(100);
   const [previewReady, setPreviewReady] = useState(true);
+  const [imageLoadError, setImageLoadError] = useState(false);
+
+  const mediaSrc = resolveMediaUrl(activeInput?.path, objectUrl);
+
+  useEffect(() => {
+    setImageLoadError(false);
+  }, [activeInput?.id, mediaSrc]);
 
   useEffect(() => {
     setOutputDir(defaultOutputDir);
@@ -353,10 +361,11 @@ export function ImageStudioView({
                       : undefined,
                   }}
                 >
-                  {objectUrl ? (
+                  {mediaSrc && !imageLoadError ? (
                     <img
-                      src={objectUrl}
+                      src={mediaSrc}
                       alt={`Original ${activeInput.name}`}
+                      onError={() => setImageLoadError(true)}
                       className="h-full w-full object-contain"
                     />
                   ) : (
@@ -366,7 +375,9 @@ export function ImageStudioView({
                         {activeInput.name}
                       </p>
                       <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-                        Original · {activeInput.width ?? 2560} × {activeInput.height ?? 1440} px
+                        {imageLoadError
+                          ? "Preview unavailable for this image format"
+                          : `Original · ${activeInput.width ?? 2560} × ${activeInput.height ?? 1440} px`}
                       </p>
                     </div>
                   )}
@@ -381,10 +392,11 @@ export function ImageStudioView({
                       clipPath: `inset(0 0 0 ${comparePosition}%)`,
                     }}
                   >
-                    {objectUrl ? (
+                    {mediaSrc && !imageLoadError ? (
                       <img
-                        src={objectUrl}
+                        src={mediaSrc}
                         alt={`Preview ${activeInput.name}`}
+                        onError={() => setImageLoadError(true)}
                         className="h-full w-full object-contain"
                         style={{
                           filter:
@@ -408,7 +420,9 @@ export function ImageStudioView({
                           {activeInput.name.replace(/\.[^.]+$/, `.${targetFormat}`)}
                         </p>
                         <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-                          Preview ({targetFormat.toUpperCase()} · {targetFormat === "png" ? "Lossless" : `${quality}%`})
+                          {imageLoadError
+                            ? "Preview unavailable"
+                            : `Preview (${targetFormat.toUpperCase()} · ${targetFormat === "png" ? "Lossless" : `${quality}%`})`}
                         </p>
                       </div>
                     )}

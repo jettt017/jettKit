@@ -35,6 +35,7 @@ import {
 import videoGlassIcon from "../../assets/icons/video-glass.webp";
 import { GlassSelect } from "../../components/GlassSelect";
 import { formatBytes, getJettKitService } from "../../services";
+import { resolveMediaUrl } from "../../services/mediaUrl";
 import type {
   InspectedInput,
   VideoJobOptions,
@@ -93,6 +94,21 @@ export function VideoStudioView({
   const [isMuted, setIsMuted] = useState(false);
   const [trimStart, setTrimStart] = useState(0);
   const [trimEnd, setTrimEnd] = useState(durationSec);
+  const [videoLoadError, setVideoLoadError] = useState(false);
+  const mediaSrc = resolveMediaUrl(activeInput?.path, objectUrl);
+
+  useEffect(() => {
+    setVideoLoadError(false);
+  }, [activeInput?.id, mediaSrc]);
+
+  useEffect(() => {
+    const el = videoElRef.current;
+    return () => {
+      if (el) {
+        el.pause();
+      }
+    };
+  }, [mediaSrc]);
 
   useEffect(() => {
     setCurrentTime(0);
@@ -151,7 +167,7 @@ export function VideoStudioView({
 
   // Simulated playback timer when using demo sample (no real video element src)
   useEffect(() => {
-    if (!isPlaying || objectUrl) return;
+    if (!isPlaying || mediaSrc) return;
     const id = window.setInterval(() => {
       setCurrentTime((prev) => {
         if (prev + 1 >= durationSec) {
@@ -162,7 +178,7 @@ export function VideoStudioView({
       });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [isPlaying, objectUrl, durationSec]);
+  }, [isPlaying, mediaSrc, durationSec]);
 
   const handleBrowseNativeOrFile = async () => {
     if (isNative && service.pickVideoFile && service.inspectPath) {
@@ -242,19 +258,21 @@ export function VideoStudioView({
   const seekTo = (nextSec: number) => {
     const clamped = Math.max(0, Math.min(durationSec, nextSec));
     setCurrentTime(clamped);
-    if (videoElRef.current && objectUrl) {
+    if (videoElRef.current && mediaSrc) {
       videoElRef.current.currentTime = clamped;
     }
   };
 
   const togglePlay = () => {
-    if (videoElRef.current && objectUrl) {
+    if (videoElRef.current && mediaSrc) {
       if (isPlaying) {
         videoElRef.current.pause();
         setIsPlaying(false);
       } else {
-        void videoElRef.current.play();
-        setIsPlaying(true);
+        void videoElRef.current
+          .play()
+          .then(() => setIsPlaying(true))
+          .catch(() => setIsPlaying(false));
       }
     } else {
       setIsPlaying((p) => !p);
@@ -701,13 +719,17 @@ export function VideoStudioView({
             <div className="space-y-3">
               {/* 16:9 Video Viewport */}
               <div className="relative aspect-video w-full overflow-hidden rounded-[20px] border border-[var(--border-subtle)] bg-[#0f1118]">
-                {objectUrl ? (
+                {mediaSrc && !videoLoadError ? (
                   <video
                     ref={videoElRef}
-                    src={objectUrl}
+                    src={mediaSrc}
                     muted={isMuted}
+                    preload="metadata"
                     onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+                    onPlay={() => setIsPlaying(true)}
+                    onPause={() => setIsPlaying(false)}
                     onEnded={() => setIsPlaying(false)}
+                    onError={() => setVideoLoadError(true)}
                     className="h-full w-full object-contain"
                   />
                 ) : (
@@ -719,8 +741,11 @@ export function VideoStudioView({
                       {activeInput.name}
                     </p>
                     <p className="mt-1 text-[13px] text-white/75">
-                      Demo preview · {isPlaying ? "Playing" : "Paused"} at{" "}
-                      {formatTime(currentTime)}
+                      {videoLoadError
+                        ? "Video preview unavailable for this codec"
+                        : isNative
+                          ? `${isPlaying ? "Playing" : "Paused"} at ${formatTime(currentTime)}`
+                          : `Demo preview · ${isPlaying ? "Playing" : "Paused"} at ${formatTime(currentTime)}`}
                     </p>
                   </div>
                 )}

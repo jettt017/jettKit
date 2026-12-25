@@ -4,6 +4,7 @@
 
 ### 26 Desember 2026
 
+- **Diperbaiki**: Native Media Preview & Playback (Image, Audio, Video Studio) — Mengaktifkan `protocol-asset` di `src-tauri/Cargo.toml` dan `security.assetProtocol` (`scope: ["**"]`) + CSP lokal (`asset: http://asset.localhost https://asset.localhost blob: data:`) di `src-tauri/tauri.conf.json`; menambahkan `src/services/mediaUrl.ts` (`convertFileSrc` dengan fallback demo aman); menampilkan `<img>` asli pada Original/Preview `ImageStudioView.tsx`, `<audio>` asli bersuara pada `AudioStudioView.tsx`, dan `<video>` asli tanpa label Demo preview pada `VideoStudioView.tsx`. Build ulang `JettKit-Setup-1.0.0-x64.exe` (`82,74 MiB`, SHA-256 `bcd69a5cfefcd60effbf12c967c8b672d2a08498d75889e2e0bb6fc22f23fd61`). Lulus `npm run build` (`2,96s`) & `cargo test` (`84/84` + `5/5` launcher).
 - **Ditambahkan**: Fase 7 Milestone 7.3 (Internal Testing Build) — Kompilasi nyata `JettKit-Setup-1.0.0-x64.exe` via NSIS `v3.10` portable (`80,65 MiB` terkompresi LZMA, `233,15 MiB` terpasang, temp `<1 MiB`, SHA-256 `7c198e4fad1f4122b68d02d1dd7b1bcba4444801e9dd7a95af44d9f73fc7debd`), tangkapan layar 4 halaman installer (`docs/workflows/screenshots/installer-01-welcome.png` s.d. `installer-04-complete.png`), verifikasi install/launch/uninstall terisolasi di `D:\jettkit-test-install` (uninstall bersih & `%APPDATA%` utuh), serta full regression `cargo test` (`84/84` + `4/4` launcher), `npm run build` (`2,99s`), dan `cargo build --release`. **Fase 7 menunggu review pemilik.**
 
 ### 25 Desember 2026
