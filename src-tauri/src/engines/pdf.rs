@@ -1,10 +1,15 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::fs;
+use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
+use std::time::UNIX_EPOCH;
 
-use lopdf::{dictionary, Document, Object, ObjectId};
+use image::codecs::jpeg::JpegEncoder;
+use image::{DynamicImage, GenericImageView, ImageFormat, Rgb, RgbImage};
+use lopdf::{dictionary, Document, Object, ObjectId, Stream};
+use pdfium_render::prelude::{PdfRenderConfig, Pdfium};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -31,6 +36,8 @@ pub enum PdfEngineError {
     Validation(String),
     #[error("Output folder unavailable: {0}")]
     OutputDir(String),
+    #[error("PDFium runtime (pdfium.dll) is not available locally: {0}")]
+    PdfiumUnavailable(String),
     #[error("Task cancelled")]
     Cancelled,
     #[error("IO error: {0}")]
@@ -47,6 +54,7 @@ impl PdfEngineError {
             PdfEngineError::InvalidInput(_) => "invalid_input",
             PdfEngineError::Validation(_) => "validation_failed",
             PdfEngineError::OutputDir(_) => "output_dir_unavailable",
+            PdfEngineError::PdfiumUnavailable(_) => "pdfium_unavailable",
             PdfEngineError::Cancelled => "cancelled",
             PdfEngineError::Io(_) => "io_error",
         }
@@ -78,7 +86,7 @@ fn detect_pdf_capabilities_uncached() -> PdfEngineCapabilities {
     let notes = if pdfium_available {
         "lopdf 0.34 (structure) + pdfium.dll (page rendering) ready locally".to_string()
     } else {
-        "lopdf 0.34 active for Inspect, Merge, Split, Reorder. pdfium.dll not found locally (optional; needed only for page rendering/thumbnails).".to_string()
+        "lopdf 0.34 active for Inspect, Merge, Split, Reorder, Rotate, Images-to-PDF. pdfium.dll not found locally (optional; needed only for PDF-to-Images & page thumbnails).".to_string()
     };
 
     PdfEngineCapabilities {
@@ -1063,5 +1071,927 @@ fn save_validate_and_rename(
         return Err(PdfEngineError::Io(err));
     }
 
+    Ok(())
+}
+
+// ============================================================================
+// Milestone 4.2: Images-to-PDF, Rotate 90/180/270, PDF-to-Images & Thumbnails
+// ============================================================================
+
+/// Maximum total pixels rendered for a single PDF page export (~64 MiB RGBA).
+pub const MAX_RENDER_PIXELS: u64 = 16_000_000;
+/// Maximum single dimension (width or height) in pixels for PDF-to-Images export.
+pub const MAX_RENDER_DIMENSION_PX: u32 = 4096;
+/// Thumbnail width bounds in pixels.
+pub const MIN_THUMBNAIL_WIDTH_PX: u32 = 64;
+pub const MAX_THUMBNAIL_WIDTH_PX: u32 = 640;
+/// Maximum total pixels for a single thumbnail render.
+pub const MAX_THUMBNAIL_PIXELS: u64 = 640 * 640;
+/// Bounded in-memory thumbnail cache limits.
+pub const MAX_THUMBNAIL_CACHE_ENTRIES: usize = 64;
+pub const MAX_THUMBNAIL_CACHE_BYTES: usize = 16 * 1024 * 1024;
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PdfPageSize {
+    Auto,
+    A4,
+    Letter,
+}
+
+impl Default for PdfPageSize {
+    fn default() -> Self {
+        Self::Auto
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PdfPageOrientation {
+    Auto,
+    Portrait,
+    Landscape,
+}
+
+impl Default for PdfPageOrientation {
+    fn default() -> Self {
+        Self::Auto
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImagesToPdfOptions {
+    #[serde(default)]
+    pub page_size: PdfPageSize,
+    #[serde(default)]
+    pub orientation: PdfPageOrientation,
+    /// Page margin in PDF points (1 inch = 72 pt).
+    #[serde(default)]
+    pub margin_pt: f64,
+    pub output_dir: String,
+    pub output_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PdfRotateOptions {
+    /// Clockwise rotation angle in degrees: must be 90, 180, or 270.
+    pub angle: i32,
+    /// Optional 1-based page range expression (e.g. `"1-3, 5"`). When `None` or empty, rotates all pages.
+    pub page_ranges: Option<String>,
+    pub output_dir: String,
+    pub output_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PdfImageFormat {
+    Png,
+    Jpeg,
+    Webp,
+}
+
+impl PdfImageFormat {
+    fn extension(self) -> &'static str {
+        match self {
+            PdfImageFormat::Png => "png",
+            PdfImageFormat::Jpeg => "jpg",
+            PdfImageFormat::Webp => "webp",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PdfToImagesOptions {
+    pub format: PdfImageFormat,
+    /// Target DPI (clamped to 36..=600). Typical presets: 72, 150, 300.
+    pub dpi: u32,
+    /// Compression quality for JPEG/WebP (1..=100).
+    pub quality: u8,
+    /// Optional 1-based page range expression. When `None` or empty, exports all pages.
+    pub page_ranges: Option<String>,
+    pub output_dir: String,
+    pub output_prefix: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PdfImagePageOutput {
+    pub page: u32,
+    pub output_name: String,
+    pub output_path: PathBuf,
+    pub output_bytes: u64,
+    pub width_px: u32,
+    pub height_px: u32,
+    pub was_downscaled: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PdfToImagesOutput {
+    pub outputs: Vec<PdfImagePageOutput>,
+    pub total_bytes: u64,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PdfThumbnailOutput {
+    pub page: u32,
+    pub width_px: u32,
+    pub height_px: u32,
+    pub mime_type: String,
+    pub bytes: Vec<u8>,
+    pub cache_hit: bool,
+}
+
+/// Converts one or more PNG/JPEG/WebP images into a single PDF document using `lopdf` (pure Rust).
+/// Supports page size (`Auto`, `A4`, `Letter`), orientation (`Auto`, `Portrait`, `Landscape`), and margin in points.
+pub fn images_to_pdf<F>(
+    sources: &[PathBuf],
+    options: &ImagesToPdfOptions,
+    job_id: &str,
+    cancel_flag: &AtomicBool,
+    mut on_progress: F,
+) -> Result<PdfOperationOutput, PdfEngineError>
+where
+    F: FnMut(u32, u32),
+{
+    check_cancelled(cancel_flag)?;
+    if sources.is_empty() {
+        return Err(PdfEngineError::InvalidInput(
+            "Images-to-PDF requires at least 1 image file".to_string(),
+        ));
+    }
+    if !options.margin_pt.is_finite() || options.margin_pt < 0.0 {
+        return Err(PdfEngineError::InvalidInput(
+            "Margin must be a non-negative finite number".to_string(),
+        ));
+    }
+
+    let output_dir = PathBuf::from(&options.output_dir);
+    validate_output_dir(&output_dir).map_err(|e| PdfEngineError::OutputDir(e.to_string()))?;
+
+    let mut doc = Document::with_version("1.5");
+    let pages_id = doc.new_object_id();
+    let mut page_ids: Vec<ObjectId> = Vec::with_capacity(sources.len());
+    let total_images = sources.len() as u32;
+    let margin = options.margin_pt;
+
+    for (idx, source) in sources.iter().enumerate() {
+        check_cancelled(cancel_flag)?;
+        if !source.exists() {
+            return Err(PdfEngineError::SourceNotFound(source.display().to_string()));
+        }
+
+        let dyn_img = image::open(source).map_err(|e| {
+            PdfEngineError::Decode(format!("Failed to decode image '{}': {}", source.display(), e))
+        })?;
+        let (img_w, img_h) = dyn_img.dimensions();
+        if img_w == 0 || img_h == 0 {
+            return Err(PdfEngineError::Decode(format!(
+                "Image '{}' has zero dimensions",
+                source.display()
+            )));
+        }
+
+        let rgb_img = flatten_to_white_rgb(&dyn_img);
+        let mut jpeg_bytes = Vec::new();
+        {
+            let mut encoder = JpegEncoder::new_with_quality(&mut jpeg_bytes, 90);
+            encoder
+                .encode(
+                    rgb_img.as_raw(),
+                    img_w,
+                    img_h,
+                    image::ExtendedColorType::Rgb8,
+                )
+                .map_err(|e| {
+                    PdfEngineError::Decode(format!(
+                        "Failed to encode image '{}' for PDF: {}",
+                        source.display(),
+                        e
+                    ))
+                })?;
+        }
+
+        let (page_w, page_h) =
+            resolve_image_page_dimensions(img_w, img_h, options.page_size, options.orientation, margin);
+        let avail_w = page_w - 2.0 * margin;
+        let avail_h = page_h - 2.0 * margin;
+        if avail_w <= 1.0 || avail_h <= 1.0 {
+            return Err(PdfEngineError::InvalidInput(format!(
+                "Margin ({:.1} pt) is too large for page size ({:.1} x {:.1} pt)",
+                margin, page_w, page_h
+            )));
+        }
+
+        let scale = (avail_w / img_w as f64).min(avail_h / img_h as f64);
+        let draw_w = img_w as f64 * scale;
+        let draw_h = img_h as f64 * scale;
+        let offset_x = margin + (avail_w - draw_w) / 2.0;
+        let offset_y = margin + (avail_h - draw_h) / 2.0;
+
+        let image_stream = Stream::new(
+            dictionary! {
+                "Type" => "XObject",
+                "Subtype" => "Image",
+                "Width" => img_w as i64,
+                "Height" => img_h as i64,
+                "ColorSpace" => "DeviceRGB",
+                "BitsPerComponent" => 8i64,
+                "Filter" => "DCTDecode",
+                "Length" => jpeg_bytes.len() as i64,
+            },
+            jpeg_bytes,
+        );
+        let image_id = doc.add_object(Object::Stream(image_stream));
+
+        let content_ops = format!(
+            "q {:.2} 0 0 {:.2} {:.2} {:.2} cm /Im0 Do Q",
+            draw_w, draw_h, offset_x, offset_y
+        );
+        let content_stream = Stream::new(dictionary! {}, content_ops.into_bytes());
+        let content_id = doc.add_object(Object::Stream(content_stream));
+
+        let resources_dict = dictionary! {
+            "XObject" => dictionary! {
+                "Im0" => Object::Reference(image_id),
+            },
+        };
+
+        let page_id = doc.add_object(Object::Dictionary(dictionary! {
+            "Type" => "Page",
+            "Parent" => Object::Reference(pages_id),
+            "MediaBox" => vec![
+                Object::Real(0.0),
+                Object::Real(0.0),
+                Object::Real(page_w as f32),
+                Object::Real(page_h as f32),
+            ],
+            "Resources" => Object::Dictionary(resources_dict),
+            "Contents" => Object::Reference(content_id),
+        }));
+        page_ids.push(page_id);
+        on_progress((idx + 1) as u32, total_images);
+    }
+
+    let kids: Vec<Object> = page_ids.iter().map(|&id| Object::Reference(id)).collect();
+    doc.objects.insert(
+        pages_id,
+        Object::Dictionary(dictionary! {
+            "Type" => "Pages",
+            "Count" => page_ids.len() as i64,
+            "Kids" => kids,
+        }),
+    );
+
+    let catalog_id = doc.add_object(Object::Dictionary(dictionary! {
+        "Type" => "Catalog",
+        "Pages" => Object::Reference(pages_id),
+    }));
+    doc.trailer.set("Root", Object::Reference(catalog_id));
+
+    let stem = options
+        .output_name
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| s.trim_end_matches(".pdf").to_string())
+        .unwrap_or_else(|| {
+            let first_stem = sources[0]
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("images");
+            format!("{}_to_pdf", first_stem)
+        });
+
+    let temp_path = temp_output_path(&output_dir, job_id, "pdf");
+    let final_path = resolve_non_colliding_path(&output_dir, &stem, "pdf");
+
+    save_validate_and_rename(&mut doc, &temp_path, &final_path, total_images, cancel_flag)?;
+    let output_bytes = fs::metadata(&final_path)?.len();
+    let output_name = final_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("images.pdf")
+        .to_string();
+
+    Ok(PdfOperationOutput {
+        output_name,
+        output_path: final_path,
+        output_bytes,
+        page_count: total_images,
+        warnings: Vec::new(),
+    })
+}
+
+/// Rotates selected (or all) pages in a PDF by 90, 180, or 270 degrees clockwise directly via
+/// the `/Rotate` page dictionary entry in `lopdf` — without rasterization, preserving searchable text and vectors.
+pub fn rotate_pdf<F>(
+    source: &Path,
+    options: &PdfRotateOptions,
+    job_id: &str,
+    cancel_flag: &AtomicBool,
+    mut on_progress: F,
+) -> Result<PdfOperationOutput, PdfEngineError>
+where
+    F: FnMut(u32, u32),
+{
+    check_cancelled(cancel_flag)?;
+    if !matches!(options.angle, 90 | 180 | 270) {
+        return Err(PdfEngineError::InvalidInput(format!(
+            "Rotation angle must be 90, 180, or 270 degrees (got {})",
+            options.angle
+        )));
+    }
+    if !source.exists() {
+        return Err(PdfEngineError::SourceNotFound(source.display().to_string()));
+    }
+
+    let output_dir = PathBuf::from(&options.output_dir);
+    validate_output_dir(&output_dir).map_err(|e| PdfEngineError::OutputDir(e.to_string()))?;
+
+    let mut doc = load_pdf_document(source)?;
+    if is_document_encrypted(&doc) {
+        return Err(PdfEngineError::Encrypted(source.display().to_string()));
+    }
+
+    let page_map = doc.get_pages();
+    let total_pages = page_map.len() as u32;
+    if total_pages == 0 {
+        return Err(PdfEngineError::Decode(format!(
+            "PDF has 0 pages: {}",
+            source.display()
+        )));
+    }
+
+    let mut warnings = Vec::new();
+    collect_feature_warnings(&doc, &mut warnings);
+
+    let target_pages: Vec<u32> = match options.page_ranges.as_deref() {
+        Some(spec) if !spec.trim().is_empty() => parse_page_ranges(spec, total_pages)?,
+        _ => (1..=total_pages).collect(),
+    };
+
+    let total_targets = target_pages.len() as u32;
+    for (idx, &page_num) in target_pages.iter().enumerate() {
+        check_cancelled(cancel_flag)?;
+        let &pid = page_map.get(&page_num).ok_or_else(|| {
+            PdfEngineError::InvalidPageRange(format!("Page {} not found in document", page_num))
+        })?;
+
+        let current_rot = find_inherited_attr(&doc, pid, b"Rotate")
+            .and_then(|obj| match obj {
+                Object::Integer(v) => Some(v as i32),
+                _ => None,
+            })
+            .unwrap_or(0);
+        let new_rot = (current_rot + options.angle).rem_euclid(360);
+
+        if let Ok(Object::Dictionary(dict)) = doc.get_object_mut(pid) {
+            dict.set("Rotate", Object::Integer(new_rot as i64));
+        }
+
+        on_progress((idx + 1) as u32, total_targets);
+    }
+
+    let stem = options
+        .output_name
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| s.trim_end_matches(".pdf").to_string())
+        .unwrap_or_else(|| {
+            let src_stem = source
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("document");
+            format!("{}_rotated_{}", src_stem, options.angle)
+        });
+
+    let temp_path = temp_output_path(&output_dir, job_id, "pdf");
+    let final_path = resolve_non_colliding_path(&output_dir, &stem, "pdf");
+
+    save_validate_and_rename(&mut doc, &temp_path, &final_path, total_pages, cancel_flag)?;
+    let output_bytes = fs::metadata(&final_path)?.len();
+    let output_name = final_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("rotated.pdf")
+        .to_string();
+
+    Ok(PdfOperationOutput {
+        output_name,
+        output_path: final_path,
+        output_bytes,
+        page_count: total_pages,
+        warnings,
+    })
+}
+
+/// Computes target pixel dimensions for a PDF page at `dpi`, bounded by `max_dim` and `max_pixels`
+/// to prevent excessive RAM usage on oversized pages. Returns `(width_px, height_px, was_clamped)`.
+pub fn compute_bounded_render_size(
+    width_pt: f64,
+    height_pt: f64,
+    dpi: u32,
+    max_dim: u32,
+    max_pixels: u64,
+) -> (u32, u32, bool) {
+    let safe_w_pt = if width_pt.is_finite() && width_pt > 1.0 {
+        width_pt
+    } else {
+        612.0
+    };
+    let safe_h_pt = if height_pt.is_finite() && height_pt > 1.0 {
+        height_pt
+    } else {
+        792.0
+    };
+    let scale = (dpi.clamp(36, 600) as f64) / 72.0;
+    let mut w = (safe_w_pt * scale).round().max(1.0);
+    let mut h = (safe_h_pt * scale).round().max(1.0);
+    let mut was_clamped = false;
+
+    let max_d = max_dim.max(1) as f64;
+    if w > max_d || h > max_d {
+        let factor = (max_d / w).min(max_d / h);
+        w = (w * factor).floor().max(1.0);
+        h = (h * factor).floor().max(1.0);
+        was_clamped = true;
+    }
+
+    let max_px = max_pixels.max(1) as f64;
+    if w * h > max_px {
+        let factor = (max_px / (w * h)).sqrt();
+        w = (w * factor).floor().max(1.0);
+        h = (h * factor).floor().max(1.0);
+        was_clamped = true;
+    }
+
+    (w as u32, h as u32, was_clamped)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct ThumbnailCacheKey {
+    path: String,
+    file_size: u64,
+    modified_secs: u64,
+    page_number: u32,
+    max_width_px: u32,
+}
+
+#[derive(Debug, Clone)]
+struct CachedThumbnail {
+    width_px: u32,
+    height_px: u32,
+    bytes: Vec<u8>,
+}
+
+struct BoundedThumbnailCache {
+    entries: VecDeque<(ThumbnailCacheKey, CachedThumbnail)>,
+    total_bytes: usize,
+    max_entries: usize,
+    max_bytes: usize,
+}
+
+impl BoundedThumbnailCache {
+    fn new(max_entries: usize, max_bytes: usize) -> Self {
+        Self {
+            entries: VecDeque::new(),
+            total_bytes: 0,
+            max_entries,
+            max_bytes,
+        }
+    }
+
+    fn get(&mut self, key: &ThumbnailCacheKey) -> Option<CachedThumbnail> {
+        if let Some(pos) = self.entries.iter().position(|(k, _)| k == key) {
+            if let Some(item) = self.entries.remove(pos) {
+                let cloned = item.1.clone();
+                self.entries.push_back(item);
+                return Some(cloned);
+            }
+        }
+        None
+    }
+
+    fn insert(&mut self, key: ThumbnailCacheKey, value: CachedThumbnail) {
+        let item_bytes = value.bytes.len();
+        if item_bytes > self.max_bytes {
+            return;
+        }
+        if let Some(pos) = self.entries.iter().position(|(k, _)| k == &key) {
+            if let Some((_, old)) = self.entries.remove(pos) {
+                self.total_bytes = self.total_bytes.saturating_sub(old.bytes.len());
+            }
+        }
+        while self.entries.len() >= self.max_entries
+            || self.total_bytes + item_bytes > self.max_bytes
+        {
+            if let Some((_, evicted)) = self.entries.pop_front() {
+                self.total_bytes = self.total_bytes.saturating_sub(evicted.bytes.len());
+            } else {
+                break;
+            }
+        }
+        self.total_bytes += item_bytes;
+        self.entries.push_back((key, value));
+    }
+
+    fn clear(&mut self) {
+        self.entries.clear();
+        self.total_bytes = 0;
+    }
+}
+
+static THUMBNAIL_CACHE: OnceLock<Mutex<BoundedThumbnailCache>> = OnceLock::new();
+
+fn thumbnail_cache() -> &'static Mutex<BoundedThumbnailCache> {
+    THUMBNAIL_CACHE.get_or_init(|| {
+        Mutex::new(BoundedThumbnailCache::new(
+            MAX_THUMBNAIL_CACHE_ENTRIES,
+            MAX_THUMBNAIL_CACHE_BYTES,
+        ))
+    })
+}
+
+/// Clears the bounded in-memory PDF thumbnail cache.
+pub fn clear_pdf_thumbnail_cache() {
+    if let Ok(mut guard) = thumbnail_cache().lock() {
+        guard.clear();
+    }
+}
+
+/// Returns `(entry_count, total_bytes)` currently held in the bounded PDF thumbnail cache.
+pub fn pdf_thumbnail_cache_stats() -> (usize, usize) {
+    if let Ok(guard) = thumbnail_cache().lock() {
+        (guard.entries.len(), guard.total_bytes)
+    } else {
+        (0, 0)
+    }
+}
+
+/// Renders a single PDF page thumbnail lazily using `pdfium-render` with bounded RAM pixel limits
+/// and a bounded in-memory LRU cache. Never renders all pages at once.
+/// Returns `PdfEngineError::PdfiumUnavailable` with a clear message if `pdfium.dll` is absent.
+pub fn render_pdf_thumbnail(
+    source: &Path,
+    page_number: u32,
+    max_width_px: u32,
+) -> Result<PdfThumbnailOutput, PdfEngineError> {
+    if !source.exists() {
+        return Err(PdfEngineError::SourceNotFound(source.display().to_string()));
+    }
+    if page_number == 0 {
+        return Err(PdfEngineError::InvalidPageRange(
+            "Page numbers start at 1".to_string(),
+        ));
+    }
+
+    let clamped_width = max_width_px.clamp(MIN_THUMBNAIL_WIDTH_PX, MAX_THUMBNAIL_WIDTH_PX);
+    let meta = fs::metadata(source)?;
+    let modified_secs = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let canonical = source
+        .canonicalize()
+        .unwrap_or_else(|_| source.to_path_buf())
+        .display()
+        .to_string();
+
+    let cache_key = ThumbnailCacheKey {
+        path: canonical,
+        file_size: meta.len(),
+        modified_secs,
+        page_number,
+        max_width_px: clamped_width,
+    };
+
+    if let Ok(mut guard) = thumbnail_cache().lock() {
+        if let Some(hit) = guard.get(&cache_key) {
+            return Ok(PdfThumbnailOutput {
+                page: page_number,
+                width_px: hit.width_px,
+                height_px: hit.height_px,
+                mime_type: "image/png".to_string(),
+                bytes: hit.bytes,
+                cache_hit: true,
+            });
+        }
+    }
+
+    let pdfium = bind_pdfium_lazy()?;
+    let document = pdfium
+        .load_pdf_from_file(source, None)
+        .map_err(|e| PdfEngineError::Decode(format!("PDFium failed to open PDF: {}", e)))?;
+
+    let page_index = u16::try_from(page_number - 1).map_err(|_| {
+        PdfEngineError::InvalidPageRange(format!("Page {} exceeds PDFium page index limit", page_number))
+    })?;
+    let page = document.pages().get(page_index).map_err(|e| {
+        PdfEngineError::InvalidPageRange(format!("Page {} not accessible: {}", page_number, e))
+    })?;
+
+    let w_pt = page.width().value as f64;
+    let h_pt = page.height().value as f64;
+    let target_dpi = ((clamped_width as f64 / w_pt.max(1.0)) * 72.0).round() as u32;
+    let (render_w, render_h, _) = compute_bounded_render_size(
+        w_pt,
+        h_pt,
+        target_dpi.clamp(36, 300),
+        clamped_width,
+        MAX_THUMBNAIL_PIXELS,
+    );
+
+    let config = PdfRenderConfig::new()
+        .set_target_width(render_w as i32)
+        .set_maximum_height(render_h as i32);
+
+    let bitmap = page
+        .render_with_config(&config)
+        .map_err(|e| PdfEngineError::Decode(format!("PDFium failed to render thumbnail: {}", e)))?;
+    let dyn_img = bitmap.as_image();
+    let actual_w = dyn_img.width();
+    let actual_h = dyn_img.height();
+
+    let mut png_bytes = Vec::new();
+    dyn_img
+        .write_to(&mut Cursor::new(&mut png_bytes), ImageFormat::Png)
+        .map_err(|e| PdfEngineError::Decode(format!("Failed to encode thumbnail PNG: {}", e)))?;
+
+    if let Ok(mut guard) = thumbnail_cache().lock() {
+        guard.insert(
+            cache_key,
+            CachedThumbnail {
+                width_px: actual_w,
+                height_px: actual_h,
+                bytes: png_bytes.clone(),
+            },
+        );
+    }
+
+    Ok(PdfThumbnailOutput {
+        page: page_number,
+        width_px: actual_w,
+        height_px: actual_h,
+        mime_type: "image/png".to_string(),
+        bytes: png_bytes,
+        cache_hit: false,
+    })
+}
+
+/// Exports selected (or all) PDF pages to PNG, JPEG, or WebP images using `pdfium-render`.
+/// Renders lazily one page at a time with strict pixel/RAM bounds and clean cancellation.
+/// Returns `PdfEngineError::PdfiumUnavailable` with a clear message if `pdfium.dll` is absent.
+pub fn pdf_to_images<F>(
+    source: &Path,
+    options: &PdfToImagesOptions,
+    job_id: &str,
+    cancel_flag: &AtomicBool,
+    mut on_progress: F,
+) -> Result<PdfToImagesOutput, PdfEngineError>
+where
+    F: FnMut(u32, u32),
+{
+    check_cancelled(cancel_flag)?;
+    if !source.exists() {
+        return Err(PdfEngineError::SourceNotFound(source.display().to_string()));
+    }
+
+    let output_dir = PathBuf::from(&options.output_dir);
+    validate_output_dir(&output_dir).map_err(|e| PdfEngineError::OutputDir(e.to_string()))?;
+
+    // Inspect with lopdf first so corrupt/encrypted PDFs fail fast with consistent error codes.
+    let inspected = inspect_pdf(source)?;
+    if inspected.is_encrypted {
+        return Err(PdfEngineError::Encrypted(source.display().to_string()));
+    }
+    if inspected.page_count == 0 {
+        return Err(PdfEngineError::Decode(format!(
+            "PDF has 0 pages: {}",
+            source.display()
+        )));
+    }
+
+    let target_pages: Vec<u32> = match options.page_ranges.as_deref() {
+        Some(spec) if !spec.trim().is_empty() => parse_page_ranges(spec, inspected.page_count)?,
+        _ => (1..=inspected.page_count).collect(),
+    };
+
+    let pdfium = bind_pdfium_lazy()?;
+    let document = pdfium
+        .load_pdf_from_file(source, None)
+        .map_err(|e| PdfEngineError::Decode(format!("PDFium failed to open PDF: {}", e)))?;
+
+    let base_stem = options
+        .output_prefix
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| {
+            source
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("page")
+        })
+        .to_string();
+
+    let dpi = options.dpi.clamp(36, 600);
+    let quality = options.quality.clamp(1, 100);
+    let ext = options.format.extension();
+    let total_targets = target_pages.len() as u32;
+
+    let mut outputs = Vec::with_capacity(target_pages.len());
+    let mut total_bytes = 0u64;
+    let mut warnings = Vec::new();
+    let mut downscale_warned = false;
+
+    for (idx, &page_num) in target_pages.iter().enumerate() {
+        check_cancelled(cancel_flag)?;
+        let page_index = u16::try_from(page_num - 1).map_err(|_| {
+            PdfEngineError::InvalidPageRange(format!("Page {} exceeds PDFium page index limit", page_num))
+        })?;
+
+        let page = document.pages().get(page_index).map_err(|e| {
+            PdfEngineError::InvalidPageRange(format!("Page {} not accessible: {}", page_num, e))
+        })?;
+
+        let w_pt = page.width().value as f64;
+        let h_pt = page.height().value as f64;
+        let (render_w, render_h, was_downscaled) =
+            compute_bounded_render_size(w_pt, h_pt, dpi, MAX_RENDER_DIMENSION_PX, MAX_RENDER_PIXELS);
+
+        if was_downscaled && !downscale_warned {
+            warnings.push(format!(
+                "Sebagian halaman di-downscale otomatis agar tidak melebihi batas RAM render ({} px / {} MP).",
+                MAX_RENDER_DIMENSION_PX,
+                MAX_RENDER_PIXELS / 1_000_000
+            ));
+            downscale_warned = true;
+        }
+
+        let config = PdfRenderConfig::new()
+            .set_target_width(render_w as i32)
+            .set_maximum_height(render_h as i32);
+
+        let bitmap = page
+            .render_with_config(&config)
+            .map_err(|e| PdfEngineError::Decode(format!("PDFium failed to render page {}: {}", page_num, e)))?;
+        let dyn_img = bitmap.as_image();
+        let actual_w = dyn_img.width();
+        let actual_h = dyn_img.height();
+
+        let step_job_id = format!("{}-img-p{}", job_id, page_num);
+        let temp_path = temp_output_path(&output_dir, &step_job_id, ext);
+        let stem = format!("{}_page_{:03}", base_stem, page_num);
+        let final_path = resolve_non_colliding_path(&output_dir, &stem, ext);
+
+        if let Err(err) = write_rendered_image(&dyn_img, options.format, quality, &temp_path) {
+            cleanup_temp_file(&temp_path);
+            return Err(err);
+        }
+
+        if cancel_flag.load(Ordering::Relaxed) {
+            cleanup_temp_file(&temp_path);
+            return Err(PdfEngineError::Cancelled);
+        }
+
+        // Validate output image before atomic rename.
+        if let Err(err) = image::image_dimensions(&temp_path) {
+            cleanup_temp_file(&temp_path);
+            return Err(PdfEngineError::Validation(format!(
+                "Exported image for page {} failed validation: {}",
+                page_num, err
+            )));
+        }
+
+        if let Err(err) = fs::rename(&temp_path, &final_path) {
+            cleanup_temp_file(&temp_path);
+            return Err(PdfEngineError::Io(err));
+        }
+
+        let output_bytes = fs::metadata(&final_path)?.len();
+        let output_name = final_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("page.png")
+            .to_string();
+        total_bytes += output_bytes;
+        outputs.push(PdfImagePageOutput {
+            page: page_num,
+            output_name,
+            output_path: final_path,
+            output_bytes,
+            width_px: actual_w,
+            height_px: actual_h,
+            was_downscaled,
+        });
+
+        on_progress((idx + 1) as u32, total_targets);
+    }
+
+    Ok(PdfToImagesOutput {
+        outputs,
+        total_bytes,
+        warnings,
+    })
+}
+
+fn bind_pdfium_lazy() -> Result<Pdfium, PdfEngineError> {
+    let Some(lib_path) = find_pdfium_library() else {
+        return Err(PdfEngineError::PdfiumUnavailable(
+            "pdfium.dll tidak ditemukan secara lokal (cek PDFIUM_PATH, folder aplikasi, atau PATH). Fitur PDF-to-Images & Thumbnail membutuhkan pdfium.dll, sedangkan fitur non-PDFium (Inspect, Merge, Split, Reorder, Rotate, Images-to-PDF) tetap berjalan penuh.".to_string(),
+        ));
+    };
+
+    let bindings = Pdfium::bind_to_library(&lib_path).map_err(|e| {
+        PdfEngineError::PdfiumUnavailable(format!(
+            "Gagal memuat pdfium.dll di '{}': {}. Fitur non-PDFium tetap berjalan penuh.",
+            lib_path.display(),
+            e
+        ))
+    })?;
+    Ok(Pdfium::new(bindings))
+}
+
+fn resolve_image_page_dimensions(
+    img_w: u32,
+    img_h: u32,
+    page_size: PdfPageSize,
+    orientation: PdfPageOrientation,
+    margin_pt: f64,
+) -> (f64, f64) {
+    match page_size {
+        PdfPageSize::Auto => (img_w as f64 + 2.0 * margin_pt, img_h as f64 + 2.0 * margin_pt),
+        PdfPageSize::A4 | PdfPageSize::Letter => {
+            let (base_w, base_h) = match page_size {
+                PdfPageSize::A4 => (595.28, 841.89),
+                PdfPageSize::Letter => (612.0, 792.0),
+                PdfPageSize::Auto => unreachable!(),
+            };
+            let is_landscape = match orientation {
+                PdfPageOrientation::Portrait => false,
+                PdfPageOrientation::Landscape => true,
+                PdfPageOrientation::Auto => img_w > img_h,
+            };
+            if is_landscape {
+                (base_h, base_w)
+            } else {
+                (base_w, base_h)
+            }
+        }
+    }
+}
+
+fn flatten_to_white_rgb(img: &DynamicImage) -> RgbImage {
+    let rgba = img.to_rgba8();
+    let (w, h) = rgba.dimensions();
+    let mut rgb = RgbImage::new(w, h);
+    for (x, y, px) in rgba.enumerate_pixels() {
+        let a = px[3] as f32 / 255.0;
+        let inv = 1.0 - a;
+        let r = (px[0] as f32 * a + 255.0 * inv).round().clamp(0.0, 255.0) as u8;
+        let g = (px[1] as f32 * a + 255.0 * inv).round().clamp(0.0, 255.0) as u8;
+        let b = (px[2] as f32 * a + 255.0 * inv).round().clamp(0.0, 255.0) as u8;
+        rgb.put_pixel(x, y, Rgb([r, g, b]));
+    }
+    rgb
+}
+
+fn write_rendered_image(
+    img: &DynamicImage,
+    format: PdfImageFormat,
+    quality: u8,
+    dest: &Path,
+) -> Result<(), PdfEngineError> {
+    match format {
+        PdfImageFormat::Png => {
+            img.save_with_format(dest, ImageFormat::Png)
+                .map_err(|e| PdfEngineError::Decode(format!("Failed to write PNG: {}", e)))?;
+        }
+        PdfImageFormat::Jpeg => {
+            let rgb = flatten_to_white_rgb(img);
+            let mut file = fs::File::create(dest)?;
+            let mut encoder = JpegEncoder::new_with_quality(&mut file, quality);
+            encoder
+                .encode(
+                    rgb.as_raw(),
+                    rgb.width(),
+                    rgb.height(),
+                    image::ExtendedColorType::Rgb8,
+                )
+                .map_err(|e| PdfEngineError::Decode(format!("Failed to write JPEG: {}", e)))?;
+        }
+        PdfImageFormat::Webp => {
+            let rgba = img.to_rgba8();
+            let encoder = webp::Encoder::from_rgba(rgba.as_raw(), rgba.width(), rgba.height());
+            let webp_data = encoder.encode(quality as f32);
+            fs::write(dest, &*webp_data)?;
+        }
+    }
     Ok(())
 }

@@ -4,6 +4,8 @@
 
 ### 25 Desember 2026
 
+- **Ditambahkan**: Fase 4 Milestone 4.2 — `images_to_pdf` (PNG/JPEG/WebP dengan page size `Auto`/`A4`/`Letter`, orientasi, margin), `rotate_pdf` (90/180/270 derajat di `lopdf` tanpa rasterisasi), serta `pdf_to_images` & lazy `render_pdf_thumbnail` via `pdfium-render 0.8` dengan bounded LRU cache (`64` entri / `16 MiB`), batas piksel RAM (`compute_bounded_render_size`), dan graceful fallback `pdfium_unavailable` (`cargo test` 42/42 lulus, `npm run build` lulus).
+
 - **Ditambahkan**: Fase 3 Milestone 3.5 — Verifikasi, benchmark nyata (`src-tauri/tests/phase3_benchmark.rs`), & audit akhir Fase 3 (`cargo test` 23/23 lulus, `npm run build` 5,24s, `cargo build --release` `jettkit.exe` 12,49 MiB, cold start 880 ms, warm start 153 ms, idle RAM total 145–150 MiB, peak FFmpeg 284,18 MiB, akurasi kompresi target MB -7,41% s.d. -10,97%, clean cancellation & fallback CPU terverifikasi). Fase 3 selesai 100%.
 - **Ditambahkan**: Fase 3 Milestone 3.4 — Audio Studio Native (`engines/audio.rs`: convert MP3/WAV/FLAC/M4A/OGG, compress bitrate, trim tervalidasi durasi, merge multi-file, sample-rate/channels, normalize loudness, validasi FFprobe & atomic rename), command `enqueue_audio_job`, integrasi `AudioStudioView.tsx` & `tauriAdapter.ts` (`cargo test` 23/23 lulus).
 - **Ditambahkan**: Fase 3 Milestone 3.3 — Video Studio Native (`engines/video.rs`: compress target MB, convert H.264/H.265/VP9, trim, extract audio, preset, resolusi, HW accel + fallback CPU, validasi FFprobe & atomic rename), command `enqueue_video_job` + real-time progress/ETA + pembatalan bersih di worker, integrasi `VideoStudioView.tsx` & `tauriAdapter.ts`, serta integration test `video_studio_integration.rs` (`cargo test` 18/18 lulus, `npm run build` lulus).
