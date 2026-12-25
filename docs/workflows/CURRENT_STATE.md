@@ -1,6 +1,6 @@
 # Status terkini
 
-**25 Desember 2026 · Fase 4 · Milestone 4.4 selesai & terverifikasi (Integrasi IPC, Worker Queue PDF, & PDF Studio UI Profesional) — siap lanjut Milestone 4.5**
+**25 Desember 2026 · Fase 4 · PDF Studio selesai 100% & terverifikasi (Milestone 4.1–4.5) — menunggu review pemilik sebelum push & lanjut Fase 5**
 
 - **Fase 0 (selesai penuh · `D008`)**: Visual Studio C++ Build Tools (`18.13.2`), Rust `1.101.0`, build release Tauri v2 (`jettkit.exe` 8,35 MB, cold start 909 ms, warm 108–297 ms), dan uji nyata Rust PDF Engine (`lopdf 0.34.0`) terverifikasi.
 - **Fase 1, 1.5, 1.6 & 1.7**: UI/UX glassmorphism, Onboarding 5 langkah, Motion Design & Loading (`SplashOverlay`, `DelayedSkeleton`, `PageTransition`, `SuccessFeedback`) selesai dan tetap dipertahankan pada mode demo browser (`npm run dev`). Item review visual pemilik di `PROGRESS.md` tetap terbuka sampai dikonfirmasi pemilik.
@@ -15,11 +15,12 @@
 - **Fase 4 · Milestone 4.2 (selesai & terverifikasi · [2026-12-25-20](sessions/2026-12-25-20.md))**: `images_to_pdf` (PNG/JPEG/WebP dengan opsi page size `Auto`/`A4`/`Letter`, orientation, margin), `rotate_pdf` (90/180/270 derajat di `lopdf` tanpa rasterisasi, menjaga teks dapat diseleksi), serta `pdf_to_images` & `render_pdf_thumbnail` via `pdfium-render 0.8` secara lazy satu halaman per iterasi dengan bounded LRU cache (`64` entri / `16 MiB`), batas piksel RAM (`compute_bounded_render_size`), dan graceful fallback `pdfium_unavailable` bila `pdfium.dll` absen. Lulus full regression `cargo test` (`42/42`: 5 baru + 37 regresi) dan `npm run build`.
 - **Fase 4 · Milestone 4.3 (selesai & terverifikasi · [2026-12-25-21](sessions/2026-12-25-21.md))**: `compress_pdf` native pada `engines/pdf.rs` dengan 3 preset (`Low`/`Balanced`/`High`) tanpa rasterisasi halaman (teks tetap dapat diseleksi/dicari), pruning objek tak terpakai, kompresi `FlateDecode` stream non-image, optimasi selektif Embedded Image XObject (`DeviceRGB`/`DeviceGray`, melewati `/SMask`/`/Mask`), perhitungan penghematan byte & persentase, guard ukuran hasil (`keep_source_if_larger`), peringatan fitur sensitif (tanda tangan digital, AcroForm, hyperlink, transparansi, font tertanam), serta validasi output & clean cancellation. Lulus full regression `cargo test` (`46/46`: 4 baru + 42 regresi) dan `npm run build`.
 - **Fase 4 · Milestone 4.4 (selesai & terverifikasi · [2026-12-25-22](sessions/2026-12-25-22.md))**: Integrasi penuh 7 operasi PDF (`merge`, `split`, `reorder`, `rotate`, `images_to_pdf`, `pdf_to_images`, `compress`) ke `jobs/mod.rs`, `commands/mod.rs` (`enqueue_pdf_job`, `render_pdf_page_thumbnail`), `lib.rs`, `tauriAdapter.ts`, `types.ts`, dan `demoAdapter.ts`; upgrade `PDFStudioView.tsx` (virtualized thumbnail grid + lazy render & fallback `pdfium.dll`, multi-select Ctrl/Shift, drag-and-drop reorder, Rotate 90/180/270°, Undo/Redo, Zoom preview, perbandingan ukuran kompresi & persentase penghematan, peringatan fitur sensitif, penolakan PDF terenkripsi). Lulus full regression `cargo test` (`48/48`: 2 baru + 46 regresi) dan `npm run build`.
+- **Fase 4 · Milestone 4.5 (selesai & terverifikasi · [2026-12-25-23](sessions/2026-12-25-23.md))**: Final audit, requirement checklist lengkap (12 kelompok / 10 ketentuan pemilik) dengan bukti file & test aktual, benchmark nyata (`src-tauri/tests/phase4_benchmark.rs`), full regression `cargo test` (`48/48`), `npm run build` (`4,01s`), dan `cargo build --release` (`jettkit.exe` 14,36 MiB; cold start 1.405 ms; warm start 110–111 ms; idle RAM main 27,3 MiB / total + WebView2 340–343 MiB; idle CPU 0,00%; peak RAM benchmark PDF 31,19 MiB; kompresi hemat 96,99%–98,62%).
 
 ## Langkah berikutnya
 
-1. Lanjutkan **Fase 4 · Milestone 4.5** — Verifikasi menyeluruh edge cases, benchmark, dan audit akhir Fase 4 (`cargo build --release`).
-2. Review interaktif desktop (`npm run tauri dev`) untuk konfirmasi akhir UX tema terang/gelap pada ukuran laptop.
+1. Review pemilik atas hasil Final Audit Fase 4 (commit Milestone 4.1–4.5) dan konfirmasi push.
+2. Setelah disetujui, lanjutkan ke **Fase 5 · Downloader**.
 
-**Sesi terakhir** [Fase 4 · Milestone 4.4 (Integrasi IPC, Worker Queue & PDF Studio UI)](sessions/2026-12-25-22.md)  
+**Sesi terakhir** [Fase 4 · Milestone 4.5 (Final Audit, Requirement Checklist & Benchmark)](sessions/2026-12-25-23.md)  
 **Checklist** [PROGRESS.md](PROGRESS.md)

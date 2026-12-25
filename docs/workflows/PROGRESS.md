@@ -28,8 +28,8 @@ Centang setelah ada bukti. Tambahkan tautan relatif ke catatan sesi untuk setiap
 
 ### Fase 4 · PDF Studio
 
-- [ ] Pilih mesin berdasarkan hasil fase 0. Implementasikan thumbnail, pengurutan, merge, split dan ekspor dua arah dengan gambar.
-- [ ] Tambahkan preset kompresi. Tangani PDF rusak, terenkripsi, dan halaman sangat besar.
+- [x] Pilih mesin berdasarkan hasil fase 0. Implementasikan thumbnail, pengurutan, merge, split dan ekspor dua arah dengan gambar. ([2026-12-25-19](sessions/2026-12-25-19.md), [2026-12-25-20](sessions/2026-12-25-20.md), [2026-12-25-22](sessions/2026-12-25-22.md), [2026-12-25-23](sessions/2026-12-25-23.md))
+- [x] Tambahkan preset kompresi. Tangani PDF rusak, terenkripsi, dan halaman sangat besar. ([2026-12-25-21](sessions/2026-12-25-21.md), [2026-12-25-22](sessions/2026-12-25-22.md), [2026-12-25-23](sessions/2026-12-25-23.md))
 
 ### Fase 5 · Downloader
 
