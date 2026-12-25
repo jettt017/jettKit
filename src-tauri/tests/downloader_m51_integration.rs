@@ -140,7 +140,7 @@ fn m51_classify_stderr_taxonomy() {
     assert_eq!(network.code(), "network_error");
 
     let not_found = classify_yt_dlp_stderr("ERROR: [youtube] Video unavailable");
-    assert_eq!(not_found.code(), "invalid_url");
+    assert_eq!(not_found.code(), "media_unavailable");
 }
 
 #[test]

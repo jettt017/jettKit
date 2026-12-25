@@ -64,6 +64,12 @@ pub enum DownloaderError {
     NetworkError(String),
     #[error("Access restricted: {0}")]
     AccessRestricted(String),
+    #[error("Media unavailable: {0}")]
+    MediaUnavailable(String),
+    #[error("Rate limited: {0}")]
+    RateLimited(String),
+    #[error("Extractor error: {0}")]
+    ExtractorError(String),
     #[error("Downloader engine unavailable: {0}")]
     EngineUnavailable(String),
     #[error("Invalid output path: {0}")]
@@ -87,6 +93,9 @@ impl DownloaderError {
             Self::UnsupportedPlatform(_) => "unsupported_platform",
             Self::NetworkError(_) => "network_error",
             Self::AccessRestricted(_) => "access_restricted",
+            Self::MediaUnavailable(_) => "media_unavailable",
+            Self::RateLimited(_) => "rate_limited",
+            Self::ExtractorError(_) => "extractor_error",
             Self::EngineUnavailable(_) => "engine_unavailable",
             Self::InvalidOutputPath(_) => "invalid_output_path",
             Self::Timeout(_) => "timeout",
@@ -633,6 +642,17 @@ pub fn validate_download_output_dir(output_dir: &Path) -> Result<PathBuf, Downlo
 pub fn classify_yt_dlp_stderr(stderr: &str) -> DownloaderError {
     let lower = stderr.to_ascii_lowercase();
 
+    if lower.contains("http error 429")
+        || lower.contains("too many requests")
+        || lower.contains("rate-limit")
+        || lower.contains("rate limit")
+        || lower.contains("ratelimit")
+    {
+        return DownloaderError::RateLimited(
+            "Permintaan dibatasi sementara oleh platform (rate-limit / HTTP 429). Coba lagi beberapa saat lagi.".to_string(),
+        );
+    }
+
     if lower.contains("sign in to confirm")
         || lower.contains("login required")
         || lower.contains("requires authentication")
@@ -661,14 +681,12 @@ pub fn classify_yt_dlp_stderr(stderr: &str) -> DownloaderError {
         || lower.contains("connection reset")
         || lower.contains("network is unreachable")
         || lower.contains("failed to establish a new connection")
-        || lower.contains("http error 429")
-        || lower.contains("too many requests")
         || lower.contains("http error 502")
         || lower.contains("http error 503")
         || lower.contains("http error 504")
     {
         return DownloaderError::NetworkError(
-            "Gagal terhubung ke server sumber (koneksi terputus, timeout, atau rate-limit). Fitur lokal tetap berjalan normal.".to_string(),
+            "Gagal terhubung ke server sumber (koneksi terputus, DNS gagal, atau timeout). Fitur lokal tetap berjalan normal.".to_string(),
         );
     }
 
@@ -679,13 +697,33 @@ pub fn classify_yt_dlp_stderr(stderr: &str) -> DownloaderError {
     }
 
     if lower.contains("video unavailable")
-        || lower.contains("not a valid url")
         || lower.contains("http error 404")
         || lower.contains("does not exist")
         || lower.contains("has been removed")
+        || lower.contains("post isn't available")
+        || lower.contains("page isn't available")
+        || lower.contains("content isn't available")
+        || lower.contains("this video is unavailable")
     {
+        return DownloaderError::MediaUnavailable(
+            "Media tidak tersedia, sudah dihapus, atau tautan tidak ditemukan.".to_string(),
+        );
+    }
+
+    if lower.contains("not a valid url") {
         return DownloaderError::InvalidUrl(
-            "Media tidak ditemukan atau tautan tidak valid.".to_string(),
+            "Format tautan tidak valid.".to_string(),
+        );
+    }
+
+    if lower.contains("unable to extract")
+        || lower.contains("extractor error")
+        || lower.contains("empty media response")
+        || lower.contains("no video formats found")
+        || lower.contains("please report this issue")
+    {
+        return DownloaderError::ExtractorError(
+            "Ekstraktor platform gagal membaca struktur media (kemungkinan perubahan dari platform sumber).".to_string(),
         );
     }
 
@@ -762,8 +800,13 @@ fn estimate_format_size(fmt: &RawYtDlpFormat, duration_sec: Option<f64>) -> Opti
     None
 }
 
-fn map_height_to_preset(height: u32) -> Option<QualityPresetId> {
-    match height {
+fn map_resolution_to_preset(width: Option<u32>, height: u32) -> Option<QualityPresetId> {
+    // Use the shorter dimension for vertical videos (Shorts, TikTok, Reels) so 1080x1920 -> 1080p.
+    let effective = match width {
+        Some(w) if w > 0 => w.min(height),
+        _ => height,
+    };
+    match effective {
         2000..=2300 => Some(QualityPresetId::P2160),
         1300..=1600 => Some(QualityPresetId::P1440),
         1000..=1200 => Some(QualityPresetId::P1080),
@@ -880,7 +923,7 @@ pub fn parse_yt_dlp_metadata(
             overall_best_video = Some(fmt);
         }
 
-        if let Some(preset) = map_height_to_preset(height) {
+        if let Some(preset) = map_resolution_to_preset(fmt.width, height) {
             let tier_key = preset.target_height().unwrap_or(height);
             let score = codec_preference_score(&fmt.vcodec, &fmt.ext)
                 + if has_audio { 5 } else { 0 };
@@ -1345,10 +1388,10 @@ pub fn build_format_selector(
             if let Some(h) = quality.target_height() {
                 if ffmpeg_available {
                     format!(
-                        "bv*[height<={h}][vcodec^=avc1]+ba[acodec^=mp4a]/bv*[height<={h}][ext=mp4]+ba[ext=m4a]/bv*[height<={h}]+ba/b[height<={h}][ext=mp4]/b[height<={h}]"
+                        "bv*[height<={h}][vcodec^=avc1]+ba[acodec^=mp4a]/bv*[width<={h}][vcodec^=avc1]+ba[acodec^=mp4a]/bv*[height<={h}][ext=mp4]+ba[ext=m4a]/bv*[width<={h}][ext=mp4]+ba[ext=m4a]/bv*[height<={h}]+ba/bv*[width<={h}]+ba/b[height<={h}][ext=mp4]/b[width<={h}][ext=mp4]/b[height<={h}]/b[width<={h}]"
                     )
                 } else {
-                    format!("b[height<={h}][ext=mp4]/b[height<={h}]")
+                    format!("b[height<={h}][ext=mp4]/b[width<={h}][ext=mp4]/b[height<={h}]/b[width<={h}]")
                 }
             } else if ffmpeg_available {
                 "bv*[vcodec^=avc1]+ba[acodec^=mp4a]/bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b[ext=mp4]/b"
@@ -1383,6 +1426,7 @@ pub fn build_download_args(
         "--no-cookies-from-browser".to_string(),
         "--no-playlist".to_string(),
         "--no-warnings".to_string(),
+        "--continue".to_string(),
         "--newline".to_string(),
         "--socket-timeout".to_string(),
         "15".to_string(),

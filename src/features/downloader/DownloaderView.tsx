@@ -29,6 +29,7 @@ import type {
   DownloadAudioFormat,
   DownloadJobOptions,
   DownloadQualityPresetId,
+  EngineCapability,
   JobItem,
 } from "../../services/types";
 
@@ -110,6 +111,27 @@ function parseErrorMessage(raw: string): ParsedErrorInfo {
         message: cleaned,
         canRetry: false,
       };
+    case "media_unavailable":
+      return {
+        code,
+        title: "Media unavailable",
+        message: cleaned,
+        canRetry: false,
+      };
+    case "rate_limited":
+      return {
+        code,
+        title: "Rate limited by platform",
+        message: cleaned,
+        canRetry: true,
+      };
+    case "extractor_error":
+      return {
+        code,
+        title: "Platform extractor error",
+        message: cleaned,
+        canRetry: true,
+      };
     case "network_error":
     case "timeout":
       return {
@@ -172,10 +194,24 @@ export function DownloaderView({
   const [customFilename, setCustomFilename] = useState("");
   const [outputDir, setOutputDir] = useState(defaultOutputDir);
   const [duplicateNotice, setDuplicateNotice] = useState<string | null>(null);
+  const [ytDlpCap, setYtDlpCap] = useState<EngineCapability | null>(null);
+  const [ffmpegCap, setFfmpegCap] = useState<EngineCapability | null>(null);
 
   useEffect(() => {
     setOutputDir(defaultOutputDir);
   }, [defaultOutputDir]);
+
+  useEffect(() => {
+    let active = true;
+    void service.getCapabilities().then((caps) => {
+      if (!active) return;
+      setYtDlpCap(caps.find((c) => c.id === "ytdlp") ?? null);
+      setFfmpegCap(caps.find((c) => c.id === "ffmpeg") ?? null);
+    });
+    return () => {
+      active = false;
+    };
+  }, [service]);
 
   const handleUrlChange = (next: string) => {
     setUrl(next);
@@ -374,6 +410,25 @@ export function DownloaderView({
               <span className="text-[var(--text-muted)]">
                 Supports YouTube, TikTok, Instagram (HTTPS · public media only)
               </span>
+
+              {isNative && ytDlpCap && (
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                    ytDlpCap.status === "connected"
+                      ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                      : "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      ytDlpCap.status === "connected" ? "bg-emerald-500" : "bg-amber-500"
+                    }`}
+                  />
+                  {ytDlpCap.status === "connected"
+                    ? `yt-dlp ${ytDlpCap.version ?? "ready"}${ffmpegCap?.status === "connected" ? " · FFmpeg merge ready" : " · Progressive only"}`
+                    : "yt-dlp unavailable · Local studios remain offline-ready"}
+                </span>
+              )}
 
               {!isNative && (
                 <div className="relative ml-auto">
