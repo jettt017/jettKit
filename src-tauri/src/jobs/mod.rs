@@ -7,8 +7,9 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use tokio::sync::mpsc;
 
-use crate::engines::ffmpeg::ActiveProcessRegistry;
+use crate::engines::ffmpeg::{ActiveProcessRegistry, HardwareAccelMode};
 use crate::engines::image::{convert_image, ImageConvertOptions, ImageEngineError};
+use crate::engines::video::{process_video, VideoEngineError, VideoJobOptions};
 use crate::storage::{JobRecord, NewJob, Storage, StorageError};
 
 #[derive(Debug, Clone, Serialize)]
@@ -54,6 +55,7 @@ impl JobManager {
 
         let worker_storage = Arc::clone(&storage);
         let worker_flags = Arc::clone(&cancel_flags);
+        let worker_processes = active_processes.clone();
         let worker_sink = Arc::clone(&sink);
 
         // Single-worker queue loop (default maxConcurrency = 1 for heavy jobs)
@@ -61,7 +63,14 @@ impl JobManager {
             loop {
                 // Drain all queued jobs sequentially before waiting for next wake signal
                 while let Ok(Some(job_id)) = worker_storage.next_queued_job_id() {
-                    process_single_job(&worker_storage, &worker_flags, &worker_sink, &job_id).await;
+                    process_single_job(
+                        &worker_storage,
+                        &worker_flags,
+                        &worker_processes,
+                        &worker_sink,
+                        &job_id,
+                    )
+                    .await;
                 }
 
                 if rx.recv().await.is_none() {
@@ -172,9 +181,26 @@ impl JobManager {
     }
 }
 
+enum UnifiedJobResult {
+    Image(Result<crate::engines::image::ImageConvertOutput, ImageEngineError>),
+    Video(Result<crate::engines::video::VideoProcessOutput, VideoEngineError>),
+}
+
+fn read_hw_accel_mode(storage: &Storage) -> HardwareAccelMode {
+    if let Ok(Some(raw)) = storage.get_setting("app_settings") {
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+            if let Some(hw) = val.get("hardwareAcceleration").and_then(|v| v.as_str()) {
+                return HardwareAccelMode::from_setting(hw);
+            }
+        }
+    }
+    HardwareAccelMode::Auto
+}
+
 async fn process_single_job(
     storage: &Arc<Storage>,
     cancel_flags: &Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
+    active_processes: &ActiveProcessRegistry,
     sink: &Arc<dyn JobEventSink>,
     job_id: &str,
 ) {
@@ -200,7 +226,7 @@ async fn process_single_job(
     let result = if job.operation == "image_convert" {
         let parsed_options: Result<ImageConvertOptions, _> =
             serde_json::from_str(&job.options_json);
-        match parsed_options {
+        let img_res = match parsed_options {
             Ok(mut opts) => {
                 opts.output_dir = job.output_dir.clone();
                 let source_path = PathBuf::from(&job.source_path);
@@ -254,9 +280,76 @@ async fn process_single_job(
                 "Invalid job options: {}",
                 e
             ))),
-        }
+        };
+        UnifiedJobResult::Image(img_res)
+    } else if matches!(
+        job.operation.as_str(),
+        "video_compress" | "video_convert" | "video_trim" | "video_extract_audio"
+    ) {
+        let parsed_options: Result<VideoJobOptions, _> = serde_json::from_str(&job.options_json);
+        let vid_res = match parsed_options {
+            Ok(mut opts) => {
+                opts.output_dir = job.output_dir.clone();
+                let source_path = PathBuf::from(&job.source_path);
+                let job_id_owned = job_id.to_string();
+                let flag_clone = Arc::clone(&cancel_flag);
+                let storage_clone = Arc::clone(storage);
+                let sink_clone = Arc::clone(sink);
+                let registry_clone = active_processes.clone();
+                let hw_mode = read_hw_accel_mode(storage);
+
+                tokio::task::spawn_blocking(move || {
+                    let mut last_emit = Instant::now() - Duration::from_secs(1);
+                    process_video(
+                        &job_id_owned,
+                        &source_path,
+                        &opts,
+                        hw_mode,
+                        &flag_clone,
+                        Some(&registry_clone),
+                        |stage, progress, eta_sec| {
+                            let status = if stage.starts_with("Validating") {
+                                "validating"
+                            } else {
+                                "running"
+                            };
+                            let _ = storage_clone.update_job_state(
+                                &job_id_owned,
+                                status,
+                                stage,
+                                progress,
+                                eta_sec,
+                                None,
+                                None,
+                            );
+                            if last_emit.elapsed() >= Duration::from_millis(120)
+                                || progress.unwrap_or(0) >= 95
+                            {
+                                last_emit = Instant::now();
+                                sink_clone.emit_progress(JobProgressEvent {
+                                    id: job_id_owned.clone(),
+                                    status: status.to_string(),
+                                    stage_label: stage.to_string(),
+                                    progress,
+                                    eta_sec,
+                                });
+                            }
+                        },
+                    )
+                })
+                .await
+                .unwrap_or_else(|e| Err(VideoEngineError::Validation(e.to_string())))
+            }
+            Err(e) => Err(VideoEngineError::InvalidOptions(format!(
+                "Invalid video job options: {}",
+                e
+            ))),
+        };
+        UnifiedJobResult::Video(vid_res)
     } else {
-        Err(ImageEngineError::UnsupportedFormat(job.operation.clone()))
+        UnifiedJobResult::Image(Err(ImageEngineError::UnsupportedFormat(
+            job.operation.clone(),
+        )))
     };
 
     if let Ok(mut map) = cancel_flags.lock() {
@@ -264,7 +357,7 @@ async fn process_single_job(
     }
 
     match result {
-        Ok(out) => {
+        UnifiedJobResult::Image(Ok(out)) => {
             let output_id = format!("out-{}", uuid::Uuid::new_v4());
             let dims = format!("{}×{}", out.width, out.height);
             let _ = storage.record_output(
@@ -286,7 +379,8 @@ async fn process_single_job(
                 None,
             );
         }
-        Err(ImageEngineError::Cancelled) => {
+        UnifiedJobResult::Image(Err(ImageEngineError::Cancelled))
+        | UnifiedJobResult::Video(Err(VideoEngineError::Cancelled)) => {
             let _ = storage.update_job_state(
                 job_id,
                 "cancelled",
@@ -297,10 +391,56 @@ async fn process_single_job(
                 None,
             );
         }
-        Err(err) => {
+        UnifiedJobResult::Image(Err(err)) => {
             let error_code = match &err {
                 ImageEngineError::OutputDir(_) => "output_folder_unavailable",
                 ImageEngineError::Decode(_) => "decode_error",
+                _ => "unknown",
+            };
+            let _ = storage.update_job_state(
+                job_id,
+                "failed",
+                "Failed",
+                None,
+                None,
+                Some(&err.to_string()),
+                Some(error_code),
+            );
+        }
+        UnifiedJobResult::Video(Ok(out)) => {
+            let output_id = format!("out-{}", uuid::Uuid::new_v4());
+            let dims = match (out.width, out.height) {
+                (Some(w), Some(h)) => Some(format!("{}×{}", w, h)),
+                _ => None,
+            };
+            let _ = storage.record_output(
+                &output_id,
+                job_id,
+                &out.output_name,
+                &out.output_path.display().to_string(),
+                &job.output_dir,
+                out.output_bytes,
+                dims.as_deref(),
+            );
+            let final_stage = if out.exceeded_target {
+                "Completed (exceeded target size)"
+            } else {
+                "Completed"
+            };
+            let _ = storage.update_job_state(
+                job_id,
+                "completed",
+                final_stage,
+                Some(100),
+                Some(0),
+                None,
+                None,
+            );
+        }
+        UnifiedJobResult::Video(Err(err)) => {
+            let error_code = match &err {
+                VideoEngineError::OutputDir(_) => "output_folder_unavailable",
+                VideoEngineError::InvalidOptions(_) => "decode_error",
                 _ => "unknown",
             };
             let _ = storage.update_job_state(

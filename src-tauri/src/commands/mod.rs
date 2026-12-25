@@ -6,6 +6,7 @@ use tauri::State;
 
 use crate::engines::ffmpeg::{get_ffmpeg_binaries, probe_media};
 use crate::engines::image::{inspect_image, ImageConvertOptions};
+use crate::engines::video::VideoJobOptions;
 use crate::files::{default_output_dir, open_in_explorer, validate_output_dir};
 use crate::jobs::JobManager;
 use crate::storage::{HistoryRecord, JobRecord, NewJob, NewJobInput, Storage};
@@ -52,6 +53,13 @@ pub struct EnqueueImageJobRequest {
     pub options: ImageConvertOptions,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EnqueueVideoJobRequest {
+    pub source_path: String,
+    pub options: VideoJobOptions,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettingsDto {
@@ -85,7 +93,7 @@ pub fn get_capabilities() -> Vec<EngineCapability> {
             version: bins.version.clone(),
             status: "connected".to_string(),
             notes: Some(
-                "Local PATH binary detected (lazy init; Video & Audio operations wired in Milestones 3.3–3.4)"
+                "Local PATH binary detected (Video Studio native active; Audio Studio in Milestone 3.4)"
                     .to_string(),
             ),
         },
@@ -375,6 +383,75 @@ pub fn enqueue_job(
             width: Some(inspected.width),
             height: Some(inspected.height),
             has_alpha: Some(inspected.has_alpha),
+        },
+    };
+
+    state.jobs.enqueue(&new_job).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn enqueue_video_job(
+    state: State<'_, AppState>,
+    request: EnqueueVideoJobRequest,
+) -> Result<JobRecord, String> {
+    if get_ffmpeg_binaries().is_none() {
+        return Err(
+            "FFmpeg/FFprobe not found in Windows PATH. Please install FFmpeg to use Video Studio."
+                .to_string(),
+        );
+    }
+
+    let source_pb = PathBuf::from(&request.source_path);
+    if !source_pb.exists() {
+        return Err(format!("Video file not found: {}", request.source_path));
+    }
+
+    let probed = probe_media(&source_pb).map_err(|e| e.to_string())?;
+    let name = source_pb
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("video.mp4")
+        .to_string();
+
+    let mode = request.options.mode.trim().to_ascii_lowercase();
+    let (operation, operation_label) = match mode.as_str() {
+        "compress" => ("video_compress", "Compress video"),
+        "convert" => ("video_convert", "Convert video"),
+        "trim" => ("video_trim", "Trim video"),
+        "extract_audio" => ("video_extract_audio", "Extract audio"),
+        other => {
+            return Err(format!("Unsupported video mode: {}", other));
+        }
+    };
+
+    let output_dir = if request.options.output_dir.trim().is_empty() {
+        default_output_dir().display().to_string()
+    } else {
+        request.options.output_dir.clone()
+    };
+
+    let mut normalized_options = request.options.clone();
+    normalized_options.mode = mode;
+    normalized_options.output_dir = output_dir.clone();
+    let options_json = serde_json::to_string(&normalized_options).map_err(|e| e.to_string())?;
+
+    let job_id = format!("job-{}", uuid::Uuid::new_v4());
+    let new_job = NewJob {
+        id: job_id,
+        title: name.clone(),
+        operation: operation.to_string(),
+        operation_label: operation_label.to_string(),
+        output_dir,
+        options_json,
+        input: NewJobInput {
+            id: format!("in-{}", uuid::Uuid::new_v4()),
+            source_name: name,
+            source_path: request.source_path,
+            size_bytes: probed.size_bytes,
+            mime_type: "video/mp4".to_string(),
+            width: probed.width,
+            height: probed.height,
+            has_alpha: None,
         },
     };
 

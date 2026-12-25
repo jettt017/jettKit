@@ -729,7 +729,26 @@ export function App() {
     options: VideoJobOptions
   ) => {
     if (isNative) {
-      showToast("Video Studio native processing is scheduled for Phase 3.");
+      if (!service.enqueueVideoJob) return;
+      void service
+        .enqueueVideoJob(input.path, options)
+        .then((created) => {
+          setJobs((prev) => {
+            const exists = prev.some((j) => j.id === created.id);
+            return exists
+              ? prev.map((j) => (j.id === created.id ? created : j))
+              : [created, ...prev];
+          });
+          setActiveRoute("queue");
+          showToast("Video task added to native Queue.");
+        })
+        .catch((err) => {
+          showToast(
+            err instanceof Error
+              ? `Cannot enqueue video task: ${err.message}`
+              : "Cannot enqueue video task."
+          );
+        });
       return;
     }
     const outputName = input.name.replace(

@@ -24,6 +24,33 @@ export const OPERATION_META: Record<
     selectedRowClass:
       "bg-violet-500/10 dark:bg-violet-400/12",
   },
+  video_convert: {
+    label: "Video Studio",
+    iconSrc: videoGlass,
+    bannerClass: "studio-banner-video",
+    thumbGradient:
+      "from-violet-500/35 via-indigo-400/25 to-amber-400/30 dark:from-violet-500/30 dark:via-indigo-500/20 dark:to-amber-500/20",
+    selectedRowClass:
+      "bg-violet-500/10 dark:bg-violet-400/12",
+  },
+  video_trim: {
+    label: "Video Studio",
+    iconSrc: videoGlass,
+    bannerClass: "studio-banner-video",
+    thumbGradient:
+      "from-violet-500/35 via-indigo-400/25 to-amber-400/30 dark:from-violet-500/30 dark:via-indigo-500/20 dark:to-amber-500/20",
+    selectedRowClass:
+      "bg-violet-500/10 dark:bg-violet-400/12",
+  },
+  video_extract_audio: {
+    label: "Video Studio",
+    iconSrc: videoGlass,
+    bannerClass: "studio-banner-video",
+    thumbGradient:
+      "from-violet-500/35 via-indigo-400/25 to-amber-400/30 dark:from-violet-500/30 dark:via-indigo-500/20 dark:to-amber-500/20",
+    selectedRowClass:
+      "bg-violet-500/10 dark:bg-violet-400/12",
+  },
   image_convert: {
     label: "Image Studio",
     iconSrc: imageGlass,

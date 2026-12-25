@@ -32,6 +32,9 @@ export type JobStatus =
 export type JobOperation =
   | "image_convert"
   | "video_compress"
+  | "video_convert"
+  | "video_trim"
+  | "video_extract_audio"
   | "audio_convert"
   | "pdf_merge"
   | "media_download";
@@ -69,7 +72,11 @@ export interface VideoJobOptions {
   mode: "compress" | "convert" | "trim" | "extract_audio";
   targetMb: number;
   codec: "h264_aac" | "h265_aac" | "webm_vp9";
+  resolution?: "original" | "1080p" | "720p";
+  preset?: "balanced" | "high" | "fast";
   audioBitrateKbps: number;
+  trimStartSec?: number;
+  trimEndSec?: number;
   outputDir: string;
 }
 
@@ -160,8 +167,10 @@ export interface JettKitService {
   inspectFile(file: File): Promise<InspectedInput>;
   inspectPath?(path: string): Promise<InspectedInput>;
   pickImageFile?(): Promise<string | null>;
+  pickVideoFile?(): Promise<string | null>;
   pickOutputFolder?(defaultDir?: string): Promise<string | null>;
   enqueueImageJob?(sourcePath: string, options: ImageJobOptions): Promise<JobItem>;
+  enqueueVideoJob?(sourcePath: string, options: VideoJobOptions): Promise<JobItem>;
   listJobs?(): Promise<JobItem[]>;
   cancelJob?(jobId: string): Promise<JobItem>;
   retryJob?(jobId: string, newOutputDir?: string): Promise<JobItem>;

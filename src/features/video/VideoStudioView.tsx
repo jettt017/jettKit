@@ -51,6 +51,7 @@ export function VideoStudioView({
   onEnqueueVideoDemo,
 }: VideoStudioViewProps) {
   const service = getJettKitService();
+  const isNative = service.mode === "native";
   const fileRef = useRef<HTMLInputElement>(null);
   const videoElRef = useRef<HTMLVideoElement>(null);
 
@@ -59,7 +60,8 @@ export function VideoStudioView({
   const [mode, setMode] = useState<VideoJobOptions["mode"]>("compress");
   const [targetMb, setTargetMb] = useState(50);
   const [codec, setCodec] = useState<VideoJobOptions["codec"]>("h264_aac");
-  const [resolution, setResolution] = useState("1080p");
+  const [resolution, setResolution] = useState<"original" | "1080p" | "720p">("original");
+  const [preset, setPreset] = useState<"balanced" | "high" | "fast">("balanced");
   const [audioBitrateKbps, setAudioBitrateKbps] = useState(192);
   const [outputDir, setOutputDir] = useState(defaultOutputDir);
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -101,6 +103,44 @@ export function VideoStudioView({
     }, 1000);
     return () => window.clearInterval(id);
   }, [isPlaying, objectUrl, durationSec]);
+
+  const handleBrowseNativeOrFile = async () => {
+    if (isNative && service.pickVideoFile && service.inspectPath) {
+      try {
+        const selectedPath = await service.pickVideoFile();
+        if (!selectedPath) return;
+        const inspected = await service.inspectPath(selectedPath);
+        if (inspected.kind !== "video") {
+          setValidationError(
+            `Unsupported file "${inspected.name}". Please select an MP4, MOV, MKV, or WebM video.`
+          );
+          return;
+        }
+        if (objectUrl) {
+          URL.revokeObjectURL(objectUrl);
+          setObjectUrl(null);
+        }
+        onSelectInput(inspected);
+        setValidationError(null);
+      } catch (err) {
+        setValidationError(
+          err instanceof Error ? err.message : "Failed to inspect selected video."
+        );
+      }
+      return;
+    }
+    fileRef.current?.click();
+  };
+
+  const handleBrowseOutputFolder = async () => {
+    if (!isNative || !service.pickOutputFolder) return;
+    try {
+      const picked = await service.pickOutputFolder(outputDir);
+      if (picked) setOutputDir(picked);
+    } catch {
+      // Ignore cancelled folder dialog
+    }
+  };
 
   const handleFilePicked = async (file: File) => {
     const inspected = await service.inspectFile(file);
@@ -161,10 +201,11 @@ export function VideoStudioView({
     }
   };
 
+  const effectiveAudioKbps = activeInput?.hasAudio === false ? 0 : audioBitrateKbps;
   const calc = service.calculateVideoBitrateKbps(
     targetMb,
     durationSec,
-    audioBitrateKbps
+    effectiveAudioKbps
   );
 
   const sourceMb = activeInput ? activeInput.sizeBytes / 1_000_000 : 0;
@@ -189,12 +230,20 @@ export function VideoStudioView({
       setValidationError("Trim start time must be less than end time.");
       return;
     }
+    if (mode === "extract_audio" && activeInput.hasAudio === false) {
+      setValidationError("This video does not contain an audio track to extract.");
+      return;
+    }
     setValidationError(null);
     onEnqueueVideoDemo(activeInput, {
       mode,
       targetMb,
       codec,
+      resolution,
+      preset,
       audioBitrateKbps,
+      trimStartSec: mode === "trim" ? trimStart : undefined,
+      trimEndSec: mode === "trim" ? trimEnd : undefined,
       outputDir,
     });
   };
@@ -266,20 +315,22 @@ export function VideoStudioView({
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <button
               type="button"
-              onClick={() => fileRef.current?.click()}
+              onClick={() => void handleBrowseNativeOrFile()}
               className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-[12px] bg-[var(--accent-primary)] px-5 text-[14px] font-semibold text-[var(--accent-primary-fg)] transition-opacity hover:opacity-90"
             >
               <Upload className="h-4 w-4" aria-hidden="true" />
               <span>Browse files</span>
             </button>
-            <button
-              type="button"
-              onClick={handleLoadSample}
-              className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-[12px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 text-[14px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
-            >
-              <Sparkles className="h-4 w-4 text-violet-500" aria-hidden="true" />
-              <span>Load sample video (Demo)</span>
-            </button>
+            {!isNative && (
+              <button
+                type="button"
+                onClick={handleLoadSample}
+                className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-[12px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 text-[14px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
+              >
+                <Sparkles className="h-4 w-4 text-violet-500" aria-hidden="true" />
+                <span>Load sample video (Demo)</span>
+              </button>
+            )}
           </div>
         </section>
       ) : (
@@ -299,9 +350,12 @@ export function VideoStudioView({
                 </h2>
                 <p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">
                   {formatBytes(activeInput.sizeBytes)} ·{" "}
-                  {activeInput.name.split(".").pop()?.toUpperCase() ?? "MP4"} ·{" "}
-                  {activeInput.width ?? 1920} × {activeInput.height ?? 1080} ·{" "}
+                  {activeInput.videoCodec?.toUpperCase() ??
+                    activeInput.name.split(".").pop()?.toUpperCase() ??
+                    "MP4"}{" "}
+                  · {activeInput.width ?? 1920} × {activeInput.height ?? 1080} ·{" "}
                   {formatTime(durationSec)}
+                  {activeInput.hasAudio === false ? " · No audio" : ""}
                 </p>
               </div>
             </div>
@@ -309,7 +363,7 @@ export function VideoStudioView({
             <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
-                onClick={() => fileRef.current?.click()}
+                onClick={() => void handleBrowseNativeOrFile()}
                 className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/90 px-3.5 text-[13px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface)]"
               >
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -636,9 +690,32 @@ export function VideoStudioView({
                       className="w-44"
                       align="right"
                       options={[
+                        { value: "original", label: "Keep original" },
                         { value: "1080p", label: "1080p (1920 × 1080)" },
                         { value: "720p", label: "720p (1280 × 720)" },
-                        { value: "original", label: "Keep original" },
+                      ]}
+                    />
+                  </div>
+                )}
+
+                {/* Preset */}
+                {mode !== "extract_audio" && (
+                  <div className="flex items-center justify-between gap-3">
+                    <label htmlFor="vid-preset" className="flex items-center gap-2 text-[14px] font-medium text-[var(--text-secondary)]">
+                      <Sparkles className="h-4 w-4" aria-hidden="true" />
+                      <span>Preset</span>
+                    </label>
+                    <GlassSelect
+                      id="vid-preset"
+                      ariaLabel="Preset"
+                      value={preset}
+                      onChange={(val) => setPreset(val)}
+                      className="w-44"
+                      align="right"
+                      options={[
+                        { value: "balanced", label: "Balanced" },
+                        { value: "high", label: "High quality" },
+                        { value: "fast", label: "Fast encode" },
                       ]}
                     />
                   </div>
@@ -741,6 +818,15 @@ export function VideoStudioView({
                       onChange={(e) => setOutputDir(e.target.value)}
                       className="w-full bg-transparent text-[13px] text-[var(--text-primary)] focus:outline-none"
                     />
+                    {isNative && (
+                      <button
+                        type="button"
+                        onClick={() => void handleBrowseOutputFolder()}
+                        className="shrink-0 cursor-pointer rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-[11px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                      >
+                        Browse
+                      </button>
+                    )}
                   </div>
                 </div>
 

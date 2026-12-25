@@ -52,6 +52,7 @@ pub fn run() {
             commands::get_capabilities,
             commands::inspect_input,
             commands::enqueue_job,
+            commands::enqueue_video_job,
             commands::list_jobs,
             commands::cancel_job,
             commands::retry_job,

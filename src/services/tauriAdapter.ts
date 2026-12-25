@@ -11,6 +11,7 @@ import type {
   JettKitService,
   JobItem,
   JobProgressEvent,
+  VideoJobOptions,
 } from "./types";
 
 /**
@@ -53,6 +54,21 @@ export const tauriAdapter: JettKitService = {
     return null;
   },
 
+  async pickVideoFile(): Promise<string | null> {
+    const selected = await open({
+      multiple: false,
+      directory: false,
+      filters: [
+        {
+          name: "Videos (MP4, MOV, MKV, WebM)",
+          extensions: ["mp4", "mov", "mkv", "webm", "avi", "m4v"],
+        },
+      ],
+    });
+    if (typeof selected === "string") return selected;
+    return null;
+  },
+
   async pickOutputFolder(defaultDir?: string): Promise<string | null> {
     const selected = await open({
       multiple: false,
@@ -68,6 +84,18 @@ export const tauriAdapter: JettKitService = {
     options: ImageJobOptions
   ): Promise<JobItem> {
     return invoke<JobItem>("enqueue_job", {
+      request: {
+        sourcePath,
+        options,
+      },
+    });
+  },
+
+  async enqueueVideoJob(
+    sourcePath: string,
+    options: VideoJobOptions
+  ): Promise<JobItem> {
+    return invoke<JobItem>("enqueue_video_job", {
       request: {
         sourcePath,
         options,
