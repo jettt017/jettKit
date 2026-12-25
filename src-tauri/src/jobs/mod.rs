@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use tokio::sync::mpsc;
 
+use crate::engines::ffmpeg::ActiveProcessRegistry;
 use crate::engines::image::{convert_image, ImageConvertOptions, ImageEngineError};
 use crate::storage::{JobRecord, NewJob, Storage, StorageError};
 
@@ -40,6 +41,7 @@ pub struct JobManager {
     storage: Arc<Storage>,
     tx: mpsc::UnboundedSender<WorkerSignal>,
     cancel_flags: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
+    active_processes: ActiveProcessRegistry,
     sink: Arc<dyn JobEventSink>,
 }
 
@@ -48,12 +50,13 @@ impl JobManager {
         let (tx, mut rx) = mpsc::unbounded_channel::<WorkerSignal>();
         let cancel_flags: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>> =
             Arc::new(Mutex::new(HashMap::new()));
+        let active_processes = ActiveProcessRegistry::new();
 
         let worker_storage = Arc::clone(&storage);
         let worker_flags = Arc::clone(&cancel_flags);
         let worker_sink = Arc::clone(&sink);
 
-        // Single-worker queue loop (Phase 2: maxConcurrency = 1)
+        // Single-worker queue loop (default maxConcurrency = 1 for heavy jobs)
         let worker_loop = async move {
             loop {
                 // Drain all queued jobs sequentially before waiting for next wake signal
@@ -77,10 +80,15 @@ impl JobManager {
             storage,
             tx,
             cancel_flags,
+            active_processes,
             sink,
         };
         let _ = manager.tx.send(WorkerSignal::Wake);
         manager
+    }
+
+    pub fn active_processes(&self) -> ActiveProcessRegistry {
+        self.active_processes.clone()
     }
 
     pub fn enqueue(&self, new_job: &NewJob) -> Result<JobRecord, StorageError> {
@@ -88,6 +96,21 @@ impl JobManager {
         self.sink.emit_job_updated(record.clone());
         let _ = self.tx.send(WorkerSignal::Wake);
         Ok(record)
+    }
+
+    /// Batch-ready enqueue helper: inserts multiple jobs into the persistent queue
+    /// and wakes the single heavy-job worker once.
+    pub fn enqueue_batch(&self, new_jobs: &[NewJob]) -> Result<Vec<JobRecord>, StorageError> {
+        let mut records = Vec::with_capacity(new_jobs.len());
+        for new_job in new_jobs {
+            let record = self.storage.insert_job(new_job)?;
+            self.sink.emit_job_updated(record.clone());
+            records.push(record);
+        }
+        if !records.is_empty() {
+            let _ = self.tx.send(WorkerSignal::Wake);
+        }
+        Ok(records)
     }
 
     pub fn cancel(&self, job_id: &str) -> Result<JobRecord, StorageError> {
@@ -120,6 +143,7 @@ impl JobManager {
                     flag.store(true, Ordering::SeqCst);
                 }
             }
+            self.active_processes.terminate_job(job_id);
             self.storage.update_job_state(
                 job_id,
                 "cancelling",

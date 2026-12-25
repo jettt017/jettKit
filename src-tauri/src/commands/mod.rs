@@ -4,6 +4,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
+use crate::engines::ffmpeg::{get_ffmpeg_binaries, probe_media};
 use crate::engines::image::{inspect_image, ImageConvertOptions};
 use crate::files::{default_output_dir, open_in_explorer, validate_output_dir};
 use crate::jobs::JobManager;
@@ -36,6 +37,12 @@ pub struct InspectedInputDto {
     pub width: Option<u32>,
     pub height: Option<u32>,
     pub has_alpha: Option<bool>,
+    pub duration_sec: Option<f64>,
+    pub audio_bitrate_kbps: Option<u32>,
+    pub has_audio: Option<bool>,
+    pub video_codec: Option<String>,
+    pub audio_codec: Option<String>,
+    pub fps: Option<f64>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -71,6 +78,29 @@ impl Default for AppSettingsDto {
 
 #[tauri::command]
 pub fn get_capabilities() -> Vec<EngineCapability> {
+    let ffmpeg_cap = match get_ffmpeg_binaries() {
+        Some(bins) => EngineCapability {
+            id: "ffmpeg".to_string(),
+            name: "FFmpeg / FFprobe".to_string(),
+            version: bins.version.clone(),
+            status: "connected".to_string(),
+            notes: Some(
+                "Local PATH binary detected (lazy init; Video & Audio operations wired in Milestones 3.3–3.4)"
+                    .to_string(),
+            ),
+        },
+        None => EngineCapability {
+            id: "ffmpeg".to_string(),
+            name: "FFmpeg / FFprobe".to_string(),
+            version: None,
+            status: "unavailable".to_string(),
+            notes: Some(
+                "FFmpeg/FFprobe not found in Windows PATH. Image Studio remains available locally."
+                    .to_string(),
+            ),
+        },
+    };
+
     vec![
         EngineCapability {
             id: "image".to_string(),
@@ -79,13 +109,7 @@ pub fn get_capabilities() -> Vec<EngineCapability> {
             status: "connected".to_string(),
             notes: Some("Native WebP, JPEG (alpha fill), and PNG lossless conversion & resize".to_string()),
         },
-        EngineCapability {
-            id: "ffmpeg".to_string(),
-            name: "FFmpeg / FFprobe".to_string(),
-            version: None,
-            status: "not_connected".to_string(),
-            notes: Some("Scheduled for Phase 3 (Video & Audio Studio)".to_string()),
-        },
+        ffmpeg_cap,
         EngineCapability {
             id: "pdf".to_string(),
             name: "PDF Engine (lopdf)".to_string(),
@@ -129,45 +153,125 @@ pub fn inspect_input(path: String) -> Result<InspectedInputDto, String> {
                 width: Some(info.width),
                 height: Some(info.height),
                 has_alpha: Some(info.has_alpha),
+                duration_sec: None,
+                audio_bitrate_kbps: None,
+                has_audio: None,
+                video_codec: None,
+                audio_codec: None,
+                fps: None,
             })
         }
-        "mp4" | "mov" | "mkv" | "webm" | "avi" => {
-            let size_bytes = std::fs::metadata(&pb).map(|m| m.len()).unwrap_or(0);
+        "mp4" | "mov" | "mkv" | "webm" | "avi" | "m4v" | "flv" | "wmv" => {
             let name = pb
                 .file_name()
                 .and_then(|n| n.to_str())
                 .unwrap_or("video")
                 .to_string();
-            Ok(InspectedInputDto {
-                id: format!("in-{}", uuid::Uuid::new_v4()),
-                name,
-                path,
-                size_bytes,
-                kind: "video".to_string(),
-                mime_type: "video/mp4".to_string(),
-                width: None,
-                height: None,
-                has_alpha: None,
-            })
+            let mime_type = match ext.as_str() {
+                "webm" => "video/webm",
+                "mov" => "video/quicktime",
+                "mkv" => "video/x-matroska",
+                "avi" => "video/x-msvideo",
+                _ => "video/mp4",
+            }
+            .to_string();
+
+            match probe_media(&pb) {
+                Ok(probed) => Ok(InspectedInputDto {
+                    id: format!("in-{}", uuid::Uuid::new_v4()),
+                    name,
+                    path,
+                    size_bytes: probed.size_bytes,
+                    kind: "video".to_string(),
+                    mime_type,
+                    width: probed.width,
+                    height: probed.height,
+                    has_alpha: None,
+                    duration_sec: probed.duration_sec,
+                    audio_bitrate_kbps: probed.audio_bitrate_kbps,
+                    has_audio: Some(probed.has_audio),
+                    video_codec: probed.video_codec,
+                    audio_codec: probed.audio_codec,
+                    fps: probed.fps,
+                }),
+                Err(crate::engines::ffmpeg::FfmpegError::FfprobeNotFound) => {
+                    let size_bytes = std::fs::metadata(&pb).map(|m| m.len()).unwrap_or(0);
+                    Ok(InspectedInputDto {
+                        id: format!("in-{}", uuid::Uuid::new_v4()),
+                        name,
+                        path,
+                        size_bytes,
+                        kind: "video".to_string(),
+                        mime_type,
+                        width: None,
+                        height: None,
+                        has_alpha: None,
+                        duration_sec: None,
+                        audio_bitrate_kbps: None,
+                        has_audio: None,
+                        video_codec: None,
+                        audio_codec: None,
+                        fps: None,
+                    })
+                }
+                Err(err) => Err(err.to_string()),
+            }
         }
-        "mp3" | "wav" | "flac" | "aac" | "m4a" | "ogg" => {
-            let size_bytes = std::fs::metadata(&pb).map(|m| m.len()).unwrap_or(0);
+        "mp3" | "wav" | "flac" | "aac" | "m4a" | "ogg" | "opus" | "wma" => {
             let name = pb
                 .file_name()
                 .and_then(|n| n.to_str())
                 .unwrap_or("audio")
                 .to_string();
-            Ok(InspectedInputDto {
-                id: format!("in-{}", uuid::Uuid::new_v4()),
-                name,
-                path,
-                size_bytes,
-                kind: "audio".to_string(),
-                mime_type: "audio/mpeg".to_string(),
-                width: None,
-                height: None,
-                has_alpha: None,
-            })
+            let mime_type = match ext.as_str() {
+                "wav" => "audio/wav",
+                "flac" => "audio/flac",
+                "aac" | "m4a" => "audio/mp4",
+                "ogg" | "opus" => "audio/ogg",
+                _ => "audio/mpeg",
+            }
+            .to_string();
+
+            match probe_media(&pb) {
+                Ok(probed) => Ok(InspectedInputDto {
+                    id: format!("in-{}", uuid::Uuid::new_v4()),
+                    name,
+                    path,
+                    size_bytes: probed.size_bytes,
+                    kind: "audio".to_string(),
+                    mime_type,
+                    width: None,
+                    height: None,
+                    has_alpha: None,
+                    duration_sec: probed.duration_sec,
+                    audio_bitrate_kbps: probed.audio_bitrate_kbps,
+                    has_audio: Some(probed.has_audio),
+                    video_codec: None,
+                    audio_codec: probed.audio_codec,
+                    fps: None,
+                }),
+                Err(crate::engines::ffmpeg::FfmpegError::FfprobeNotFound) => {
+                    let size_bytes = std::fs::metadata(&pb).map(|m| m.len()).unwrap_or(0);
+                    Ok(InspectedInputDto {
+                        id: format!("in-{}", uuid::Uuid::new_v4()),
+                        name,
+                        path,
+                        size_bytes,
+                        kind: "audio".to_string(),
+                        mime_type,
+                        width: None,
+                        height: None,
+                        has_alpha: None,
+                        duration_sec: None,
+                        audio_bitrate_kbps: None,
+                        has_audio: None,
+                        video_codec: None,
+                        audio_codec: None,
+                        fps: None,
+                    })
+                }
+                Err(err) => Err(err.to_string()),
+            }
         }
         "pdf" => {
             let size_bytes = std::fs::metadata(&pb).map(|m| m.len()).unwrap_or(0);
@@ -186,6 +290,12 @@ pub fn inspect_input(path: String) -> Result<InspectedInputDto, String> {
                 width: None,
                 height: None,
                 has_alpha: None,
+                duration_sec: None,
+                audio_bitrate_kbps: None,
+                has_audio: None,
+                video_codec: None,
+                audio_codec: None,
+                fps: None,
             })
         }
         _ => {
@@ -205,6 +315,12 @@ pub fn inspect_input(path: String) -> Result<InspectedInputDto, String> {
                 width: None,
                 height: None,
                 has_alpha: None,
+                duration_sec: None,
+                audio_bitrate_kbps: None,
+                has_audio: None,
+                video_codec: None,
+                audio_codec: None,
+                fps: None,
             })
         }
     }

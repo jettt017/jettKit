@@ -48,6 +48,10 @@ export interface InspectedInput {
   hasAlpha?: boolean;
   durationSec?: number;
   audioBitrateKbps?: number;
+  hasAudio?: boolean;
+  videoCodec?: string;
+  audioCodec?: string;
+  fps?: number;
 }
 
 export interface ImageJobOptions {
