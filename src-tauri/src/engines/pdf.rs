@@ -86,7 +86,7 @@ fn detect_pdf_capabilities_uncached() -> PdfEngineCapabilities {
     let notes = if pdfium_available {
         "lopdf 0.34 (structure) + pdfium.dll (page rendering) ready locally".to_string()
     } else {
-        "lopdf 0.34 active for Inspect, Merge, Split, Reorder, Rotate, Images-to-PDF. pdfium.dll not found locally (optional; needed only for PDF-to-Images & page thumbnails).".to_string()
+        "lopdf 0.34 active for Inspect, Merge, Split, Reorder, Rotate, Images-to-PDF, Compress. pdfium.dll not found locally (optional; needed only for PDF-to-Images & page thumbnails).".to_string()
     };
 
     PdfEngineCapabilities {
@@ -800,6 +800,8 @@ struct DetectedFeatures {
     has_forms: bool,
     has_hyperlinks: bool,
     has_outlines: bool,
+    has_transparency: bool,
+    has_embedded_fonts: bool,
 }
 
 fn detect_document_features(doc: &Document) -> DetectedFeatures {
@@ -807,6 +809,8 @@ fn detect_document_features(doc: &Document) -> DetectedFeatures {
     let mut has_forms = false;
     let mut has_hyperlinks = false;
     let mut has_outlines = false;
+    let mut has_transparency = false;
+    let mut has_embedded_fonts = false;
 
     if let Ok(catalog) = doc.catalog() {
         if catalog.get(b"AcroForm").is_ok() {
@@ -827,7 +831,12 @@ fn detect_document_features(doc: &Document) -> DetectedFeatures {
     }
 
     for obj in doc.objects.values() {
-        if let Object::Dictionary(dict) = obj {
+        let dict = match obj {
+            Object::Dictionary(d) => Some(d),
+            Object::Stream(s) => Some(&s.dict),
+            _ => None,
+        };
+        if let Some(dict) = dict {
             if let Ok(Object::Name(t)) = dict.get(b"Type") {
                 if t.as_slice() == b"Sig" {
                     has_signature = true;
@@ -851,6 +860,39 @@ fn detect_document_features(doc: &Document) -> DetectedFeatures {
             if dict.get(b"URI").is_ok() {
                 has_hyperlinks = true;
             }
+            // Transparency indicators: SMask, non-opaque CA/ca, non-Normal Blend Mode, or Transparency Group.
+            if let Ok(smask) = dict.get(b"SMask") {
+                if !matches!(smask, Object::Name(n) if n.as_slice() == b"None") {
+                    has_transparency = true;
+                }
+            }
+            if let Ok(ca) = dict.get(b"CA") {
+                if obj_to_f64(ca).is_some_and(|v| v < 0.999) {
+                    has_transparency = true;
+                }
+            }
+            if let Ok(ca) = dict.get(b"ca") {
+                if obj_to_f64(ca).is_some_and(|v| v < 0.999) {
+                    has_transparency = true;
+                }
+            }
+            if let Ok(Object::Name(bm)) = dict.get(b"BM") {
+                if bm.as_slice() != b"Normal" && bm.as_slice() != b"Compatible" {
+                    has_transparency = true;
+                }
+            }
+            if let Ok(Object::Name(s)) = dict.get(b"S") {
+                if s.as_slice() == b"Transparency" {
+                    has_transparency = true;
+                }
+            }
+            // Embedded font streams
+            if dict.get(b"FontFile").is_ok()
+                || dict.get(b"FontFile2").is_ok()
+                || dict.get(b"FontFile3").is_ok()
+            {
+                has_embedded_fonts = true;
+            }
         }
     }
 
@@ -859,6 +901,8 @@ fn detect_document_features(doc: &Document) -> DetectedFeatures {
         has_forms,
         has_hyperlinks,
         has_outlines,
+        has_transparency,
+        has_embedded_fonts,
     }
 }
 
@@ -1994,4 +2038,475 @@ fn write_rendered_image(
         }
     }
     Ok(())
+}
+
+// ============================================================================
+// Milestone 4.3: PDF Compression & Document Integrity
+// ============================================================================
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PdfCompressionPreset {
+    /// High quality: minimal image downsampling (max 2400 px, JPEG q=88) + stream Flate compression + object pruning.
+    Low,
+    /// Balanced (default): moderate image downsampling (max 1600 px, JPEG q=75) + stream Flate compression + object pruning.
+    Balanced,
+    /// Smallest size: aggressive image downsampling (max 1024 px, JPEG q=55) + stream Flate compression + object pruning.
+    High,
+}
+
+impl Default for PdfCompressionPreset {
+    fn default() -> Self {
+        Self::Balanced
+    }
+}
+
+impl PdfCompressionPreset {
+    fn max_image_dim_px(self) -> u32 {
+        match self {
+            PdfCompressionPreset::Low => 2400,
+            PdfCompressionPreset::Balanced => 1600,
+            PdfCompressionPreset::High => 1024,
+        }
+    }
+
+    fn jpeg_quality(self) -> u8 {
+        match self {
+            PdfCompressionPreset::Low => 88,
+            PdfCompressionPreset::Balanced => 75,
+            PdfCompressionPreset::High => 55,
+        }
+    }
+
+    fn suffix(self) -> &'static str {
+        match self {
+            PdfCompressionPreset::Low => "compressed_low",
+            PdfCompressionPreset::Balanced => "compressed",
+            PdfCompressionPreset::High => "compressed_high",
+        }
+    }
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PdfCompressOptions {
+    #[serde(default)]
+    pub preset: PdfCompressionPreset,
+    pub output_dir: String,
+    pub output_name: Option<String>,
+    /// When `true` (default), if the compressed output is larger than or equal to the source file,
+    /// JettKit copies the untouched source bytes to the output path instead of bloating the file,
+    /// while never overwriting the original source file.
+    #[serde(default = "default_true")]
+    pub keep_source_if_larger: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PdfCompressOutput {
+    pub output_name: String,
+    pub output_path: PathBuf,
+    pub original_bytes: u64,
+    pub output_bytes: u64,
+    pub saved_bytes: i64,
+    pub savings_percent: f64,
+    pub preset: PdfCompressionPreset,
+    pub page_count: u32,
+    pub images_optimized: u32,
+    pub streams_compressed: u32,
+    pub objects_pruned: u32,
+    pub kept_source_copy: bool,
+    pub warnings: Vec<String>,
+}
+
+/// Compresses a PDF document natively without rasterizing pages:
+/// - Preserves selectable/searchable text, vector content, and fonts.
+/// - Prunes unused/orphaned objects.
+/// - Selectively optimizes embedded Image XObjects (RGB/Grayscale without SMask/ImageMask)
+///   only when re-encoding actually reduces byte size.
+/// - Applies FlateDecode compression to uncompressed streams.
+/// - Reports warnings for sensitive document features (digital signatures, forms, hyperlinks,
+///   transparency, embedded fonts).
+/// - Protects the original file via non-colliding output path, validation, and atomic rename.
+pub fn compress_pdf<F>(
+    source: &Path,
+    options: &PdfCompressOptions,
+    job_id: &str,
+    cancel_flag: &AtomicBool,
+    mut on_progress: F,
+) -> Result<PdfCompressOutput, PdfEngineError>
+where
+    F: FnMut(u32, u32),
+{
+    check_cancelled(cancel_flag)?;
+    if !source.exists() {
+        return Err(PdfEngineError::SourceNotFound(source.display().to_string()));
+    }
+
+    let output_dir = PathBuf::from(&options.output_dir);
+    validate_output_dir(&output_dir).map_err(|e| PdfEngineError::OutputDir(e.to_string()))?;
+
+    let original_bytes = fs::metadata(source)?.len();
+    let mut doc = load_pdf_document(source)?;
+    if is_document_encrypted(&doc) {
+        return Err(PdfEngineError::Encrypted(source.display().to_string()));
+    }
+
+    let page_count = doc.get_pages().len() as u32;
+    if page_count == 0 {
+        return Err(PdfEngineError::Decode(format!(
+            "PDF has 0 pages: {}",
+            source.display()
+        )));
+    }
+
+    let features = detect_document_features(&doc);
+    let mut warnings = Vec::new();
+    collect_compression_warnings(&features, &mut warnings);
+
+    // Step 1: Prune unused/orphaned objects before stream optimization.
+    let objects_before = doc.objects.len();
+    doc.prune_objects();
+    let objects_after_prune = doc.objects.len();
+    let objects_pruned = objects_before.saturating_sub(objects_after_prune) as u32;
+
+    check_cancelled(cancel_flag)?;
+
+    // Step 2: Collect stream object IDs so we can report progress and check cancellation cleanly.
+    let stream_ids: Vec<ObjectId> = doc
+        .objects
+        .iter()
+        .filter_map(|(&id, obj)| match obj {
+            Object::Stream(_) => Some(id),
+            _ => None,
+        })
+        .collect();
+
+    let total_steps = (stream_ids.len() as u32).saturating_add(1).max(1);
+    let max_dim = options.preset.max_image_dim_px();
+    let jpeg_quality = options.preset.jpeg_quality();
+
+    let mut images_optimized = 0u32;
+    let mut streams_compressed = 0u32;
+
+    for (idx, obj_id) in stream_ids.into_iter().enumerate() {
+        check_cancelled(cancel_flag)?;
+
+        if let Ok(Object::Stream(stream)) = doc.get_object_mut(obj_id) {
+            if is_image_xobject(stream) {
+                if try_optimize_image_xobject(stream, max_dim, jpeg_quality) {
+                    images_optimized += 1;
+                }
+            } else if try_compress_generic_stream(stream) {
+                streams_compressed += 1;
+            }
+        }
+
+        on_progress((idx + 1) as u32, total_steps);
+    }
+
+    check_cancelled(cancel_flag)?;
+    doc.renumber_objects();
+
+    let default_stem = format!(
+        "{}_{}",
+        source
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("document"),
+        options.preset.suffix()
+    );
+    let stem = options
+        .output_name
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| s.trim_end_matches(".pdf").trim_end_matches(".PDF"))
+        .unwrap_or(&default_stem);
+
+    let final_path = resolve_non_colliding_path(&output_dir, stem, "pdf");
+    let temp_path = temp_output_path(&output_dir, job_id, "pdf");
+
+    // Save to temp file and validate structure before checking size guard.
+    if let Err(err) = doc.save(&temp_path) {
+        cleanup_temp_file(&temp_path);
+        return Err(PdfEngineError::Io(std::io::Error::new(
+            std::io::ErrorKind::Other,
+            err.to_string(),
+        )));
+    }
+
+    if cancel_flag.load(Ordering::Relaxed) {
+        cleanup_temp_file(&temp_path);
+        return Err(PdfEngineError::Cancelled);
+    }
+
+    let validated = match Document::load(&temp_path) {
+        Ok(d) => d,
+        Err(err) => {
+            cleanup_temp_file(&temp_path);
+            return Err(PdfEngineError::Validation(format!(
+                "Compressed PDF failed validation: {}",
+                err
+            )));
+        }
+    };
+    let actual_pages = validated.get_pages().len() as u32;
+    if actual_pages != page_count {
+        cleanup_temp_file(&temp_path);
+        return Err(PdfEngineError::Validation(format!(
+            "Page count mismatch after compression: expected {}, got {}",
+            page_count, actual_pages
+        )));
+    }
+
+    let compressed_bytes = fs::metadata(&temp_path)?.len();
+    let mut kept_source_copy = false;
+
+    if options.keep_source_if_larger && compressed_bytes >= original_bytes {
+        // Guard: compressed output is not smaller than source. Copy untouched source to temp,
+        // then atomic-rename so original is never overwritten and user never gets a bloated file.
+        cleanup_temp_file(&temp_path);
+        if let Err(err) = fs::copy(source, &temp_path) {
+            cleanup_temp_file(&temp_path);
+            return Err(PdfEngineError::Io(err));
+        }
+        kept_source_copy = true;
+        warnings.push(format!(
+            "Hasil kompresi ({} B) tidak lebih kecil dari file sumber ({} B); file sumber dipertahankan apa adanya agar ukuran tidak membengkak.",
+            compressed_bytes, original_bytes
+        ));
+    }
+
+    if cancel_flag.load(Ordering::Relaxed) {
+        cleanup_temp_file(&temp_path);
+        return Err(PdfEngineError::Cancelled);
+    }
+
+    if let Err(err) = fs::rename(&temp_path, &final_path) {
+        cleanup_temp_file(&temp_path);
+        return Err(PdfEngineError::Io(err));
+    }
+
+    on_progress(total_steps, total_steps);
+
+    let output_bytes = fs::metadata(&final_path)?.len();
+    let saved_bytes = original_bytes as i64 - output_bytes as i64;
+    let savings_percent = if original_bytes > 0 {
+        ((saved_bytes as f64) / (original_bytes as f64)) * 100.0
+    } else {
+        0.0
+    };
+
+    let output_name = final_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("compressed.pdf")
+        .to_string();
+
+    Ok(PdfCompressOutput {
+        output_name,
+        output_path: final_path,
+        original_bytes,
+        output_bytes,
+        saved_bytes,
+        savings_percent,
+        preset: options.preset,
+        page_count,
+        images_optimized,
+        streams_compressed,
+        objects_pruned,
+        kept_source_copy,
+        warnings,
+    })
+}
+
+fn collect_compression_warnings(f: &DetectedFeatures, warnings: &mut Vec<String>) {
+    let mut push_unique = |msg: &str| {
+        if !warnings.iter().any(|w| w == msg) {
+            warnings.push(msg.to_string());
+        }
+    };
+    if f.has_signature {
+        push_unique("Tanda tangan digital terdeteksi; mengompresi PDF dapat membatalkan validitas tanda tangan digital.");
+    }
+    if f.has_forms {
+        push_unique("Formulir interaktif (AcroForm) terdeteksi; harap verifikasi kembali field formulir setelah kompresi.");
+    }
+    if f.has_hyperlinks {
+        push_unique("Tautan (hyperlink) terdeteksi; tautan dipertahankan secara struktural, harap cek kembali tautan internal.");
+    }
+    if f.has_transparency {
+        push_unique("Transparansi / alpha mask (SMask/Group) terdeteksi; gambar dengan mask transparansi dilewati agar tampilan tidak rusak.");
+    }
+    if f.has_embedded_fonts {
+        push_unique("Font tertanam terdeteksi; teks dan font dipertahankan tanpa rasterisasi.");
+    }
+}
+
+fn is_image_xobject(stream: &Stream) -> bool {
+    matches!(
+        stream.dict.get(b"Subtype"),
+        Ok(Object::Name(sub)) if sub.as_slice() == b"Image"
+    )
+}
+
+/// Compresses an uncompressed non-image stream with FlateDecode if doing so reduces its byte size.
+fn try_compress_generic_stream(stream: &mut Stream) -> bool {
+    if stream.dict.get(b"Filter").is_ok() {
+        return false;
+    }
+    if stream.content.len() < 64 {
+        return false;
+    }
+    let original_len = stream.content.len();
+    let mut candidate = stream.clone();
+    if candidate.compress().is_ok() && candidate.content.len() < original_len {
+        *stream = candidate;
+        return true;
+    }
+    false
+}
+
+/// Selectively optimizes an embedded Image XObject (`/Subtype /Image`) without rasterizing pages.
+/// Skips images with transparency masks (`/SMask`, `/Mask`, `/ImageMask`) or unsupported color spaces.
+/// Replaces the stream only when the re-encoded JPEG is strictly smaller than the original stream.
+fn try_optimize_image_xobject(stream: &mut Stream, max_dim_px: u32, jpeg_quality: u8) -> bool {
+    // Never touch masked / transparent images so transparency integrity is preserved.
+    if stream.dict.get(b"SMask").is_ok() || stream.dict.get(b"Mask").is_ok() {
+        return false;
+    }
+    if matches!(stream.dict.get(b"ImageMask"), Ok(Object::Boolean(true))) {
+        return false;
+    }
+
+    let width = match stream.dict.get(b"Width").ok().and_then(obj_to_u32) {
+        Some(w) if w > 0 => w,
+        _ => return false,
+    };
+    let height = match stream.dict.get(b"Height").ok().and_then(obj_to_u32) {
+        Some(h) if h > 0 => h,
+        _ => return false,
+    };
+    let bpc = stream
+        .dict
+        .get(b"BitsPerComponent")
+        .ok()
+        .and_then(obj_to_u32)
+        .unwrap_or(8);
+    if bpc != 8 {
+        return false;
+    }
+
+    let color_space = match stream.dict.get(b"ColorSpace") {
+        Ok(Object::Name(cs)) if cs.as_slice() == b"DeviceRGB" => b"DeviceRGB".as_slice(),
+        Ok(Object::Name(cs)) if cs.as_slice() == b"DeviceGray" => b"DeviceGray".as_slice(),
+        _ => return false,
+    };
+
+    let original_len = stream.content.len();
+    if original_len == 0 {
+        return false;
+    }
+
+    let decoded_img = decode_image_xobject(stream, width, height, color_space);
+    let Some(img) = decoded_img else {
+        return false;
+    };
+
+    let resized = if img.width() > max_dim_px || img.height() > max_dim_px {
+        img.resize(max_dim_px, max_dim_px, image::imageops::FilterType::Triangle)
+    } else {
+        img
+    };
+
+    let new_w = resized.width();
+    let new_h = resized.height();
+    let mut jpeg_buf = Vec::new();
+    let encode_ok = if color_space == b"DeviceGray" {
+        let gray = resized.to_luma8();
+        let mut encoder = JpegEncoder::new_with_quality(&mut jpeg_buf, jpeg_quality);
+        encoder
+            .encode(gray.as_raw(), new_w, new_h, image::ExtendedColorType::L8)
+            .is_ok()
+    } else {
+        let rgb = resized.to_rgb8();
+        let mut encoder = JpegEncoder::new_with_quality(&mut jpeg_buf, jpeg_quality);
+        encoder
+            .encode(rgb.as_raw(), new_w, new_h, image::ExtendedColorType::Rgb8)
+            .is_ok()
+    };
+
+    if !encode_ok || jpeg_buf.is_empty() || jpeg_buf.len() >= original_len {
+        return false;
+    }
+
+    stream.set_plain_content(jpeg_buf);
+    stream.dict.set("Filter", Object::Name(b"DCTDecode".to_vec()));
+    stream.dict.set("Width", new_w as i64);
+    stream.dict.set("Height", new_h as i64);
+    stream.dict.set("BitsPerComponent", 8);
+    stream
+        .dict
+        .set("ColorSpace", Object::Name(color_space.to_vec()));
+    stream.dict.remove(b"DecodeParms");
+    true
+}
+
+fn decode_image_xobject(
+    stream: &Stream,
+    width: u32,
+    height: u32,
+    color_space: &[u8],
+) -> Option<DynamicImage> {
+    let filter_name = match stream.dict.get(b"Filter") {
+        Ok(Object::Name(n)) => Some(n.as_slice()),
+        Err(_) => None,
+        _ => return None,
+    };
+
+    match filter_name {
+        Some(b"DCTDecode") => {
+            image::load_from_memory_with_format(&stream.content, ImageFormat::Jpeg).ok()
+        }
+        Some(b"FlateDecode") => {
+            let raw = stream.decompressed_content().ok()?;
+            raw_pixels_to_image(raw, width, height, color_space)
+        }
+        None => raw_pixels_to_image(stream.content.clone(), width, height, color_space),
+        _ => None,
+    }
+}
+
+fn raw_pixels_to_image(
+    raw: Vec<u8>,
+    width: u32,
+    height: u32,
+    color_space: &[u8],
+) -> Option<DynamicImage> {
+    if color_space == b"DeviceRGB" {
+        let expected = (width as usize).checked_mul(height as usize)?.checked_mul(3)?;
+        if raw.len() != expected {
+            return None;
+        }
+        RgbImage::from_raw(width, height, raw).map(DynamicImage::ImageRgb8)
+    } else if color_space == b"DeviceGray" {
+        let expected = (width as usize).checked_mul(height as usize)?;
+        if raw.len() != expected {
+            return None;
+        }
+        image::GrayImage::from_raw(width, height, raw).map(DynamicImage::ImageLuma8)
+    } else {
+        None
+    }
+}
+
+fn obj_to_u32(obj: &Object) -> Option<u32> {
+    match obj {
+        Object::Integer(i) if *i >= 0 => u32::try_from(*i).ok(),
+        _ => None,
+    }
 }

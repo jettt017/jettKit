@@ -1,6 +1,6 @@
 # Status terkini
 
-**25 Desember 2026 · Fase 4 · Milestone 4.2 selesai & terverifikasi (Images-to-PDF, Rotate 90/180/270 tanpa rasterisasi, PDF-to-Images & Lazy Thumbnails via `pdfium-render` + bounded cache & memory guard) — siap lanjut Milestone 4.3**
+**25 Desember 2026 · Fase 4 · Milestone 4.3 selesai & terverifikasi (PDF Compression native tanpa rasterisasi, 3 preset `Low`/`Balanced`/`High`, guard ukuran hasil, peringatan fitur sensitif) — siap lanjut Milestone 4.4**
 
 - **Fase 0 (selesai penuh · `D008`)**: Visual Studio C++ Build Tools (`18.13.2`), Rust `1.101.0`, build release Tauri v2 (`jettkit.exe` 8,35 MB, cold start 909 ms, warm 108–297 ms), dan uji nyata Rust PDF Engine (`lopdf 0.34.0`) terverifikasi.
 - **Fase 1, 1.5, 1.6 & 1.7**: UI/UX glassmorphism, Onboarding 5 langkah, Motion Design & Loading (`SplashOverlay`, `DelayedSkeleton`, `PageTransition`, `SuccessFeedback`) selesai dan tetap dipertahankan pada mode demo browser (`npm run dev`). Item review visual pemilik di `PROGRESS.md` tetap terbuka sampai dikonfirmasi pemilik.
@@ -13,11 +13,12 @@
 - **Fase 3.6 · Completion & Gap Audit (selesai, terverifikasi & dipush · [2026-12-25-18](sessions/2026-12-25-18.md))**: Audit ulang seluruh requirement Fase 3 dengan checklist bukti per fitur; menutup gap **Video Merge Native** secara tuntas (multi-file, drag-and-drop & keyboard reorder, validasi kompatibilitas FFprobe, stream copy vs re-encode `concat`/`anullsrc` untuk mixed resolution/FPS/silent+audio, progress/ETA, clean cancel, validasi output FFprobe) + 5 integration tests edge-case baru (`video_merge_integration.rs`). Lulus full regression `cargo test` (`28/28`), `npm run build`, `cargo build --release`, dan penyusunan [docs/PHASE_4_PLAN.md](../PHASE_4_PLAN.md).
 - **Fase 4 · Milestone 4.1 (selesai & terverifikasi · [2026-12-25-19](sessions/2026-12-25-19.md))**: Fondasi `engines/pdf.rs` dengan strategi hybrid `lopdf 0.34` + deteksi lazy `pdfium.dll` (`get_pdf_capabilities`), `inspect_pdf` (jumlah halaman, enkripsi, tanda tangan digital, formulir, hyperlink, bookmark, oversized page), `parse_page_ranges`, `merge_pdfs`, `split_pdf` (`Range` & `PerPage`), `reorder_pdf` (mempertahankan teks dapat diseleksi/dicari, proteksi file asli, validasi `lopdf::Document::load` sebelum atomic rename, clean cancel), serta integrasi `get_capabilities` & `inspect_input`. Lulus full regression `cargo test` (`37/37`: 9 baru + 28 regresi) dan `npm run build`.
 - **Fase 4 · Milestone 4.2 (selesai & terverifikasi · [2026-12-25-20](sessions/2026-12-25-20.md))**: `images_to_pdf` (PNG/JPEG/WebP dengan opsi page size `Auto`/`A4`/`Letter`, orientation, margin), `rotate_pdf` (90/180/270 derajat di `lopdf` tanpa rasterisasi, menjaga teks dapat diseleksi), serta `pdf_to_images` & `render_pdf_thumbnail` via `pdfium-render 0.8` secara lazy satu halaman per iterasi dengan bounded LRU cache (`64` entri / `16 MiB`), batas piksel RAM (`compute_bounded_render_size`), dan graceful fallback `pdfium_unavailable` bila `pdfium.dll` absen. Lulus full regression `cargo test` (`42/42`: 5 baru + 37 regresi) dan `npm run build`.
+- **Fase 4 · Milestone 4.3 (selesai & terverifikasi · [2026-12-25-21](sessions/2026-12-25-21.md))**: `compress_pdf` native pada `engines/pdf.rs` dengan 3 preset (`Low`/`Balanced`/`High`) tanpa rasterisasi halaman (teks tetap dapat diseleksi/dicari), pruning objek tak terpakai, kompresi `FlateDecode` stream non-image, optimasi selektif Embedded Image XObject (`DeviceRGB`/`DeviceGray`, melewati `/SMask`/`/Mask`), perhitungan penghematan byte & persentase, guard ukuran hasil (`keep_source_if_larger`), peringatan fitur sensitif (tanda tangan digital, AcroForm, hyperlink, transparansi, font tertanam), serta validasi output & clean cancellation. Lulus full regression `cargo test` (`46/46`: 4 baru + 42 regresi) dan `npm run build`.
 
 ## Langkah berikutnya
 
-1. Lanjutkan **Fase 4 · Milestone 4.3** — Kompresi PDF (Preset `Low`/`Balanced`/`High` & guard ukuran hasil).
+1. Lanjutkan **Fase 4 · Milestone 4.4** — Integrasi Frontend `PdfStudioView.tsx`, IPC commands (`enqueue_pdf_job`, `render_pdf_page_thumbnail`), dan worker queue di `jobs/mod.rs`.
 2. Review interaktif desktop (`npm run tauri dev`) untuk konfirmasi akhir UX tema terang/gelap pada ukuran laptop.
 
-**Sesi terakhir** [Fase 4 · Milestone 4.2 (Images-to-PDF, Rotate, PDF-to-Images & Lazy Thumbnails)](sessions/2026-12-25-20.md)  
+**Sesi terakhir** [Fase 4 · Milestone 4.3 (PDF Compression & Integritas Dokumen)](sessions/2026-12-25-21.md)  
 **Checklist** [PROGRESS.md](PROGRESS.md)
