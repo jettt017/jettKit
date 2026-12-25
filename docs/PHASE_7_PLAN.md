@@ -2,8 +2,36 @@
 
 Dokumen ini adalah rencana teknis, operasional, dan pengujian untuk **Fase 7 · Distribusi Windows v1.0** berdasarkan [JettKit_Project_Plan.md](../JettKit_Project_Plan.md) (Bagian 2, 5, 6, dan 7), checklist [PROGRESS.md](workflows/PROGRESS.md), serta hasil akhir audit Fase 6 pada [sessions/2026-12-25-34.md](workflows/sessions/2026-12-25-34.md).
 
-> [!IMPORTANT]
-> Dokumen ini disusun untuk ditinjau terlebih dahulu oleh pemilik proyek sebelum implementasi Fase 7 dimulai. **Jangan mulai implementasi kode/packaging Fase 7 sebelum ada persetujuan pemilik.**
+> [!NOTE]
+> Analisis kelayakan teknis berbasis aset resmi `JettKit-Phase7` (`CODEX_PROMPT.md`, `JettKit-Setup.html`, `installer/`, dan `src-tauri/icons/`) telah diselesaikan. Milestone 7.1 (integrasi ikon multi-size & fondasi konfigurasi bundle) dimulai sambil menunggu konfirmasi pemilik untuk opsi visual NSIS vs custom bootstrapper dan paket sidecar.
+
+---
+
+## 0. Analisis Kelayakan Teknis (Design Reference `JettKit-Phase7` vs Tauri v2 / NSIS)
+
+### 0.1 Perbandingan Prototype (`installer/index.html`) vs Kemampuan NSIS Native (Tauri v2)
+
+| Aspek | Acuan `installer/index.html` & `CODEX_PROMPT.md` | Kemampuan Tauri v2 + NSIS Native (`MUI2` + `nsDialogs`) | Status |
+|---|---|---|---|
+| **Alur 4 Layar** | Welcome → Choose your setup → Installing → All set | Didukung penuh melalui custom `.nsi` template (`bundle.windows.nsis.template`) | **Penuh** |
+| **Lokasi & Drive** | Browse folder Windows asli, drive `D:\`, spasi & Unicode, validasi izin tulis & ruang kosong | Didukung penuh (`Unicode true`, `nsDialogs::SelectFolderDialog`, cek disk space & write test) | **Penuh** |
+| **Shortcut & Launch** | Checkbox Desktop & Start Menu, checkbox `Launch JettKit after setup` (`Open JettKit` / `Finish`) | Didukung penuh pada halaman setup & finish NSIS | **Penuh** |
+| **Progres & Cancel** | Progres nyata + tahapan, konfirmasi Cancel + pembersihan aman, proteksi data saat upgrade/uninstall | Didukung penuh (NSIS progress bar, `onUserAbort`, proteksi `%APPDATA%` & folder output pengguna) | **Penuh** |
+| **Ikon Multi-Size** | `icon.ico` (10 ukuran: 256 s.d. 16 px) untuk `.exe`, jendela, shortcut, dan installer | Didukung penuh melalui `bundle.icon` dan `bundle.windows.nsis.installerIcon` | **Penuh** |
+| **Visual & Styling** | Frameless rounded 21px, tombol hitam `#16171a`, campuran *Georgia Italic*, animasi CSS float, 4-dot footer | **Batasan Win32 Native**: title bar OS standar, tombol Win32 standar, ilustrasi kiri via BMP (`MUI_WELCOMEFINISHPAGE_BITMAP` 164×314 px), tanpa animasi CSS | **Parsial (selisih visual terdokumentasi)** |
+| **WebView2 Runtime** | Pemeriksaan otomatis saat instalasi | Didukung bawaan Tauri v2 (`webviewInstallMode: downloadBootstrapper`, fallback offline opsional) | **Penuh** |
+
+### 0.2 Evaluasi Alternatif Custom WebView2 / Rust GUI Bootstrapper
+- **Kelebihan**: Dapat meniru 100% tampilan HTML/CSS `installer/index.html`.
+- **Konsekuensi Ukuran & Pemeliharaan**:
+  1. **Masalah chicken-and-egg WebView2**: Pada Windows 10 bersih tanpa WebView2, installer berbasis WebView2 tidak dapat menampilkan UI sebelum mengunduh/memasang WebView2 terlebih dahulu.
+  2. **Overhead ukuran & kompleksitas**: Menambah binary bootstrapper terpisah (`+2–5 MB`) serta memerlukan implementasi manual ekstraksi arsip, registrasi Add/Remove Programs (ARP), upgrade detection, dan uninstaller yang jauh lebih berisiko dibanding NSIS standar Tauri v2.
+- **Keputusan Rekomendasi (`D009`)**: Mengikuti `CODEX_PROMPT.md`, gunakan **Tauri v2 NSIS Native dengan Custom `.nsi` Template** sebagai target utama v1.0 untuk menjamin keandalan instalasi, ukuran ringan, dan pemeliharaan rendah, dengan mendokumentasikan selisih visual Win32 secara transparan.
+
+### 0.3 Ketersediaan Toolchain & Sidecar Saat Ini (Audit Mesin)
+- **Ikon Resmi**: Lengkap dan terverifikasi di `src-tauri/icons/` (`icon.ico` 10 frame 32-bit: 256, 128, 96, 64, 48, 40, 32, 24, 20, 16 px; `32x32.png`; `128x128.png`; `128x128@2x.png`; `icon.png` 512×512; master `JettKit.png` 1024×1024).
+- **Tauri CLI & NSIS**: `@tauri-apps/cli` (`cargo-tauri`), `makensis` (NSIS), dan `wix`/`candle`/`light` **belum terpasang** di mesin ini. Diperlukan pemasangan `@tauri-apps/cli` (devDependency) dan NSIS (otomatis via Tauri CLI atau WinGet `NSIS.NSIS`) pada Milestone 7.2.
+- **Sidecar Lokal**: `ffmpeg.exe` & `ffprobe.exe` saat ini masih build static WinGet GPL v3 (`~278 MB` total), `pdfium.dll` (`7,51 MiB`) di `D:\tools\pdfium\pdfium.dll`, `yt-dlp.exe` di WinGet. Diperlukan staging build FFmpeg lebih ringkas (essentials/shared) + verifikasi SHA-256 pada Milestone 7.2 agar memenuhi target `< 120 MB` installer & `< 350 MB` terpasang.
 
 ---
 

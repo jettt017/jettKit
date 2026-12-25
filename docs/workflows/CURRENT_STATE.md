@@ -1,6 +1,6 @@
 # Status terkini
 
-**25 Desember 2026 · Fase 6 selesai 100% (Milestone 6.4 Final Audit, 5x Release Benchmark, Commit & Push ke `origin/main`, serta penyusunan `docs/PHASE_7_PLAN.md` selesai — menunggu persetujuan pemilik sebelum implementasi Fase 7)**
+**25 Desember 2026 · Fase 7 dimulai — Analisis Kelayakan Teknis (`D009`) & Milestone 7.1 (Integrasi Application Icon Multi-Size & Fondasi Bundle Tauri v2) selesai dan terverifikasi; commit lokal siap ditinjau pemilik sebelum Milestone 7.2 (NSIS Custom Template & Sidecar Packaging)**
 
 - **Fase 0 (selesai penuh · `D008`)**: Visual Studio C++ Build Tools (`18.13.2`), Rust `1.101.0`, build release Tauri v2 (`jettkit.exe` 8,35 MB, cold start 909 ms, warm 108–297 ms), dan uji nyata Rust PDF Engine (`lopdf 0.34.0`) terverifikasi.
 - **Fase 1, 1.5, 1.6 & 1.7**: UI/UX glassmorphism, Onboarding 5 langkah, Motion Design & Loading (`SplashOverlay`, `DelayedSkeleton`, `PageTransition`, `SuccessFeedback`) selesai dan tetap dipertahankan pada mode demo browser (`npm run dev`). Item review visual pemilik di `PROGRESS.md` tetap terbuka sampai dikonfirmasi pemilik.
@@ -29,9 +29,12 @@
 - **Fase 6 · Milestone 6.3 (selesai & terverifikasi · [2026-12-25-33](sessions/2026-12-25-33.md))**: Suite integration tests ketangguhan & edge cases Windows (`src-tauri/tests/phase6_resilience.rs`, 7 test baru) + test hook loopback aman `JobManager::start_for_loopback_test` — memverifikasi crash recovery SQLite (`running`/`validating`/`cancelling` → `interrupted` → retry `completed`), disk space guard (`insufficient_storage`), file corrupt/missing input tanpa false success, folder read-only NTFS ACL (`output_folder_unavailable`), Unicode filename (emoji, CJK, aksen, spasi ganda) & long path Windows (`>245` karakter `\\?\`), concurrent heavy video jobs (`max_concurrency = 2`) + clean mid-execution cancellation (`0` orphan, `0` temp), serta E2E Downloader recovery melalui `JobManager` Queue + `retry()` dengan HTTP `Range` 206 resume nyata (100% byte-for-byte match, `0` temp). Lulus full regression `cargo test` (`84/84`) dan `npm run build` (`9,96s`).
 - **Fase 6 · Milestone 6.4 (selesai, terverifikasi & dipush · [2026-12-25-34](sessions/2026-12-25-34.md))**: Final Audit Fase 6 — full regression `cargo test` (`84/84`), `npm run build` (`3,06s`), `cargo build --release` (`jettkit.exe` `14,83 MiB`), accelerated stress test (`12/12`, `0` orphan), dan benchmark 5× release build (Normal: `PrivateMemorySize64` `151,23 MiB` ≤ `155 MiB`, `WorkingSet64` `342,64 MiB`, `main` `4,91 MiB`, `wv2:gpu-process` `62,21 MiB`, Idle CPU `0,25%`, Warm median `124 ms`, Run #1 `172 ms`; Reduced Transparency: `PrivateMemorySize64` `151,90 MiB`, `wv2:gpu-process` `62,55 MiB` — meleset dari target `<45 MiB`/`<135 MiB` akibat baseline GPU WebView2 Chromium/ANGLE, namun Idle CPU turun ~48% ke `0,13%` & Warm median `79 ms`). Known issues, matriks Passed/Failed/Skipped/Blocked, serta [docs/PHASE_7_PLAN.md](../PHASE_7_PLAN.md) selesai disusun.
 
+- **Fase 7 · Analisis Kelayakan Teknis & Milestone 7.1 (selesai & terverifikasi · [2026-12-25-35](sessions/2026-12-25-35.md))**: Analisis kelayakan teknis acuan desain `JettKit-Phase7` (`CODEX_PROMPT.md`, `JettKit-Setup.html`, `installer/`, `src-tauri/icons/`) dicatat di [docs/PHASE_7_PLAN.md](../PHASE_7_PLAN.md) & `D009` (rekomendasi Tauri v2 NSIS Native Custom `.nsi` Template); integrasi penuh `icon.ico` 10-size (256–16 px) + PNG multi-size ke `src-tauri/tauri.conf.json` (`bundle.icon`, metadata, `webviewInstallMode`, `bundle.windows.nsis`). Lulus `npm run build` (`3,77s`), `cargo test` (`84/84`), dan `cargo build --release` (`jettkit.exe` `15,03 MiB`).
+
 ## Langkah berikutnya
 
-1. Review pemilik atas hasil audit akhir **Fase 6** dan persetujuan [docs/PHASE_7_PLAN.md](../PHASE_7_PLAN.md) sebelum memulai implementasi **Fase 7 (Distribusi Windows v1.0)**.
+1. Review pemilik atas Analisis Kelayakan Teknis (`D009`: NSIS Native Custom Template vs custom bootstrapper) dan varian paket sidecar pada [docs/PHASE_7_PLAN.md](../PHASE_7_PLAN.md).
+2. Lanjut **Milestone 7.2**: pasang `@tauri-apps/cli` & NSIS, buat custom `.nsi` template 4 layar, skrip `scripts/prepare-sidecars.ps1` + `SHA256SUMS.txt` + `THIRD_PARTY_LICENSES.md`, serta build & uji installer NSIS `.exe`.
 
-**Sesi terakhir** [Fase 6 Milestone 6.4 (Final Audit, 5x Release Benchmark & Rencana Fase 7)](sessions/2026-12-25-34.md)  
+**Sesi terakhir** [Fase 7 Analisis Kelayakan Teknis & Milestone 7.1 (Integrasi Ikon Multi-Size)](sessions/2026-12-25-35.md)  
 **Checklist** [PROGRESS.md](PROGRESS.md)
