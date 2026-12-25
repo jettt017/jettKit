@@ -5,8 +5,8 @@ Centang setelah ada bukti. Tambahkan tautan relatif ke catatan sesi untuk setiap
 ### Fase 0 · Validasi teknis dan referensi
 
 - [x] Petakan enam gambar ke keputusan desain. Buat dua sketsa Home untuk tema terang dan gelap. ([2026-12-25-02](sessions/2026-12-25-02.md))
-- [ ] *(Pending MSVC · D007)* Siapkan toolchain Windows, Node.js, Rust, build tools C++ dan WebView2. Jalankan aplikasi Tauri minimal dan ukur baseline release.
-- [ ] *(Pending MSVC · D007)* Uji satu operasi nyata untuk FFmpeg, gambar, PDF dan downloader. Catat ukuran binary, dependensi, lisensi, serta fitur yang belum teruji. (FFmpeg, gambar awal, dan `yt-dlp` sudah teruji; PDF Engine menunggu MSVC).
+- [x] Siapkan toolchain Windows, Node.js, Rust, build tools C++ dan WebView2. Jalankan aplikasi Tauri minimal dan ukur baseline release. ([2026-12-25-08](sessions/2026-12-25-08.md))
+- [x] Uji satu operasi nyata untuk FFmpeg, gambar, PDF dan downloader. Catat ukuran binary, dependensi, lisensi, serta fitur yang belum teruji. ([2026-12-25-02](sessions/2026-12-25-02.md), [2026-12-25-08](sessions/2026-12-25-08.md))
 
 ### Fase 1 · Prototype React dan review UX
 

@@ -1,13 +1,59 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { AppShell } from "./AppShell";
 import { HomeView } from "../features/home/HomeView";
-import { ImageStudioView } from "../features/image/ImageStudioView";
-import { VideoStudioView } from "../features/video/VideoStudioView";
-import { DownloaderView } from "../features/downloader/DownloaderView";
-import { QueueView } from "../features/queue/QueueView";
-import { HistoryView } from "../features/history/HistoryView";
-import { SettingsView } from "../features/settings/SettingsView";
-import { StudioPlaceholderView } from "../features/placeholders/StudioPlaceholderView";
+import { OnboardingView } from "../features/onboarding/OnboardingView";
+import { SplashOverlay } from "../components/motion/SplashOverlay";
+import { OnboardingCompleteOverlay } from "../components/motion/OnboardingCompleteOverlay";
+import { DelayedSkeleton } from "../components/motion/DelayedSkeleton";
+import { PageTransition } from "../components/motion/PageTransition";
+import {
+  SuccessFeedback,
+  type SuccessNotification,
+} from "../components/motion/SuccessFeedback";
+import { ViewErrorBoundary } from "../components/motion/ViewErrorBoundary";
+import type { AudioJobOptions } from "../features/audio/AudioStudioView";
+import type { PdfJobOptions } from "../features/pdf/PDFStudioView";
+
+const ImageStudioView = lazy(() =>
+  import("../features/image/ImageStudioView").then((m) => ({
+    default: m.ImageStudioView,
+  }))
+);
+const VideoStudioView = lazy(() =>
+  import("../features/video/VideoStudioView").then((m) => ({
+    default: m.VideoStudioView,
+  }))
+);
+const DownloaderView = lazy(() =>
+  import("../features/downloader/DownloaderView").then((m) => ({
+    default: m.DownloaderView,
+  }))
+);
+const AudioStudioView = lazy(() =>
+  import("../features/audio/AudioStudioView").then((m) => ({
+    default: m.AudioStudioView,
+  }))
+);
+const PDFStudioView = lazy(() =>
+  import("../features/pdf/PDFStudioView").then((m) => ({
+    default: m.PDFStudioView,
+  }))
+);
+const QueueView = lazy(() =>
+  import("../features/queue/QueueView").then((m) => ({
+    default: m.QueueView,
+  }))
+);
+const HistoryView = lazy(() =>
+  import("../features/history/HistoryView").then((m) => ({
+    default: m.HistoryView,
+  }))
+);
+const SettingsView = lazy(() =>
+  import("../features/settings/SettingsView").then((m) => ({
+    default: m.SettingsView,
+  }))
+);
 import { getJettKitService } from "../services";
 import {
   INITIAL_DEMO_HISTORY,
@@ -21,41 +67,216 @@ import type {
   InspectedInput,
   JobItem,
   NavRoute,
+  OnboardingState,
   VideoJobOptions,
 } from "../services/types";
 
+const SETTINGS_STORAGE_KEY = "jettkit.settings.v1";
+const ONBOARDING_STORAGE_KEY = "jettkit.onboarding.v1";
+
+const DEFAULT_ONBOARDING: OnboardingState = {
+  status: "pending",
+  lastStep: 0,
+};
+
+function loadInitialOnboarding(): {
+  state: OnboardingState;
+  visible: boolean;
+} {
+  let saved: OnboardingState = { ...DEFAULT_ONBOARDING };
+  if (typeof window !== "undefined") {
+    try {
+      const raw = window.localStorage.getItem(ONBOARDING_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<OnboardingState>;
+        if (
+          parsed &&
+          (parsed.status === "pending" ||
+            parsed.status === "completed" ||
+            parsed.status === "skipped")
+        ) {
+          saved = {
+            status: parsed.status,
+            lastStep:
+              typeof parsed.lastStep === "number" &&
+              parsed.lastStep >= 0 &&
+              parsed.lastStep <= 4
+                ? Math.floor(parsed.lastStep)
+                : 0,
+          };
+        }
+      }
+    } catch {
+      // Fall back to default pending state
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const paramOnboarding = params.get("onboarding");
+    const paramStep = params.get("step");
+    if (paramStep) {
+      const parsedStep = Number.parseInt(paramStep, 10);
+      if (!Number.isNaN(parsedStep) && parsedStep >= 1 && parsedStep <= 5) {
+        saved = { ...saved, lastStep: parsedStep - 1 };
+      }
+    }
+    if (paramOnboarding === "1") {
+      return { state: saved, visible: true };
+    }
+    if (paramOnboarding === "0") {
+      return { state: saved, visible: false };
+    }
+  }
+
+  return {
+    state: saved,
+    visible: saved.status === "pending",
+  };
+}
+
+function persistOnboardingState(next: OnboardingState): boolean {
+  try {
+    window.localStorage.setItem(ONBOARDING_STORAGE_KEY, JSON.stringify(next));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const DEFAULT_SETTINGS: AppSettings = {
+  theme: "light",
+  defaultOutputDir: "C:\\Users\\JettKit\\Output",
+  maxConcurrency: 1,
+  reducedMotion: false,
+  reducedTransparency: false,
+  hardwareAcceleration: "auto",
+};
+
+function loadInitialSettings(): AppSettings {
+  const paramTheme =
+    typeof window !== "undefined"
+      ? new URLSearchParams(window.location.search).get("theme")
+      : null;
+
+  let saved: Partial<AppSettings> = {};
+  if (typeof window !== "undefined") {
+    try {
+      const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<AppSettings>;
+        if (parsed && typeof parsed === "object") {
+          saved = parsed;
+        }
+      }
+    } catch {
+      // Fall back to defaults if localStorage is unavailable or corrupt
+    }
+  }
+
+  const merged: AppSettings = {
+    ...DEFAULT_SETTINGS,
+    ...saved,
+  };
+
+  if (paramTheme === "dark" || paramTheme === "light" || paramTheme === "system") {
+    merged.theme = paramTheme;
+  }
+
+  return merged;
+}
+
+function formatCurrentTime(): string {
+  const now = new Date();
+  return now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+}
+
 export function App() {
   const service = getJettKitService();
-  const [activeRoute, setActiveRoute] = useState<NavRoute>("home");
-  const [settings, setSettings] = useState<AppSettings>(() => {
-    const paramTheme =
+  const [activeRoute, setActiveRoute] = useState<NavRoute>(() => {
+    const paramRoute =
       typeof window !== "undefined"
-        ? new URLSearchParams(window.location.search).get("theme")
+        ? new URLSearchParams(window.location.search).get("route")
         : null;
-    const initialTheme =
-      paramTheme === "dark" || paramTheme === "light" ? paramTheme : "light";
-    return {
-      theme: initialTheme,
-      defaultOutputDir: "C:\\Users\\Demo\\Downloads\\JettKit",
-      maxConcurrency: 1,
-      reducedMotion: false,
-      reducedTransparency: false,
-      hardwareAcceleration: "auto",
-    };
+    const validRoutes: NavRoute[] = [
+      "home",
+      "downloader",
+      "video",
+      "audio",
+      "image",
+      "pdf",
+      "queue",
+      "history",
+      "settings",
+    ];
+    return paramRoute && validRoutes.includes(paramRoute as NavRoute)
+      ? (paramRoute as NavRoute)
+      : "home";
   });
+
+  const [settings, setSettings] = useState<AppSettings>(loadInitialSettings);
+
+  const initialOnboardingRef = useRef(loadInitialOnboarding());
+  const [onboardingState, setOnboardingState] = useState<OnboardingState>(
+    initialOnboardingRef.current.state
+  );
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(
+    initialOnboardingRef.current.visible
+  );
+  const [isReplayingOnboarding, setIsReplayingOnboarding] = useState(false);
+  const replaySettingsSnapshotRef = useRef<AppSettings | null>(null);
 
   const [systemDark, setSystemDark] = useState<boolean>(() =>
     typeof window !== "undefined"
       ? window.matchMedia("(prefers-color-scheme: dark)").matches
-      : true
+      : false
   );
 
+  const wantsSample =
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("sample") === "1";
+
   const [activeImageInput, setActiveImageInput] =
-    useState<InspectedInput | null>(null);
+    useState<InspectedInput | null>(() =>
+      wantsSample ? service.createDemoInput("image") : null
+    );
+  const [activeVideoInput, setActiveVideoInput] =
+    useState<InspectedInput | null>(() =>
+      wantsSample ? service.createDemoInput("video") : null
+    );
+  const [activeAudioInput, setActiveAudioInput] =
+    useState<InspectedInput | null>(() =>
+      wantsSample ? service.createDemoInput("audio") : null
+    );
   const [jobs, setJobs] = useState<JobItem[]>(INITIAL_DEMO_JOBS);
   const [history, setHistory] = useState<HistoryItem[]>(INITIAL_DEMO_HISTORY);
   const [toast, setToast] = useState<string | null>(null);
-  const timersRef = useRef<Map<string, number[]>>(new Map());
+  const [successNotice, setSuccessNotice] = useState<SuccessNotification | null>(null);
+  const recordedHistoryIdsRef = useRef<Set<string>>(new Set());
+  const notifiedSuccessIdsRef = useRef<Set<string>>(new Set());
+
+  const [osReducedMotion, setOsReducedMotion] = useState<boolean>(() =>
+    typeof window !== "undefined"
+      ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      : false
+  );
+
+  // Single-mount splash state: never re-triggered by theme, route, or onboarding replay
+  const [showSplash, setShowSplash] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("splash") === "0") return false;
+    return true;
+  });
+  const [showOnboardingComplete, setShowOnboardingComplete] = useState(false);
+
+  const handleSplashComplete = useCallback(() => {
+    setShowSplash(false);
+  }, []);
+
+  const handleOnboardingCompleteDone = useCallback(() => {
+    setShowOnboardingComplete(false);
+  }, []);
+
+  const effectiveReducedMotion = settings.reducedMotion || osReducedMotion;
 
   const resolvedTheme: "light" | "dark" =
     settings.theme === "system"
@@ -68,7 +289,15 @@ export function App() {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const listener = (e: MediaQueryListEvent) => setSystemDark(e.matches);
     mq.addEventListener("change", listener);
-    return () => mq.removeEventListener("change", listener);
+
+    const rmq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const rmListener = (e: MediaQueryListEvent) => setOsReducedMotion(e.matches);
+    rmq.addEventListener("change", rmListener);
+
+    return () => {
+      mq.removeEventListener("change", listener);
+      rmq.removeEventListener("change", rmListener);
+    };
   }, []);
 
   useEffect(() => {
@@ -78,77 +307,219 @@ export function App() {
     root.classList.toggle("reduced-transparency", settings.reducedTransparency);
   }, [resolvedTheme, settings.reducedMotion, settings.reducedTransparency]);
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToast(msg);
     window.setTimeout(() => {
       setToast((current) => (current === msg ? null : current));
     }, 3200);
-  };
+  }, []);
 
-  const clearJobTimers = (jobId: string) => {
-    const list = timersRef.current.get(jobId);
-    if (list) {
-      list.forEach((t) => window.clearTimeout(t));
-      timersRef.current.delete(jobId);
+  const updateSettings = useCallback(
+    (patch: Partial<AppSettings>): boolean => {
+      let savedOk = true;
+      setSettings((prev) => {
+        const next = { ...prev, ...patch };
+        try {
+          window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          savedOk = false;
+          showToast("Failed to save preferences to local storage.");
+        }
+        return next;
+      });
+      return savedOk;
+    },
+    [showToast]
+  );
+
+  const handleOnboardingStepChange = useCallback(
+    (stepIndex: number) => {
+      setOnboardingState((prev) => {
+        const next: OnboardingState = { ...prev, lastStep: stepIndex };
+        if (!isReplayingOnboarding) {
+          persistOnboardingState(next);
+        }
+        return next;
+      });
+    },
+    [isReplayingOnboarding]
+  );
+
+  const handleOnboardingSaveComplete = useCallback((): boolean => {
+    try {
+      window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+    } catch {
+      return false;
     }
-  };
+    const nextState: OnboardingState = { status: "completed", lastStep: 4 };
+    const saved = persistOnboardingState(nextState);
+    if (!saved) return false;
+    setOnboardingState(nextState);
+    return true;
+  }, [settings]);
 
-  const runSimulatedJob = (job: JobItem, outputBytes: number, opLabel: string) => {
-    setJobs((prev) => [job, ...prev]);
-    const t1 = window.setTimeout(() => {
-      setJobs((prev) =>
-        prev.map((j) =>
-          j.id === job.id
-            ? { ...j, status: "running", progress: 42, stageLabel: "Processing (Demo simulation)" }
-            : j
-        )
-      );
-    }, 550);
+  const handleOnboardingFinishTransition = useCallback(() => {
+    replaySettingsSnapshotRef.current = null;
+    setIsReplayingOnboarding(false);
+    setShowOnboarding(false);
+    setActiveRoute("home");
+    setShowOnboardingComplete(true);
+  }, []);
 
-    const t2 = window.setTimeout(() => {
-      setJobs((prev) =>
-        prev.map((j) =>
-          j.id === job.id
-            ? { ...j, status: "validating", progress: 88, stageLabel: "Validating output (Demo)" }
-            : j
-        )
-      );
-    }, 1250);
+  const handleOnboardingContinueForSession = useCallback(() => {
+    replaySettingsSnapshotRef.current = null;
+    setIsReplayingOnboarding(false);
+    setShowOnboarding(false);
+    setActiveRoute("home");
+  }, []);
 
-    const t3 = window.setTimeout(() => {
-      setJobs((prev) =>
-        prev.map((j) =>
-          j.id === job.id
-            ? {
-                ...j,
+  const handleOnboardingSkip = useCallback(() => {
+    if (isReplayingOnboarding) {
+      const snapshot = replaySettingsSnapshotRef.current;
+      if (snapshot) {
+        setSettings(snapshot);
+        try {
+          window.localStorage.setItem(
+            SETTINGS_STORAGE_KEY,
+            JSON.stringify(snapshot)
+          );
+        } catch {
+          // Ignore storage error on restore
+        }
+      }
+      replaySettingsSnapshotRef.current = null;
+      setIsReplayingOnboarding(false);
+      setShowOnboarding(false);
+      setActiveRoute("settings");
+      return;
+    }
+
+    const nextState: OnboardingState = {
+      status: "skipped",
+      lastStep: onboardingState.lastStep,
+    };
+    persistOnboardingState(nextState);
+    setOnboardingState(nextState);
+    setShowOnboarding(false);
+    setActiveRoute("home");
+  }, [isReplayingOnboarding, onboardingState.lastStep]);
+
+  const handleReplayOnboarding = useCallback(() => {
+    replaySettingsSnapshotRef.current = { ...settings };
+    setIsReplayingOnboarding(true);
+    setOnboardingState((prev) => ({ ...prev, lastStep: 0 }));
+    setShowOnboarding(true);
+  }, [settings]);
+
+  // Background demo queue scheduler: respects maxConcurrency, supports pause/resume,
+  // never stops on route change, and records each completed job to History exactly once.
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      const newlyCompleted: JobItem[] = [];
+
+      setJobs((prev) => {
+        let changed = false;
+        let runningCount = prev.filter(
+          (j) => j.status === "running" || j.status === "validating"
+        ).length;
+
+        const next = prev.map((job) => {
+          if (job.status === "running") {
+            const currentProgress = job.progress ?? 0;
+            const nextProgress = Math.min(100, currentProgress + 2);
+            changed = true;
+            if (nextProgress >= 100) {
+              const completedJob: JobItem = {
+                ...job,
                 status: "completed",
                 progress: 100,
-                outputBytes,
-                stageLabel: "Completed (Demo simulation — no file written)",
-              }
-            : j
-        )
-      );
-      setHistory((prev) => [
-        {
-          id: `hist-${Date.now()}`,
-          sourceName: job.sourceName,
-          outputName: job.outputName,
-          outputDir: job.outputDir,
-          operationLabel: opLabel,
-          completedAt: "Just now",
-          inputBytes: job.inputBytes,
-          outputBytes,
-          status: "completed",
-          fileExists: true,
-          isDemo: true,
-        },
-        ...prev,
-      ]);
-      timersRef.current.delete(job.id);
-    }, 1900);
+                etaSec: undefined,
+                outputBytes:
+                  job.outputBytes ?? Math.max(120_000, Math.round(job.inputBytes * 0.35)),
+                stageLabel: "Completed",
+              };
+              newlyCompleted.push(completedJob);
+              runningCount = Math.max(0, runningCount - 1);
+              return completedJob;
+            }
+            const remainingRatio = (100 - nextProgress) / 100;
+            return {
+              ...job,
+              progress: nextProgress,
+              etaSec: Math.max(1, Math.round(remainingRatio * 120)),
+            };
+          }
+          return job;
+        });
 
-    timersRef.current.set(job.id, [t1, t2, t3]);
+        // Promote queued jobs up to maxConcurrency
+        const promoted = next.map((job) => {
+          if (job.status === "queued" && runningCount < settings.maxConcurrency) {
+            runningCount += 1;
+            changed = true;
+            return {
+              ...job,
+              status: "running" as const,
+              progress: job.progress && job.progress > 0 ? job.progress : 4,
+              etaSec: 45,
+              stageLabel: job.operationLabel ?? "Processing",
+            };
+          }
+          return job;
+        });
+
+        return changed ? promoted : prev;
+      });
+
+      if (newlyCompleted.length > 0) {
+        const toAdd: HistoryItem[] = [];
+        for (const done of newlyCompleted) {
+          if (recordedHistoryIdsRef.current.has(done.id)) continue;
+          recordedHistoryIdsRef.current.add(done.id);
+          toAdd.push({
+            id: `hist-${done.id}`,
+            sourceName: done.sourceName,
+            outputName: done.outputName,
+            outputDir: done.outputDir,
+            operation: done.operation,
+            operationLabel: done.operationLabel ?? done.stageLabel,
+            sourceDetail: `From ${done.sourceName}`,
+            completedAt: formatCurrentTime(),
+            completedAtIso: new Date().toISOString(),
+            inputBytes: done.inputBytes,
+            outputBytes: done.outputBytes ?? Math.round(done.inputBytes * 0.35),
+            status: "completed",
+            fileExists: true,
+            isDemo: done.isDemo,
+          });
+        }
+        if (toAdd.length > 0) {
+          setHistory((prev) => [...toAdd, ...prev]);
+          const latest = newlyCompleted[newlyCompleted.length - 1];
+          if (latest && !notifiedSuccessIdsRef.current.has(latest.id)) {
+            notifiedSuccessIdsRef.current.add(latest.id);
+            const inMb = (latest.inputBytes / 1_000_000).toFixed(1);
+            const outMb = (
+              (latest.outputBytes ?? Math.round(latest.inputBytes * 0.35)) /
+              1_000_000
+            ).toFixed(1);
+            setSuccessNotice({
+              id: latest.id,
+              title: latest.outputName,
+              summary: `${latest.outputName} · ${inMb} MB → ${outMb} MB`,
+              outputDir: latest.outputDir,
+              isDemo: latest.isDemo,
+            });
+          }
+        }
+      }
+    }, 1000);
+
+    return () => window.clearInterval(interval);
+  }, [settings.maxConcurrency]);
+
+  const enqueueJob = (job: JobItem) => {
+    setJobs((prev) => [...prev, job]);
   };
 
   const handleFilesSelected = async (files: FileList) => {
@@ -158,14 +529,18 @@ export function App() {
     if (inspected.kind === "image") {
       setActiveImageInput(inspected);
       setActiveRoute("image");
-      showToast(`Loaded "${inspected.name}" into Image Studio (Demo).`);
+      showToast(`Loaded "${inspected.name}" into Image Studio.`);
     } else if (inspected.kind === "video") {
+      setActiveVideoInput(inspected);
       setActiveRoute("video");
-      showToast(`Detected video "${inspected.name}". Opened Video Studio preview.`);
+      showToast(`Loaded "${inspected.name}" into Video Studio.`);
     } else if (inspected.kind === "audio") {
+      setActiveAudioInput(inspected);
       setActiveRoute("audio");
+      showToast(`Loaded "${inspected.name}" into Audio Studio.`);
     } else if (inspected.kind === "pdf") {
       setActiveRoute("pdf");
+      showToast(`Opened PDF Studio for "${inspected.name}".`);
     } else {
       showToast(`Unsupported file type "${inspected.name}".`);
     }
@@ -178,55 +553,52 @@ export function App() {
     const baseName = input.name.replace(/\.[^.]+$/, "");
     const outputName = `${baseName}.${options.targetFormat}`;
     const estBytes = service.estimateImageOutputBytes(input, options);
-    const job: JobItem = {
+    enqueueJob({
       id: `job-${Date.now()}`,
-      title: `${input.name} → ${outputName}`,
+      title: input.name,
       sourceName: input.name,
       outputName,
       outputDir: options.outputDir,
       operation: "image_convert",
+      operationLabel: `Convert image to ${options.targetFormat.toUpperCase()}`,
       status: "queued",
-      stageLabel: "Queued (Demo simulation)",
-      progress: 10,
+      stageLabel: "Waiting",
+      progress: 0,
       inputBytes: input.sizeBytes,
-      createdAt: "Just now",
+      outputBytes: estBytes,
+      createdAt: formatCurrentTime(),
       isDemo: true,
-    };
-    runSimulatedJob(
-      job,
-      estBytes,
-      `Image Convert (→ ${options.targetFormat.toUpperCase()})`
-    );
+    });
     setActiveRoute("queue");
-    showToast("Demo task queued. No local files are modified in browser preview.");
+    showToast("Task added to Queue.");
   };
 
   const handleEnqueueVideoDemo = (
     input: InspectedInput,
     options: VideoJobOptions
   ) => {
-    const outputName = input.name.replace(/\.[^.]+$/, ` (${options.targetMb}MB).mp4`);
-    const job: JobItem = {
+    const outputName = input.name.replace(
+      /\.[^.]+$/,
+      ` (${options.targetMb}MB).mp4`
+    );
+    enqueueJob({
       id: `job-${Date.now()}`,
-      title: `${input.name} → ${outputName}`,
+      title: input.name,
       sourceName: input.name,
       outputName,
       outputDir: options.outputDir,
       operation: "video_compress",
+      operationLabel: "Compress video",
       status: "queued",
-      stageLabel: "Queued (Demo simulation)",
-      progress: 8,
+      stageLabel: "Waiting",
+      progress: 0,
       inputBytes: input.sizeBytes,
-      createdAt: "Just now",
+      outputBytes: Math.round(options.targetMb * 960_000),
+      createdAt: formatCurrentTime(),
       isDemo: true,
-    };
-    runSimulatedJob(
-      job,
-      Math.round(options.targetMb * 960_000),
-      `Video Compress (Target ${options.targetMb} MB)`
-    );
+    });
     setActiveRoute("queue");
-    showToast("Video demo task added to Queue.");
+    showToast("Video task added to Queue.");
   };
 
   const handleEnqueueDownloadDemo = (
@@ -235,81 +607,181 @@ export function App() {
     outputDir: string
   ) => {
     const outputName = `${meta.platform.toLowerCase()}-clip.mp4`;
-    const job: JobItem = {
+    enqueueJob({
       id: `job-${Date.now()}`,
-      title: `${meta.title} (${formatLabel})`,
+      title: meta.title,
       sourceName: meta.url,
       outputName,
       outputDir,
       operation: "media_download",
+      operationLabel: `Download (${formatLabel})`,
       status: "queued",
-      stageLabel: "Queued download (Demo simulation)",
-      progress: 5,
+      stageLabel: "Waiting",
+      progress: 0,
       inputBytes: 64_200_000,
-      createdAt: "Just now",
+      outputBytes: 64_200_000,
+      createdAt: formatCurrentTime(),
       isDemo: true,
-    };
-    runSimulatedJob(job, 64_200_000, `Download (${meta.platform})`);
-    setActiveRoute("queue");
-    showToast("Demo download queued.");
+    });
+    showToast("Download added to Queue.");
   };
 
-  const handleCancelJob = (id: string) => {
-    clearJobTimers(id);
+  const handleEnqueueAudioDemo = (
+    input: InspectedInput,
+    options: AudioJobOptions
+  ) => {
+    const baseName = input.name.replace(/\.[^.]+$/, "");
+    const outputName = `${baseName}-${options.mode}.${options.format}`;
+    enqueueJob({
+      id: `job-${Date.now()}`,
+      title: input.name,
+      sourceName: input.name,
+      outputName,
+      outputDir: options.outputDir,
+      operation: "audio_convert",
+      operationLabel: `Convert audio to ${options.format.toUpperCase()}`,
+      status: "queued",
+      stageLabel: "Waiting",
+      progress: 0,
+      inputBytes: input.sizeBytes,
+      outputBytes: Math.round(input.sizeBytes * 0.45),
+      createdAt: formatCurrentTime(),
+      isDemo: true,
+    });
+    setActiveRoute("queue");
+    showToast("Audio task added to Queue.");
+  };
+
+  const handleEnqueuePdfDemo = (options: PdfJobOptions) => {
+    const totalBytes = options.docs.reduce((sum, d) => sum + d.sizeBytes, 0);
+    enqueueJob({
+      id: `job-${Date.now()}`,
+      title: options.outputName,
+      sourceName: options.docs[0]?.name ?? "document.pdf",
+      outputName: options.outputName,
+      outputDir: options.outputDir,
+      operation: "pdf_merge",
+      operationLabel: `PDF ${options.mode} (${options.docs.length} files)`,
+      status: "queued",
+      stageLabel: "Waiting",
+      progress: 0,
+      inputBytes: totalBytes,
+      outputBytes: Math.round(totalBytes * 0.85),
+      createdAt: formatCurrentTime(),
+      isDemo: true,
+    });
+    setActiveRoute("queue");
+    showToast("PDF task added to Queue.");
+  };
+
+  const handlePauseJob = (id: string) => {
     setJobs((prev) =>
       prev.map((j) =>
-        j.id === id
-          ? { ...j, status: "cancelled", stageLabel: "Cancelled by user (Demo)" }
+        j.id === id && j.status === "running"
+          ? { ...j, status: "paused", stageLabel: "Paused" }
           : j
       )
     );
-    showToast("Task cancelled. Temporary files cleaned (Demo).");
   };
 
-  const handleRetryJob = (id: string) => {
-    const target = jobs.find((j) => j.id === id);
-    if (!target) return;
+  const handleResumeJob = (id: string) => {
+    setJobs((prev) =>
+      prev.map((j) =>
+        j.id === id && j.status === "paused"
+          ? { ...j, status: "running", stageLabel: j.operationLabel ?? "Processing" }
+          : j
+      )
+    );
+  };
+
+  const handleCancelJob = (id: string) => {
     setJobs((prev) => prev.filter((j) => j.id !== id));
-    runSimulatedJob(
-      {
-        ...target,
-        id: `job-${Date.now()}`,
-        status: "queued",
-        progress: 10,
-        errorMessage: undefined,
-        stageLabel: "Retrying (Demo simulation)",
-      },
-      target.outputBytes ?? Math.round(target.inputBytes * 0.3),
-      "Retry task (Demo)"
+    showToast("Task cancelled.");
+  };
+
+  const handleRetryJob = (id: string, newOutputDir?: string) => {
+    setJobs((prev) =>
+      prev.map((j) =>
+        j.id === id
+          ? {
+              ...j,
+              status: "queued",
+              progress: 0,
+              etaSec: undefined,
+              outputDir: newOutputDir ?? j.outputDir,
+              errorMessage: undefined,
+              errorCode: undefined,
+              stageLabel: "Waiting",
+            }
+          : j
+      )
+    );
+    showToast(
+      newOutputDir
+        ? `Output folder updated to "${newOutputDir}" and task requeued.`
+        : "Task requeued."
     );
   };
 
   const handleSimulateFailedJob = () => {
     const failedJob: JobItem = {
       id: `job-fail-${Date.now()}`,
-      title: "corrupted-input.png → corrupted-input.webp",
+      title: "corrupted-input.png",
       sourceName: "corrupted-input.png",
       outputName: "corrupted-input.webp",
       outputDir: settings.defaultOutputDir,
       operation: "image_convert",
+      operationLabel: "Convert image to WebP",
       status: "failed",
-      stageLabel: "Failed during decode (Demo)",
+      stageLabel: "Failed",
       progress: null,
       inputBytes: 1_240_000,
-      createdAt: "Just now",
-      errorMessage:
-        "Simulated error: input header invalid. Original file untouched; you can retry or remove.",
+      createdAt: formatCurrentTime(),
+      errorMessage: "Input header invalid — original file untouched",
+      errorCode: "decode_error",
       isDemo: true,
     };
     setJobs((prev) => [failedJob, ...prev]);
+    showToast("Simulated failed task added to Needs attention.");
   };
 
   const activeQueueCount = jobs.filter(
     (j) =>
       j.status === "queued" ||
       j.status === "running" ||
+      j.status === "paused" ||
       j.status === "validating"
   ).length;
+
+  if (showOnboarding) {
+    return (
+      <>
+        <OnboardingView
+          initialStep={isReplayingOnboarding ? 0 : onboardingState.lastStep}
+          settings={settings}
+          resolvedTheme={resolvedTheme}
+          isDemoMode={service.mode === "demo"}
+          isReplay={isReplayingOnboarding}
+          onStepChange={handleOnboardingStepChange}
+          onUpdateSettings={updateSettings}
+          onSaveComplete={handleOnboardingSaveComplete}
+          onFinishTransition={handleOnboardingFinishTransition}
+          onContinueForSession={handleOnboardingContinueForSession}
+          onSkip={handleOnboardingSkip}
+        />
+        {showSplash && (
+          <SplashOverlay
+            isFirstLaunch={true}
+            isAppReady={true}
+            targetBrand="onboarding"
+            reducedMotion={effectiveReducedMotion}
+            reducedTransparency={settings.reducedTransparency}
+            onComplete={handleSplashComplete}
+          />
+        )}
+      </>
+    );
+  }
 
   return (
     <>
@@ -319,89 +791,194 @@ export function App() {
         resolvedTheme={resolvedTheme}
         themeMode={settings.theme}
         onToggleTheme={() =>
-          setSettings((prev) => ({
-            ...prev,
+          updateSettings({
             theme: resolvedTheme === "dark" ? "light" : "dark",
-          }))
+          })
         }
         activeQueueCount={activeQueueCount}
         isDemoMode={service.mode === "demo"}
       >
-        {activeRoute === "home" && (
-          <HomeView
-            recentHistory={history}
-            onNavigate={setActiveRoute}
-            onFilesSelected={(files) => void handleFilesSelected(files)}
-            onOpenFolderDemo={(dir) =>
-              showToast(`Demo preview: would open folder "${dir}" on Windows.`)
-            }
-          />
-        )}
+        <ViewErrorBoundary resetKey={activeRoute}>
+          <PageTransition
+            routeKey={activeRoute}
+            reducedMotion={effectiveReducedMotion}
+          >
+            <Suspense
+              fallback={
+                <DelayedSkeleton
+                  delayMs={200}
+                  variant={
+                    activeRoute === "home"
+                      ? "home"
+                      : activeRoute === "queue" ||
+                          activeRoute === "history" ||
+                          activeRoute === "settings"
+                        ? "list"
+                        : "studio"
+                  }
+                />
+              }
+            >
+              {activeRoute === "home" && (
+                <HomeView
+                  recentHistory={history}
+                  onNavigate={setActiveRoute}
+                  onFilesSelected={(files) => void handleFilesSelected(files)}
+                  onOpenFolderDemo={(dir) =>
+                    showToast(`Demo preview: would open folder "${dir}" on Windows.`)
+                  }
+                />
+              )}
 
-        {activeRoute === "image" && (
-          <ImageStudioView
-            activeInput={activeImageInput}
-            defaultOutputDir={settings.defaultOutputDir}
-            onSelectInput={setActiveImageInput}
-            onEnqueueImageJob={handleEnqueueImageJob}
-          />
-        )}
+              {activeRoute === "image" && (
+                <ImageStudioView
+                  activeInput={activeImageInput}
+                  defaultOutputDir={settings.defaultOutputDir}
+                  onSelectInput={setActiveImageInput}
+                  onEnqueueImageJob={handleEnqueueImageJob}
+                />
+              )}
 
-        {activeRoute === "video" && (
-          <VideoStudioView
-            defaultOutputDir={settings.defaultOutputDir}
-            onEnqueueVideoDemo={handleEnqueueVideoDemo}
-          />
-        )}
+              {activeRoute === "video" && (
+                <VideoStudioView
+                  activeInput={activeVideoInput}
+                  defaultOutputDir={settings.defaultOutputDir}
+                  onSelectInput={setActiveVideoInput}
+                  onEnqueueVideoDemo={handleEnqueueVideoDemo}
+                />
+              )}
 
-        {activeRoute === "downloader" && (
-          <DownloaderView
-            defaultOutputDir={settings.defaultOutputDir}
-            onEnqueueDownloadDemo={handleEnqueueDownloadDemo}
-          />
-        )}
+              {activeRoute === "downloader" && (
+                <DownloaderView
+                  defaultOutputDir={settings.defaultOutputDir}
+                  downloadJobs={jobs.filter((j) => j.operation === "media_download")}
+                  onEnqueueDownloadDemo={handleEnqueueDownloadDemo}
+                  onCancelJob={handleCancelJob}
+                  onRetryJob={(id) => handleRetryJob(id)}
+                  onOpenFolderDemo={(dir) =>
+                    showToast(`Demo preview: would open folder "${dir}" on Windows.`)
+                  }
+                />
+              )}
 
-        {activeRoute === "audio" && <StudioPlaceholderView kind="audio" />}
-        {activeRoute === "pdf" && <StudioPlaceholderView kind="pdf" />}
+              {activeRoute === "audio" && (
+                <AudioStudioView
+                  activeInput={activeAudioInput}
+                  defaultOutputDir={settings.defaultOutputDir}
+                  onSelectInput={setActiveAudioInput}
+                  onEnqueueAudioDemo={handleEnqueueAudioDemo}
+                />
+              )}
 
-        {activeRoute === "queue" && (
-          <QueueView
-            jobs={jobs}
-            onCancelJob={handleCancelJob}
-            onRetryJob={handleRetryJob}
-            onSimulateFailedJob={handleSimulateFailedJob}
-          />
-        )}
+              {activeRoute === "pdf" && (
+                <PDFStudioView
+                  defaultOutputDir={settings.defaultOutputDir}
+                  initialDocs={
+                    wantsSample
+                      ? [
+                          {
+                            id: "pdf-sample-1",
+                            name: "Indonesia Highlights.pdf",
+                            sizeBytes: 4_820_000,
+                            pageCount: 3,
+                            accent: "from-sky-500/25 via-indigo-500/20 to-amber-500/25",
+                          },
+                          {
+                            id: "pdf-sample-2",
+                            name: "Indonesia Islands Guide.pdf",
+                            sizeBytes: 3_640_000,
+                            pageCount: 3,
+                            accent: "from-rose-500/25 via-violet-500/20 to-emerald-500/25",
+                          },
+                        ]
+                      : undefined
+                  }
+                  onEnqueuePdfDemo={handleEnqueuePdfDemo}
+                />
+              )}
 
-        {activeRoute === "history" && (
-          <HistoryView
-            items={history}
-            onOpenFolderDemo={(dir) =>
-              showToast(`Demo preview: would open folder "${dir}" on Windows.`)
-            }
-            onRemoveHistoryItem={(id) => {
-              setHistory((prev) => prev.filter((item) => item.id !== id));
-              showToast("History record removed (files untouched).");
-            }}
-          />
-        )}
+              {activeRoute === "queue" && (
+                <QueueView
+                  jobs={jobs}
+                  defaultOutputDir={settings.defaultOutputDir}
+                  onPauseJob={handlePauseJob}
+                  onResumeJob={handleResumeJob}
+                  onCancelJob={handleCancelJob}
+                  onRetryJob={handleRetryJob}
+                  onSimulateFailedJob={handleSimulateFailedJob}
+                  onBrowseFiles={() => setActiveRoute("home")}
+                  onViewHistory={() => setActiveRoute("history")}
+                />
+              )}
 
-        {activeRoute === "settings" && (
-          <SettingsView
-            settings={settings}
-            onUpdateSettings={(patch) =>
-              setSettings((prev) => ({ ...prev, ...patch }))
-            }
-          />
-        )}
+              {activeRoute === "history" && (
+                <HistoryView
+                  items={history}
+                  onOpenFolderDemo={(dir) =>
+                    showToast(`Demo preview: would open folder "${dir}" on Windows.`)
+                  }
+                  onRemoveHistoryItem={(id) => {
+                    setHistory((prev) => prev.filter((item) => item.id !== id));
+                    showToast("History record removed (files untouched).");
+                  }}
+                  onClearHistory={(ids) => {
+                    const idSet = new Set(ids);
+                    setHistory((prev) => prev.filter((item) => !idSet.has(item.id)));
+                    showToast(
+                      `Cleared ${ids.length} history ${ids.length === 1 ? "record" : "records"} (files untouched).`
+                    );
+                  }}
+                />
+              )}
+
+              {activeRoute === "settings" && (
+                <SettingsView
+                  settings={settings}
+                  isDemoMode={service.mode === "demo"}
+                  onUpdateSettings={updateSettings}
+                  onReplayOnboarding={handleReplayOnboarding}
+                  onShowNotice={showToast}
+                />
+              )}
+            </Suspense>
+          </PageTransition>
+        </ViewErrorBoundary>
       </AppShell>
+
+      {showSplash && (
+        <SplashOverlay
+          isFirstLaunch={false}
+          isAppReady={true}
+          targetBrand="sidebar"
+          reducedMotion={effectiveReducedMotion}
+          reducedTransparency={settings.reducedTransparency}
+          onComplete={handleSplashComplete}
+        />
+      )}
+
+      {showOnboardingComplete && (
+        <OnboardingCompleteOverlay
+          reducedMotion={effectiveReducedMotion}
+          reducedTransparency={settings.reducedTransparency}
+          onComplete={handleOnboardingCompleteDone}
+        />
+      )}
+
+      <SuccessFeedback
+        notification={successNotice}
+        reducedMotion={effectiveReducedMotion}
+        onOpenFolder={(dir) =>
+          showToast(`Demo preview: would open folder "${dir}" on Windows.`)
+        }
+        onDismiss={() => setSuccessNotice(null)}
+      />
 
       {/* Accessible toast notification */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className="solid-panel fixed bottom-5 right-5 z-50 max-w-sm rounded-[14px] px-4 py-3 text-xs font-medium text-[var(--text-primary)] shadow-xl"
+          className="solid-panel fixed bottom-5 left-1/2 z-50 max-w-sm -translate-x-1/2 rounded-[14px] px-4 py-3 text-xs font-medium text-[var(--text-primary)] shadow-xl"
         >
           {toast}
         </div>

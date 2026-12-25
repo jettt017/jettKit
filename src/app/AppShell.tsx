@@ -104,7 +104,7 @@ export function AppShell({
       cmd.hint.toLowerCase().includes(paletteQuery.toLowerCase())
   );
 
-  const isHome = activeRoute === "home";
+  const isWideCanvas = true;
 
   return (
     <div className="flex h-full w-full overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
@@ -128,6 +128,7 @@ export function AppShell({
               type="button"
               onClick={() => onNavigate("home")}
               aria-label="JettKit Home"
+              data-brand-target="sidebar"
               className="flex cursor-pointer items-center gap-2.5 rounded-lg text-[var(--text-primary)] focus-visible:outline-2"
             >
               <span
@@ -308,8 +309,8 @@ export function AppShell({
         </header>
 
         {/* Scrollable Content Canvas */}
-        <main className="min-w-0 flex-1 overflow-y-auto px-6 pb-8 pt-1 md:px-8">
-          <div className={isHome ? "w-full" : "mx-auto max-w-6xl"}>
+        <main className="min-w-0 flex-1 overflow-y-auto px-5 pb-8 pt-1 md:px-7">
+          <div className={isWideCanvas ? "w-full" : "mx-auto max-w-6xl"}>
             {children}
           </div>
         </main>

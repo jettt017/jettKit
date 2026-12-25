@@ -1,0 +1,11 @@
+<svg class="jkReveal" style="overflow:visible" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 44" fill="currentColor" role="img" aria-label="JettKit"><style>
+@keyframes foldJ{from{opacity:0;transform:translate(5px,-24px) rotate(12deg)}to{opacity:1;transform:none}}
+@keyframes hookJ{from{opacity:0;transform:translate(-18px,8px) rotate(-20deg)}to{opacity:.84;transform:none}}
+@keyframes seamJ{from{opacity:0;transform:scale(.15)}to{opacity:.36;transform:none}}
+@media(prefers-reduced-motion:no-preference){
+.jkReveal path{transform-box:fill-box;transform-origin:center;animation:foldJ var(--jk-time,550ms) cubic-bezier(.2,.8,.2,1) both}
+.jkReveal path:nth-of-type(2){animation-name:hookJ;animation-delay:calc(var(--jk-time,550ms)*.24)}
+.jkReveal path:nth-of-type(3){animation-name:seamJ;animation-delay:calc(var(--jk-time,550ms)*.44);animation-duration:calc(var(--jk-time,550ms)*.55)}
+}
+@media(prefers-color-scheme:dark){:root.jkReveal{color:#fafafa}}
+</style><path d="M21 9 37 1v28q0 4-4 6l-12 6Z"/><path d="M3 34 15 27l14 10-8 4q-3 1-6 0Z" opacity=".84"/><path d="M15 27l6 2v12Z" opacity=".36"/></svg>

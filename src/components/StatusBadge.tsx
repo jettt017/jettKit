@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   Clock,
   Loader2,
+  PauseCircle,
   ShieldCheck,
   XCircle,
 } from "lucide-react";
@@ -28,6 +29,12 @@ const STATUS_META: Record<
       "bg-sky-500/15 text-sky-800 dark:text-sky-300 border-sky-500/30",
     icon: Loader2,
     spin: true,
+  },
+  paused: {
+    label: "Paused",
+    className:
+      "bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30",
+    icon: PauseCircle,
   },
   validating: {
     label: "Validating",

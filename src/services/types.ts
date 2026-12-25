@@ -11,9 +11,17 @@ export type NavRoute =
 
 export type ThemeMode = "system" | "light" | "dark";
 
+export type OnboardingStatus = "pending" | "completed" | "skipped";
+
+export interface OnboardingState {
+  status: OnboardingStatus;
+  lastStep: number;
+}
+
 export type JobStatus =
   | "queued"
   | "running"
+  | "paused"
   | "validating"
   | "completed"
   | "cancelled"
@@ -67,6 +75,7 @@ export interface JobItem {
   outputName: string;
   outputDir: string;
   operation: JobOperation;
+  operationLabel?: string;
   status: JobStatus;
   stageLabel: string;
   progress: number | null;
@@ -75,6 +84,7 @@ export interface JobItem {
   outputBytes?: number;
   createdAt: string;
   errorMessage?: string;
+  errorCode?: "output_folder_unavailable" | "decode_error" | "unknown";
   isDemo: boolean;
 }
 
@@ -83,8 +93,12 @@ export interface HistoryItem {
   sourceName: string;
   outputName: string;
   outputDir: string;
+  operation?: JobOperation;
   operationLabel: string;
+  sourceDetail?: string;
+  dimensions?: string;
   completedAt: string;
+  completedAtIso?: string;
   inputBytes: number;
   outputBytes: number;
   status: "completed" | "failed" | "cancelled";
@@ -113,9 +127,9 @@ export interface DownloaderMetadata {
 export interface EngineCapability {
   id: string;
   name: string;
-  version: string;
-  status: "ready" | "pending_msvc" | "demo_only";
-  notes: string;
+  version?: string;
+  status: "connected" | "not_connected" | "unavailable";
+  notes?: string;
 }
 
 export interface AppSettings {

@@ -1,0 +1,721 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  AudioLines,
+  FolderOpen,
+  Layers,
+  Link2,
+  Pause,
+  Play,
+  RefreshCw,
+  Scissors,
+  SkipBack,
+  SkipForward,
+  Sparkles,
+  Trash2,
+  Upload,
+  Volume2,
+} from "lucide-react";
+import audioGlassIcon from "../../assets/icons/audio-glass.webp";
+import { GlassSelect } from "../../components/GlassSelect";
+import { formatBytes, getJettKitService } from "../../services";
+import type { InspectedInput } from "../../services/types";
+
+export interface AudioJobOptions {
+  mode: "trim" | "convert" | "compress" | "merge";
+  format: "wav" | "mp3" | "flac" | "aac";
+  sampleRate: string;
+  channels: "Stereo" | "Mono";
+  startSec: number;
+  endSec: number;
+  outputDir: string;
+}
+
+interface AudioStudioViewProps {
+  activeInput: InspectedInput | null;
+  defaultOutputDir: string;
+  onSelectInput: (input: InspectedInput | null) => void;
+  onEnqueueAudioDemo: (input: InspectedInput, options: AudioJobOptions) => void;
+}
+
+function formatClock(sec: number): string {
+  const clamped = Math.max(0, sec);
+  const h = Math.floor(clamped / 3600);
+  const m = Math.floor((clamped % 3600) / 60);
+  const s = Math.floor(clamped % 60);
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+export function AudioStudioView({
+  activeInput,
+  defaultOutputDir,
+  onSelectInput,
+  onEnqueueAudioDemo,
+}: AudioStudioViewProps) {
+  const service = getJettKitService();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const audioElRef = useRef<HTMLAudioElement>(null);
+
+  const [objectUrl, setObjectUrl] = useState<string | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [mode, setMode] = useState<AudioJobOptions["mode"]>("trim");
+  const [format, setFormat] = useState<AudioJobOptions["format"]>("wav");
+  const [sampleRate, setSampleRate] = useState("48.0 kHz");
+  const [channels, setChannels] = useState<"Stereo" | "Mono">("Stereo");
+  const [outputDir, setOutputDir] = useState(defaultOutputDir);
+  const [validationError, setValidationError] = useState<string | null>(null);
+
+  const durationSec = activeInput?.durationSec ?? 270;
+  const [startSec, setStartSec] = useState(30);
+  const [endSec, setEndSec] = useState(195);
+  const [playheadSec, setPlayheadSec] = useState(30);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [volume, setVolume] = useState(80);
+
+  // Deterministic waveform bars
+  const bars = useMemo(() => {
+    return Array.from({ length: 72 }, (_, i) => {
+      const wave =
+        Math.sin(i * 0.35) * 0.3 +
+        Math.cos(i * 0.85) * 0.25 +
+        Math.sin(i * 0.14) * 0.35;
+      return Math.max(14, Math.min(96, Math.round(52 + wave * 48)));
+    });
+  }, []);
+
+  useEffect(() => {
+    const dur = activeInput?.durationSec ?? 270;
+    const defaultStart = Math.min(30, Math.floor(dur * 0.15));
+    const defaultEnd = Math.max(defaultStart + 5, Math.floor(dur * 0.78));
+    setStartSec(defaultStart);
+    setEndSec(Math.min(dur, defaultEnd));
+    setPlayheadSec(defaultStart);
+    setIsPlaying(false);
+    setValidationError(null);
+  }, [activeInput?.id, activeInput?.durationSec]);
+
+  useEffect(() => {
+    return () => {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [objectUrl]);
+
+  useEffect(() => {
+    if (audioElRef.current) {
+      audioElRef.current.volume = volume / 100;
+    }
+  }, [volume]);
+
+  useEffect(() => {
+    if (!isPlaying || objectUrl) return;
+    const id = window.setInterval(() => {
+      setPlayheadSec((prev) => {
+        const limit = mode === "trim" ? endSec : durationSec;
+        if (prev + 1 >= limit) {
+          setIsPlaying(false);
+          return mode === "trim" ? startSec : 0;
+        }
+        return prev + 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [isPlaying, objectUrl, mode, startSec, endSec, durationSec]);
+
+  const handleFilePicked = async (file: File) => {
+    const inspected = await service.inspectFile(file);
+    if (inspected.kind !== "audio") {
+      setValidationError(
+        `Unsupported file "${file.name}". Please select a WAV, MP3, FLAC, AAC, or M4A audio file.`
+      );
+      return;
+    }
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    setObjectUrl(URL.createObjectURL(file));
+    onSelectInput({
+      ...inspected,
+      durationSec: inspected.durationSec ?? 210,
+      audioBitrateKbps: inspected.audioBitrateKbps ?? 1411,
+    });
+    setValidationError(null);
+  };
+
+  const handleLoadSample = () => {
+    if (objectUrl) {
+      URL.revokeObjectURL(objectUrl);
+      setObjectUrl(null);
+    }
+    onSelectInput(service.createDemoInput("audio"));
+    setValidationError(null);
+  };
+
+  const handleRemove = () => {
+    if (objectUrl) {
+      URL.revokeObjectURL(objectUrl);
+      setObjectUrl(null);
+    }
+    setIsPlaying(false);
+    onSelectInput(null);
+    setValidationError(null);
+  };
+
+  const seekTo = (next: number) => {
+    const clamped = Math.max(0, Math.min(durationSec, next));
+    setPlayheadSec(clamped);
+    if (audioElRef.current && objectUrl) {
+      audioElRef.current.currentTime = clamped;
+    }
+  };
+
+  const togglePlay = () => {
+    if (audioElRef.current && objectUrl) {
+      if (isPlaying) {
+        audioElRef.current.pause();
+        setIsPlaying(false);
+      } else {
+        void audioElRef.current.play();
+        setIsPlaying(true);
+      }
+    } else {
+      setIsPlaying((p) => !p);
+    }
+  };
+
+  const rangeValid = startSec >= 0 && startSec < endSec && endSec <= durationSec;
+  const selectedDuration = rangeValid ? endSec - startSec : 0;
+
+  const estimatedBytes = activeInput
+    ? Math.max(
+        40_000,
+        Math.round(
+          activeInput.sizeBytes *
+            (mode === "trim" && rangeValid ? selectedDuration / Math.max(1, durationSec) : 1) *
+            (format === "mp3" ? 0.18 : format === "aac" ? 0.16 : format === "flac" ? 0.58 : 1)
+        )
+      )
+    : 0;
+
+  const handleSubmit = () => {
+    if (!activeInput) return;
+    if (!outputDir.trim()) {
+      setValidationError("Output folder cannot be empty.");
+      return;
+    }
+    if (mode === "trim" && !rangeValid) {
+      setValidationError("Ensure 0 ≤ start time < end time ≤ audio duration.");
+      return;
+    }
+    setValidationError(null);
+    onEnqueueAudioDemo(activeInput, {
+      mode,
+      format,
+      sampleRate,
+      channels,
+      startSec,
+      endSec,
+      outputDir,
+    });
+  };
+
+  const actionLabel =
+    mode === "trim"
+      ? "Trim audio"
+      : mode === "convert"
+        ? "Convert audio"
+        : mode === "compress"
+          ? "Compress audio"
+          : "Merge audio";
+
+  return (
+    <div className="space-y-4">
+      <input
+        ref={fileRef}
+        type="file"
+        accept="audio/*,.wav,.mp3,.flac,.aac,.m4a"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void handleFilePicked(f);
+          e.target.value = "";
+        }}
+      />
+
+      {objectUrl && (
+        <audio
+          ref={audioElRef}
+          src={objectUrl}
+          onTimeUpdate={(e) => setPlayheadSec(e.currentTarget.currentTime)}
+          onEnded={() => setIsPlaying(false)}
+          className="hidden"
+        />
+      )}
+
+      {!activeInput ? (
+        <section
+          onDragOver={(e) => {
+            e.preventDefault();
+            setIsDragging(true);
+          }}
+          onDragLeave={() => setIsDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setIsDragging(false);
+            const f = e.dataTransfer.files?.[0];
+            if (f) void handleFilePicked(f);
+          }}
+          className={`studio-banner-audio flex min-h-[340px] flex-col items-center justify-center rounded-[24px] p-8 text-center transition-all ${
+            isDragging ? "ring-2 ring-orange-500 ring-offset-2 ring-offset-[var(--bg-canvas)]" : ""
+          }`}
+        >
+          <img
+            src={audioGlassIcon}
+            alt=""
+            aria-hidden="true"
+            className="h-24 w-24 select-none object-contain drop-shadow-[0_12px_20px_rgba(234,88,12,0.18)]"
+          />
+          <h2 className="mt-4 text-[24px] font-bold tracking-tight text-[var(--text-primary)]">
+            Drop an audio file to edit
+          </h2>
+          <p className="mt-1.5 max-w-md text-[14px] text-[var(--text-secondary)]">
+            Trim waveforms, convert between WAV, MP3, FLAC, and AAC, or compress audio locally.
+          </p>
+
+          {validationError && (
+            <div
+              role="alert"
+              className="mt-4 flex items-center gap-2 rounded-[12px] border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-[13px] text-rose-700 dark:text-rose-200"
+            >
+              <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{validationError}</span>
+            </div>
+          )}
+
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-[12px] bg-[var(--accent-primary)] px-5 text-[14px] font-semibold text-[var(--accent-primary-fg)] transition-opacity hover:opacity-90"
+            >
+              <Upload className="h-4 w-4" aria-hidden="true" />
+              <span>Browse files</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleLoadSample}
+              className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-[12px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 text-[14px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
+            >
+              <Sparkles className="h-4 w-4 text-orange-500" aria-hidden="true" />
+              <span>Load sample audio (Demo)</span>
+            </button>
+          </div>
+        </section>
+      ) : (
+        <>
+          {/* 1. File Summary Banner */}
+          <section className="studio-banner-audio flex flex-wrap items-center justify-between gap-4 rounded-[20px] px-5 py-4">
+            <div className="flex min-w-0 items-center gap-4">
+              <img
+                src={audioGlassIcon}
+                alt=""
+                aria-hidden="true"
+                className="h-14 w-14 shrink-0 select-none object-contain"
+              />
+              <div className="min-w-0">
+                <h2 className="truncate text-[20px] font-bold tracking-tight text-[var(--text-primary)]">
+                  {activeInput.name}
+                </h2>
+                <p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">
+                  {activeInput.name.split(".").pop()?.toUpperCase() ?? "WAV"} · 48.0 kHz ·{" "}
+                  {channels} · {formatBytes(activeInput.sizeBytes)} · {formatClock(durationSec)}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/90 px-3.5 text-[13px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface)]"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Replace</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleRemove}
+                aria-label="Remove audio"
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/90 px-3 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-300"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Remove</span>
+              </button>
+            </div>
+          </section>
+
+          {/* 2. Operation Tabs */}
+          <div
+            role="tablist"
+            aria-label="Audio operations"
+            className="studio-card grid grid-cols-2 gap-1.5 rounded-[16px] p-1.5 sm:grid-cols-4"
+          >
+            {(
+              [
+                ["trim", "Trim", Scissors],
+                ["convert", "Convert", RefreshCw],
+                ["compress", "Compress", Layers],
+                ["merge", "Merge", Link2],
+              ] as const
+            ).map(([id, label, Icon]) => {
+              const active = mode === id;
+              return (
+                <button
+                  key={id}
+                  role="tab"
+                  type="button"
+                  aria-selected={active}
+                  onClick={() => setMode(id)}
+                  className={`inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-[11px] px-3 text-[14px] transition-colors ${
+                    active
+                      ? "bg-[var(--accent-primary)] font-semibold text-[var(--accent-primary-fg)]"
+                      : "font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* 3. Main Workspace: Waveform + Output Panel */}
+          <div className="grid grid-cols-1 gap-4 min-[880px]:grid-cols-[minmax(0,1fr)_360px]">
+            {/* Left: Waveform Editor & Gradient Preview Card */}
+            <div className="space-y-4">
+              <div className="studio-card rounded-[20px] p-5">
+                <div className="mb-3 flex items-center justify-between text-[12px] text-[var(--text-muted)]">
+                  <span>00:00:00</span>
+                  <span>{formatClock(durationSec * 0.25)}</span>
+                  <span>{formatClock(durationSec * 0.5)}</span>
+                  <span>{formatClock(durationSec * 0.75)}</span>
+                  <span>{formatClock(durationSec)}</span>
+                </div>
+
+                {/* Interactive Orange Waveform */}
+                <div
+                  role="slider"
+                  tabIndex={0}
+                  aria-label="Audio waveform playhead"
+                  aria-valuemin={0}
+                  aria-valuemax={durationSec}
+                  aria-valuenow={Math.floor(playheadSec)}
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowRight") seekTo(playheadSec + 5);
+                    if (e.key === "ArrowLeft") seekTo(playheadSec - 5);
+                  }}
+                  onClick={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                    seekTo(Math.round(ratio * durationSec));
+                  }}
+                  className="relative flex h-44 cursor-pointer items-center justify-between gap-[3px] overflow-hidden rounded-[14px] bg-[var(--bg-canvas)] px-3 py-4"
+                >
+                  {/* Selection Region */}
+                  {rangeValid && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-y-0 border-x-2 border-orange-500 bg-orange-500/14"
+                      style={{
+                        left: `${(startSec / Math.max(1, durationSec)) * 100}%`,
+                        width: `${((endSec - startSec) / Math.max(1, durationSec)) * 100}%`,
+                      }}
+                    />
+                  )}
+
+                  {/* Bars */}
+                  {bars.map((heightPct, idx) => {
+                    const barSec = (idx / bars.length) * durationSec;
+                    const inSelection =
+                      rangeValid && barSec >= startSec && barSec <= endSec;
+                    return (
+                      <span
+                        key={idx}
+                        aria-hidden="true"
+                        className={`relative z-10 w-full rounded-full transition-colors ${
+                          inSelection
+                            ? "bg-orange-500 dark:bg-orange-400"
+                            : "bg-orange-400/35 dark:bg-orange-400/25"
+                        }`}
+                        style={{ height: `${heightPct}%` }}
+                      />
+                    );
+                  })}
+
+                  {/* Playhead line */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 z-20 w-0.5 bg-[var(--text-primary)]"
+                    style={{
+                      left: `${(playheadSec / Math.max(1, durationSec)) * 100}%`,
+                    }}
+                  />
+                </div>
+
+                {/* Transport Controls */}
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={togglePlay}
+                      aria-label={isPlaying ? "Pause audio" : "Play audio"}
+                      className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] transition-opacity hover:opacity-90"
+                    >
+                      {isPlaying ? (
+                        <Pause className="h-4 w-4 fill-current" aria-hidden="true" />
+                      ) : (
+                        <Play className="ml-0.5 h-4 w-4 fill-current" aria-hidden="true" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => seekTo(mode === "trim" ? startSec : 0)}
+                      aria-label="Jump to selection start"
+                      className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                    >
+                      <SkipBack className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => seekTo(mode === "trim" ? endSec : durationSec)}
+                      aria-label="Jump to selection end"
+                      className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                    >
+                      <SkipForward className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                    <span className="ml-1 text-[13px] font-medium text-[var(--text-primary)]">
+                      {formatClock(playheadSec)}{" "}
+                      <span className="text-[var(--text-muted)]">
+                        / {formatClock(durationSec)}
+                      </span>
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <Volume2 className="h-4 w-4 text-[var(--text-secondary)]" aria-hidden="true" />
+                    <input
+                      type="range"
+                      aria-label="Volume"
+                      min={0}
+                      max={100}
+                      value={volume}
+                      onChange={(e) => setVolume(Number(e.target.value))}
+                      className="h-1.5 w-24 cursor-pointer accent-orange-500"
+                    />
+                    <span className="w-9 text-right text-[12px] text-[var(--text-secondary)]">
+                      {volume}%
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Output Summary Card (gradient cover, no random photo) */}
+              <div className="studio-card flex flex-col gap-4 rounded-[20px] p-5 sm:flex-row sm:items-center">
+                <div className="flex h-28 w-full shrink-0 items-center justify-center rounded-[14px] bg-gradient-to-br from-orange-400/80 via-amber-300/70 to-sky-400/70 sm:w-44">
+                  <AudioLines className="h-9 w-9 text-white drop-shadow-sm" aria-hidden="true" />
+                </div>
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div>
+                    <h3 className="text-[16px] font-bold text-[var(--text-primary)]">
+                      Output preview
+                    </h3>
+                    <p className="text-[13px] text-[var(--text-secondary)]">
+                      {mode === "trim" ? "Trimmed audio segment" : `${actionLabel} preset`} (Demo)
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 text-[12px]">
+                    <span className="rounded-md bg-[var(--bg-elevated)] px-2.5 py-1 font-medium uppercase">
+                      {format}
+                    </span>
+                    <span className="rounded-md bg-[var(--bg-elevated)] px-2.5 py-1 font-medium">
+                      {sampleRate}
+                    </span>
+                    <span className="rounded-md bg-[var(--bg-elevated)] px-2.5 py-1 font-medium">
+                      {channels}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-6 pt-1 text-[13px]">
+                    <div>
+                      <span className="text-[var(--text-muted)]">Duration: </span>
+                      <strong className="text-[var(--text-primary)]">
+                        {formatClock(mode === "trim" ? selectedDuration : durationSec)}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="text-[var(--text-muted)]">Estimated size: </span>
+                      <strong className="text-[var(--text-primary)]">
+                        ~{formatBytes(estimatedBytes)}
+                      </strong>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Right: Unified Output Controls Panel (360px) */}
+            <aside className="studio-card flex flex-col justify-between gap-5 rounded-[20px] p-5">
+              <div className="space-y-4">
+                {/* Selection range (Trim mode) */}
+                {mode === "trim" && (
+                  <div className="space-y-3 rounded-[14px] bg-[var(--bg-elevated)]/70 p-3.5">
+                    <div className="flex items-center justify-between gap-3">
+                      <label htmlFor="aud-start" className="text-[13px] font-medium text-[var(--text-secondary)]">
+                        Start (sec)
+                      </label>
+                      <input
+                        id="aud-start"
+                        type="number"
+                        min={0}
+                        max={durationSec - 1}
+                        value={startSec}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          setStartSec(v);
+                          if (v >= 0 && v < endSec) seekTo(v);
+                        }}
+                        className="w-32 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-right text-[14px] font-medium"
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <label htmlFor="aud-end" className="text-[13px] font-medium text-[var(--text-secondary)]">
+                        End (sec)
+                      </label>
+                      <input
+                        id="aud-end"
+                        type="number"
+                        min={1}
+                        max={durationSec}
+                        value={endSec}
+                        onChange={(e) => setEndSec(Number(e.target.value))}
+                        className="w-32 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-right text-[14px] font-medium"
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-[13px]">
+                      <span className="text-[var(--text-secondary)]">Selection</span>
+                      <span className="font-semibold text-[var(--text-primary)]">
+                        {rangeValid ? formatClock(selectedDuration) : "Invalid range"}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {!rangeValid && mode === "trim" && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-[12px] border border-amber-500/35 bg-amber-500/12 p-3 text-[13px] text-amber-900 dark:text-amber-200"
+                  >
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Start time must be less than end time and within total duration.</span>
+                  </div>
+                )}
+
+                {/* Single Format Selector */}
+                <div className="flex items-center justify-between gap-3">
+                  <label htmlFor="aud-format" className="text-[14px] font-medium text-[var(--text-secondary)]">
+                    Format
+                  </label>
+                  <GlassSelect
+                    id="aud-format"
+                    ariaLabel="Format"
+                    value={format}
+                    onChange={(val) => setFormat(val)}
+                    className="w-44"
+                    align="right"
+                    options={[
+                      { value: "wav", label: "WAV (Lossless)" },
+                      { value: "mp3", label: "MP3 (320 kbps)" },
+                      { value: "flac", label: "FLAC (Lossless)" },
+                      { value: "aac", label: "AAC (256 kbps)" },
+                    ]}
+                  />
+                </div>
+
+                {/* Sample Rate */}
+                <div className="flex items-center justify-between gap-3">
+                  <label htmlFor="aud-sr" className="text-[14px] font-medium text-[var(--text-secondary)]">
+                    Sample rate
+                  </label>
+                  <GlassSelect
+                    id="aud-sr"
+                    ariaLabel="Sample rate"
+                    value={sampleRate}
+                    onChange={(val) => setSampleRate(val)}
+                    className="w-44"
+                    align="right"
+                    options={[
+                      { value: "44.1 kHz", label: "44.1 kHz" },
+                      { value: "48.0 kHz", label: "48.0 kHz" },
+                      { value: "96.0 kHz", label: "96.0 kHz" },
+                    ]}
+                  />
+                </div>
+
+                {/* Channels */}
+                <div className="flex items-center justify-between gap-3">
+                  <label htmlFor="aud-ch" className="text-[14px] font-medium text-[var(--text-secondary)]">
+                    Channels
+                  </label>
+                  <GlassSelect
+                    id="aud-ch"
+                    ariaLabel="Channels"
+                    value={channels}
+                    onChange={(val) => setChannels(val)}
+                    className="w-44"
+                    align="right"
+                    options={[
+                      { value: "Stereo", label: "Stereo" },
+                      { value: "Mono", label: "Mono" },
+                    ]}
+                  />
+                </div>
+
+                {/* Output Folder */}
+                <div>
+                  <label htmlFor="aud-out" className="text-[13px] font-medium text-[var(--text-secondary)]">
+                    Output folder
+                  </label>
+                  <div className="mt-1.5 flex items-center gap-2 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2">
+                    <FolderOpen className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                    <input
+                      id="aud-out"
+                      type="text"
+                      value={outputDir}
+                      onChange={(e) => setOutputDir(e.target.value)}
+                      className="w-full bg-transparent text-[13px] text-[var(--text-primary)] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {validationError && (
+                  <p
+                    role="alert"
+                    className="rounded-[10px] border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-[13px] text-rose-700 dark:text-rose-200"
+                  >
+                    {validationError}
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="button"
+                disabled={mode === "trim" && !rangeValid}
+                onClick={handleSubmit}
+                className="inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-[var(--accent-primary)] px-4 text-[14px] font-semibold text-[var(--accent-primary-fg)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <Scissors className="h-4 w-4" aria-hidden="true" />
+                <span>{actionLabel}</span>
+              </button>
+            </aside>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

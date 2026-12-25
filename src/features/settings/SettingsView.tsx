@@ -1,167 +1,512 @@
 import { useEffect, useState } from "react";
+import {
+  Check,
+  FileText,
+  Film,
+  FolderOpen,
+  Image as ImageIcon,
+  Layers,
+  Link2,
+  Rocket,
+  RotateCcw,
+  Wind,
+} from "lucide-react";
+import heroFolder from "../../assets/illustrations/hero-folder.webp";
+import { GlassSelect } from "../../components/GlassSelect";
 import { getJettKitService } from "../../services";
-import type { AppSettings, EngineCapability, ThemeMode } from "../../services/types";
+import type {
+  AppSettings,
+  EngineCapability,
+  ThemeMode,
+} from "../../services/types";
 
 interface SettingsViewProps {
   settings: AppSettings;
+  isDemoMode: boolean;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
+  onReplayOnboarding: () => void;
+  onShowNotice: (msg: string) => void;
 }
 
-export function SettingsView({ settings, onUpdateSettings }: SettingsViewProps) {
+const THEME_OPTIONS: Array<{ value: ThemeMode; label: string }> = [
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+];
+
+function ThemePreviewThumbnail({ mode }: { mode: ThemeMode }) {
+  const isDark = mode === "dark";
+  const isSystem = mode === "system";
+
+  return (
+    <div
+      className={`relative aspect-[16/10] w-full overflow-hidden rounded-[16px] p-3.5 ${
+        isDark
+          ? "bg-gradient-to-br from-sky-400/35 via-indigo-400/25 to-violet-400/35 dark:from-sky-500/25 dark:via-indigo-500/20 dark:to-violet-500/25"
+          : "bg-gradient-to-br from-sky-300/45 via-blue-200/45 to-violet-300/45 dark:from-sky-500/25 dark:via-indigo-400/20 dark:to-violet-400/25"
+      }`}
+    >
+      {/* Mini app window frame */}
+      <div
+        className={`relative flex h-full w-full overflow-hidden rounded-[10px] border shadow-md ${
+          isDark
+            ? "border-white/15 bg-[#151822]"
+            : "border-black/10 bg-[#f7f8fc]"
+        }`}
+      >
+        {/* Left mini sidebar */}
+        <div
+          className={`flex w-[28%] flex-col gap-1.5 border-r p-2 ${
+            isDark || isSystem
+              ? "border-white/10 bg-[#181c28]"
+              : "border-black/8 bg-white/90"
+          }`}
+        >
+          <span
+            className={`mb-1 h-2.5 w-2.5 rounded-sm ${
+              isDark || isSystem ? "bg-white/90" : "bg-[#111318]"
+            }`}
+          />
+          <span
+            className={`h-1.5 w-8 rounded-full ${
+              isDark || isSystem ? "bg-white/25" : "bg-black/20"
+            }`}
+          />
+          <span
+            className={`h-1.5 w-6 rounded-full ${
+              isDark || isSystem ? "bg-white/15" : "bg-black/12"
+            }`}
+          />
+          <span
+            className={`h-1.5 w-7 rounded-full ${
+              isDark || isSystem ? "bg-white/15" : "bg-black/12"
+            }`}
+          />
+        </div>
+
+        {/* Right mini canvas */}
+        <div
+          className={`relative flex flex-1 flex-col justify-between p-2 ${
+            isDark
+              ? "bg-gradient-to-br from-[#161a26] via-[#1c2336] to-[#23203a]"
+              : "bg-gradient-to-br from-[#eef4fc] via-[#e9f0fd] to-[#f4edf9]"
+          }`}
+        >
+          {/* System split overlay (left dark diagonal, right light) */}
+          {isSystem && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-[#151822]"
+              style={{
+                clipPath: "polygon(0 0, 42% 0, 12% 100%, 0 100%)",
+              }}
+            />
+          )}
+
+          {/* Mini window controls */}
+          <div className="relative z-10 flex justify-end gap-1">
+            <span
+              className={`h-1 w-1.5 rounded-full ${
+                isDark ? "bg-white/40" : "bg-black/30"
+              }`}
+            />
+            <span
+              className={`h-1 w-1 rounded-xs ${
+                isDark ? "bg-white/40" : "bg-black/30"
+              }`}
+            />
+            <span
+              className={`h-1 w-1 rounded-full ${
+                isDark ? "bg-white/40" : "bg-black/30"
+              }`}
+            />
+          </div>
+
+          {/* Local hero-folder.webp */}
+          <div className="relative z-10 flex flex-1 items-center justify-center">
+            <img
+              src={heroFolder}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              className="h-[74%] w-auto object-contain drop-shadow-md select-none"
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ToggleSwitch({
+  id,
+  checked,
+  onChange,
+  ariaLabel,
+}: {
+  id: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  ariaLabel: string;
+}) {
+  return (
+    <button
+      id={id}
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={ariaLabel}
+      onClick={() => onChange(!checked)}
+      className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
+        checked
+          ? "border-[var(--accent-primary)] bg-[var(--accent-primary)]"
+          : "border-[var(--border-strong)] bg-[var(--bg-elevated)]"
+      }`}
+    >
+      <span
+        className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform dark:bg-[#111318] ${
+          checked
+            ? "translate-x-6 dark:bg-[#111318]"
+            : "translate-x-0.5 dark:bg-[#f5f6fa]"
+        }`}
+      />
+    </button>
+  );
+}
+
+function EngineIcon({ id }: { id: string }) {
+  if (id === "ffmpeg") {
+    return <Film className="h-5 w-5 text-[var(--text-secondary)]" aria-hidden="true" />;
+  }
+  if (id === "ytdlp") {
+    return <Link2 className="h-5 w-5 text-[var(--text-secondary)]" aria-hidden="true" />;
+  }
+  if (id === "image-rust") {
+    return (
+      <ImageIcon className="h-5 w-5 text-[var(--text-secondary)]" aria-hidden="true" />
+    );
+  }
+  return <FileText className="h-5 w-5 text-[var(--text-secondary)]" aria-hidden="true" />;
+}
+
+export function SettingsView({
+  settings,
+  isDemoMode,
+  onUpdateSettings,
+  onReplayOnboarding,
+  onShowNotice,
+}: SettingsViewProps) {
   const [capabilities, setCapabilities] = useState<EngineCapability[]>([]);
+  const [folderHint, setFolderHint] = useState<string | null>(null);
 
   useEffect(() => {
     void getJettKitService().getCapabilities().then(setCapabilities);
   }, []);
 
+  const handleThemeKeyDown = (
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    idx: number
+  ) => {
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+      e.preventDefault();
+      const next = THEME_OPTIONS[(idx + 1) % THEME_OPTIONS.length];
+      onUpdateSettings({ theme: next.value });
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const prev =
+        THEME_OPTIONS[(idx - 1 + THEME_OPTIONS.length) % THEME_OPTIONS.length];
+      onUpdateSettings({ theme: prev.value });
+    }
+  };
+
+  const handleBrowseFolder = () => {
+    if (isDemoMode) {
+      const msg =
+        "Browser preview cannot open a native Windows folder picker. Edit the path directly or run the desktop app.";
+      setFolderHint(msg);
+      onShowNotice(msg);
+      return;
+    }
+    onShowNotice("Opening native folder picker...");
+  };
+
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
-        <p className="text-sm text-[var(--text-secondary)]">
-          Local preferences for appearance, output location, performance, and engine status.
-        </p>
-      </div>
-
+    <div className="space-y-9 pb-8">
       {/* Appearance */}
-      <section className="solid-panel space-y-4 rounded-[20px] p-5">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-          Appearance & Accessibility
+      <section className="space-y-5" aria-labelledby="settings-appearance-heading">
+        <h2
+          id="settings-appearance-heading"
+          className="text-[22px] font-bold tracking-tight text-[var(--text-primary)]"
+        >
+          Appearance
         </h2>
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-sm font-medium">Theme</p>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Follow Windows system theme or force Light / Dark mode.
-            </p>
-          </div>
-          <div className="flex gap-1.5">
-            {(["system", "light", "dark"] as ThemeMode[]).map((mode) => (
+        {/* Theme Radio Group with visual previews */}
+        <div
+          role="radiogroup"
+          aria-label="Theme preference"
+          className="grid grid-cols-1 gap-5 sm:grid-cols-3"
+        >
+          {THEME_OPTIONS.map((opt, idx) => {
+            const isSelected = settings.theme === opt.value;
+            return (
               <button
-                key={mode}
+                key={opt.value}
                 type="button"
-                onClick={() => onUpdateSettings({ theme: mode })}
-                className={`cursor-pointer rounded-[10px] border px-3 py-1.5 text-xs font-medium capitalize ${
-                  settings.theme === mode
-                    ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]"
-                    : "border-[var(--border-glass)] bg-[var(--bg-elevated)]"
-                }`}
+                role="radio"
+                aria-checked={isSelected}
+                onClick={() => onUpdateSettings({ theme: opt.value })}
+                onKeyDown={(e) => handleThemeKeyDown(e, idx)}
+                className="group flex cursor-pointer flex-col items-center gap-3 text-center focus-visible:outline-none"
               >
-                {mode}
-              </button>
-            ))}
-          </div>
-        </div>
+                <div
+                  className={`w-full rounded-[20px] p-1.5 transition-all ${
+                    isSelected
+                      ? "ring-2 ring-[var(--accent-primary)]"
+                      : "ring-1 ring-transparent hover:ring-[var(--border-strong)]"
+                  } group-focus-visible:ring-2 group-focus-visible:ring-[var(--focus-ring)]`}
+                >
+                  <ThemePreviewThumbnail mode={opt.value} />
+                </div>
 
-        <label className="flex cursor-pointer items-center justify-between gap-3 border-t border-[var(--border-glass)] pt-3">
-          <div>
-            <p className="text-sm font-medium">Reduced motion</p>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Disables decorative transitions and hover parallax.
-            </p>
-          </div>
-          <input
-            type="checkbox"
-            checked={settings.reducedMotion}
-            onChange={(e) =>
-              onUpdateSettings({ reducedMotion: e.target.checked })
-            }
-            className="h-4 w-4 accent-sky-500"
-          />
-        </label>
-
-        <label className="flex cursor-pointer items-center justify-between gap-3 border-t border-[var(--border-glass)] pt-3">
-          <div>
-            <p className="text-sm font-medium">Reduced transparency</p>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Replaces glass blur surfaces and ambient glow with solid panels.
-            </p>
-          </div>
-          <input
-            type="checkbox"
-            checked={settings.reducedTransparency}
-            onChange={(e) =>
-              onUpdateSettings({ reducedTransparency: e.target.checked })
-            }
-            className="h-4 w-4 accent-sky-500"
-          />
-        </label>
-      </section>
-
-      {/* Output & Performance */}
-      <section className="solid-panel space-y-4 rounded-[20px] p-5">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-          Output & Performance
-        </h2>
-
-        <div>
-          <label htmlFor="default-out-dir" className="text-sm font-medium">
-            Default output folder
-          </label>
-          <input
-            id="default-out-dir"
-            type="text"
-            value={settings.defaultOutputDir}
-            onChange={(e) =>
-              onUpdateSettings({ defaultOutputDir: e.target.value })
-            }
-            className="mt-1.5 w-full rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-xs"
-          />
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-glass)] pt-3">
-          <div>
-            <p className="text-sm font-medium">Max heavy jobs in parallel</p>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Defaults to 1 so the UI stays responsive on laptops.
-            </p>
-          </div>
-          <select
-            aria-label="Max heavy jobs in parallel"
-            value={settings.maxConcurrency}
-            onChange={(e) =>
-              onUpdateSettings({ maxConcurrency: Number(e.target.value) })
-            }
-            className="rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs"
-          >
-            <option value={1}>1 (Recommended)</option>
-            <option value={2}>2</option>
-          </select>
-        </div>
-      </section>
-
-      {/* About & Engines */}
-      <section className="solid-panel space-y-3 rounded-[20px] p-5">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-          About & Engine Status
-        </h2>
-        <div className="divide-y divide-[var(--border-glass)]">
-          {capabilities.map((cap) => (
-            <div
-              key={cap.id}
-              className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
-            >
-              <div>
-                <p className="font-semibold text-[var(--text-primary)]">
-                  {cap.name}{" "}
-                  <span className="font-normal text-[var(--text-muted)]">
-                    ({cap.version})
+                <span className="inline-flex items-center gap-2 text-[15px] font-medium text-[var(--text-primary)]">
+                  <span
+                    className={`flex h-5 w-5 items-center justify-center rounded-full border transition-colors ${
+                      isSelected
+                        ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]"
+                        : "border-[var(--border-strong)] bg-transparent"
+                    }`}
+                  >
+                    {isSelected && (
+                      <Check className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden="true" />
+                    )}
                   </span>
+                  <span>{opt.label}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Accessibility toggles */}
+        <div className="divide-y divide-[var(--border-subtle)] border-y border-[var(--border-subtle)]">
+          <div className="flex items-center justify-between gap-4 py-4">
+            <div className="flex min-w-0 items-center gap-3.5">
+              <Wind
+                className="h-5 w-5 shrink-0 text-[var(--text-secondary)]"
+                aria-hidden="true"
+              />
+              <div className="min-w-0">
+                <label
+                  htmlFor="toggle-reduce-motion"
+                  className="block cursor-pointer text-[15px] font-semibold text-[var(--text-primary)]"
+                >
+                  Reduce motion
+                </label>
+                <p className="text-[13px] text-[var(--text-secondary)]">
+                  Minimize animations in the interface.
                 </p>
-                <p className="text-[var(--text-secondary)]">{cap.notes}</p>
               </div>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                  cap.status === "ready"
-                    ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300"
-                    : "bg-amber-500/15 text-amber-800 dark:text-amber-300"
-                }`}
-              >
-                {cap.status === "ready" ? "Audited" : "Pending MSVC"}
-              </span>
             </div>
-          ))}
+            <ToggleSwitch
+              id="toggle-reduce-motion"
+              checked={settings.reducedMotion}
+              onChange={(val) => onUpdateSettings({ reducedMotion: val })}
+              ariaLabel="Reduce motion"
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-4 py-4">
+            <div className="flex min-w-0 items-center gap-3.5">
+              <Layers
+                className="h-5 w-5 shrink-0 text-[var(--text-secondary)]"
+                aria-hidden="true"
+              />
+              <div className="min-w-0">
+                <label
+                  htmlFor="toggle-reduce-transparency"
+                  className="block cursor-pointer text-[15px] font-semibold text-[var(--text-primary)]"
+                >
+                  Reduce transparency
+                </label>
+                <p className="text-[13px] text-[var(--text-secondary)]">
+                  Use solid backgrounds instead of translucent effects.
+                </p>
+              </div>
+            </div>
+            <ToggleSwitch
+              id="toggle-reduce-transparency"
+              checked={settings.reducedTransparency}
+              onChange={(val) => onUpdateSettings({ reducedTransparency: val })}
+              ariaLabel="Reduce transparency"
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-4 py-4">
+            <div className="flex min-w-0 items-center gap-3.5">
+              <RotateCcw
+                className="h-5 w-5 shrink-0 text-[var(--text-secondary)]"
+                aria-hidden="true"
+              />
+              <div className="min-w-0">
+                <p className="text-[15px] font-semibold text-[var(--text-primary)]">
+                  Onboarding walkthrough
+                </p>
+                <p className="text-[13px] text-[var(--text-secondary)]">
+                  Revisit the 5-step welcome tour without resetting your files or queue.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onReplayOnboarding}
+              className="inline-flex h-10 shrink-0 cursor-pointer items-center rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-[14px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
+            >
+              Replay onboarding
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Output & performance */}
+      <section className="space-y-4" aria-labelledby="settings-output-heading">
+        <h2
+          id="settings-output-heading"
+          className="text-[22px] font-bold tracking-tight text-[var(--text-primary)]"
+        >
+          Output & performance
+        </h2>
+
+        <div className="divide-y divide-[var(--border-subtle)] border-y border-[var(--border-subtle)]">
+          {/* Default output folder */}
+          <div className="space-y-2 py-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex min-w-[200px] items-center gap-3.5">
+                <FolderOpen
+                  className="h-5 w-5 shrink-0 text-[var(--text-secondary)]"
+                  aria-hidden="true"
+                />
+                <label
+                  htmlFor="default-out-dir"
+                  className="text-[15px] font-semibold text-[var(--text-primary)]"
+                >
+                  Default output folder
+                </label>
+              </div>
+
+              <div className="flex flex-1 items-center gap-2.5 sm:max-w-xl">
+                <input
+                  id="default-out-dir"
+                  type="text"
+                  value={settings.defaultOutputDir}
+                  onChange={(e) => {
+                    setFolderHint(null);
+                    onUpdateSettings({ defaultOutputDir: e.target.value });
+                  }}
+                  className="h-10 min-w-0 flex-1 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-[14px] text-[var(--text-primary)] focus:border-[var(--border-strong)] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleBrowseFolder}
+                  className="inline-flex h-10 shrink-0 cursor-pointer items-center rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-[14px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
+                >
+                  Browse
+                </button>
+              </div>
+            </div>
+            {folderHint && (
+              <p className="text-[12px] text-[var(--text-secondary)] sm:pl-9">
+                {folderHint}
+              </p>
+            )}
+          </div>
+
+          {/* Parallel tasks */}
+          <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-center gap-3.5">
+              <Rocket
+                className="h-5 w-5 shrink-0 text-[var(--text-secondary)]"
+                aria-hidden="true"
+              />
+              <div className="min-w-0">
+                <p className="text-[15px] font-semibold text-[var(--text-primary)]">
+                  Parallel tasks
+                </p>
+                <p className="text-[13px] text-[var(--text-secondary)]">
+                  Number of tasks to run at the same time.
+                </p>
+              </div>
+            </div>
+
+            <div className="w-52 shrink-0">
+              <GlassSelect<number>
+                ariaLabel="Parallel tasks"
+                value={settings.maxConcurrency}
+                onChange={(val) => onUpdateSettings({ maxConcurrency: val })}
+                size="sm"
+                align="right"
+                options={[
+                  { value: 1, label: "1 (recommended)" },
+                  { value: 2, label: "2" },
+                  { value: 3, label: "3" },
+                ]}
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Engine status */}
+      <section className="space-y-4" aria-labelledby="settings-engine-heading">
+        <h2
+          id="settings-engine-heading"
+          className="text-[22px] font-bold tracking-tight text-[var(--text-primary)]"
+        >
+          Engine status
+        </h2>
+
+        <div className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)]">
+          {capabilities.map((cap) => {
+            const isConnected = cap.status === "connected";
+            return (
+              <div
+                key={cap.id}
+                className="flex items-center justify-between gap-4 py-3.5"
+              >
+                <div className="flex min-w-0 items-center gap-3.5">
+                  <EngineIcon id={cap.id} />
+                  <div className="min-w-0">
+                    <span className="text-[15px] font-semibold text-[var(--text-primary)]">
+                      {cap.name}
+                    </span>
+                    {cap.version && (
+                      <span className="ml-2 text-[13px] text-[var(--text-muted)]">
+                        {cap.version}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <span className="inline-flex shrink-0 items-center gap-2 text-[14px] text-[var(--text-secondary)]">
+                  <span
+                    aria-hidden="true"
+                    className={`h-2.5 w-2.5 rounded-full ${
+                      isConnected
+                        ? "bg-emerald-500"
+                        : "bg-[var(--text-muted)]/60"
+                    }`}
+                  />
+                  <span>
+                    {isConnected
+                      ? "Connected"
+                      : cap.status === "unavailable"
+                        ? "Unavailable"
+                        : "Not connected"}
+                  </span>
+                </span>
+              </div>
+            );
+          })}
         </div>
       </section>
     </div>

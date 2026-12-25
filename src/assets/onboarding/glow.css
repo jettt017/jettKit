@@ -1,0 +1,8 @@
+.jk-art { position: relative; isolation:isolate; pointer-events:none; --a:#ff84a8; --b:#9780ff; --c:#44dfee; }
+.jk-art[data-art="downloader"] { --a:#85adff; --b:#42cbff; --c:#55edd1; }
+.jk-art[data-art="media"] { --a:#d586ff; --b:#ffa344; --c:#4cdcb2; }
+.jk-art[data-art="pdf"] { --a:#ff9965; --b:#fa6ba0; --c:#b48cff; }
+.jk-art[data-art="personalization"] { --a:#71ece2; --b:#aa8dfc; --c:#ff96ca; }
+.jk-art img { width:100%; height:100%; object-fit:contain; display:block; }
+.jk-art::before { content:""; position:absolute; inset:62% -10% -5%; z-index:-1; opacity:var(--jk-glow,.38); transform:rotate(-8deg); background:radial-gradient(ellipse 34% 45% at 28% 55%,var(--a),transparent),radial-gradient(ellipse 32% 43% at 52% 60%,var(--b),transparent),radial-gradient(ellipse 33% 45% at 74% 50%,var(--c),transparent); }
+@media (prefers-reduced-transparency:reduce){.jk-art::before{display:none}}
