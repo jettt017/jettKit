@@ -2,6 +2,10 @@
 
 ## Belum dirilis
 
+### 26 Desember 2026
+
+- **Ditambahkan**: Fase 7 Milestone 7.3 (Internal Testing Build) — Kompilasi nyata `JettKit-Setup-1.0.0-x64.exe` via NSIS `v3.10` portable (`80,65 MiB` terkompresi LZMA, `233,15 MiB` terpasang, temp `<1 MiB`, SHA-256 `7c198e4fad1f4122b68d02d1dd7b1bcba4444801e9dd7a95af44d9f73fc7debd`), tangkapan layar 4 halaman installer (`docs/workflows/screenshots/installer-01-welcome.png` s.d. `installer-04-complete.png`), verifikasi install/launch/uninstall terisolasi di `D:\jettkit-test-install` (uninstall bersih & `%APPDATA%` utuh), serta full regression `cargo test` (`84/84` + `4/4` launcher), `npm run build` (`2,99s`), dan `cargo build --release`. **Fase 7 menunggu review pemilik.**
+
 ### 25 Desember 2026
 
 - **Ditambahkan**: Fase 6 Milestone 6.4 — Final Audit Fase 6, benchmark 5× release build (`jettkit.exe` `14,83 MiB`; Normal `PrivateMemorySize64` `151,23 MiB` / `WorkingSet64` `342,64 MiB` / `wv2:gpu-process` `62,21 MiB` / Idle CPU `0,25%` / Warm `124 ms`; Reduced Transparency `PrivateMemorySize64` `151,90 MiB` / `wv2:gpu-process` `62,55 MiB` / Idle CPU `0,13%` / Warm `79 ms`), accelerated stress test (`12/12`, `0` orphan), full regression `cargo test` (`84/84`), `npm run build` (`3,06s`), `cargo build --release`, dokumentasi jujur matriks Passed/Failed/Skipped/Blocked & Known Issues, serta penyusunan `docs/PHASE_7_PLAN.md` (Distribusi Windows v1.0). **Fase 6 selesai 100%.**

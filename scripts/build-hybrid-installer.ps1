@@ -61,12 +61,56 @@ if (-not $SkipRustBuild) {
   Write-Host "  [OK] Semua unit test jettkit-setup-launcher lulus."
 }
 
-# 4. Check NSIS makensis availability
-$makensis = Get-Command makensis -ErrorAction SilentlyContinue
-if ($makensis) {
-  Write-Host "  [OK] makensis ditemukan: $($makensis.Source)"
+# 4. Check NSIS makensis availability & compile JettKit-Setup-1.0.0-x64.exe
+$makensisCmd = Get-Command makensis -ErrorAction SilentlyContinue
+$makensisPath = $null
+if ($makensisCmd) {
+  $makensisPath = $makensisCmd.Source
+} elseif (Test-Path 'D:\tools\nsis\makensis.exe') {
+  $makensisPath = 'D:\tools\nsis\makensis.exe'
+} elseif (Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe') {
+  $makensisPath = 'C:\Program Files (x86)\NSIS\makensis.exe'
+}
+
+if ($makensisPath) {
+  Write-Host "`n  [OK] makensis ditemukan: $makensisPath"
+  $nsiScript = Join-Path $root 'installer\hybrid\nsis\jettkit-installer.nsi'
+  $releaseDir = Join-Path $root 'src-tauri\target\release'
+  $sidecarDir = Join-Path $root 'src-tauri\resources\sidecars'
+  $licensePath = Join-Path $root 'docs\THIRD_PARTY_LICENSES.md'
+  $installerExe = Join-Path $outDir 'JettKit-Setup-1.0.0-x64.exe'
+
+  if (-not (Test-Path (Join-Path $releaseDir 'jettkit.exe'))) {
+    throw "Release binary tidak ditemukan di $releaseDir\jettkit.exe. Jalankan cargo build --release terlebih dahulu."
+  }
+
+  Write-Host "Mengompilasi installer NSIS: $installerExe ..."
+  & $makensisPath `
+    "/DAPP_VERSION=1.0.0" `
+    "/DOUT_FILE=$installerExe" `
+    "/DSOURCE_DIR=$releaseDir" `
+    "/DSIDECAR_DIR=$sidecarDir" `
+    "/DICON_PATH=$iconIco" `
+    "/DLICENSE_PATH=$licensePath" `
+    $nsiScript
+  if ($LASTEXITCODE -ne 0) { throw "makensis gagal dengan exit code $LASTEXITCODE." }
+
+  $sha256 = [System.Security.Cryptography.SHA256]::Create()
+  $fs = [System.IO.File]::OpenRead($installerExe)
+  try {
+    $hashBytes = $sha256.ComputeHash($fs)
+  } finally {
+    $fs.Dispose()
+    $sha256.Dispose()
+  }
+  $hash = ([BitConverter]::ToString($hashBytes)).Replace('-', '').ToLowerInvariant()
+  $shaFile = Join-Path $outDir 'payload.sha256'
+  [System.IO.File]::WriteAllText($shaFile, "$hash  JettKit-Setup-1.0.0-x64.exe`n", [System.Text.UTF8Encoding]::new($false))
+  $sizeMb = [math]::Round((Get-Item $installerExe).Length / 1MB, 2)
+  Write-Host "  [OK] Installer selesai: $installerExe ($sizeMb MiB)"
+  Write-Host "  [OK] SHA-256: $hash"
 } else {
-  Write-Warning "makensis (NSIS) belum terpasang di PATH mesin ini. Skrip NSIS siap di installer/hybrid/nsis/jettkit-installer.nsi untuk tahap kompilasi .exe."
+  Write-Warning "makensis (NSIS) belum terpasang di PATH atau D:\tools\nsis. Skrip NSIS siap di installer/hybrid/nsis/jettkit-installer.nsi untuk tahap kompilasi .exe."
 }
 
 Write-Host "`n[OK] Build & audit Production Hybrid Installer selesai."

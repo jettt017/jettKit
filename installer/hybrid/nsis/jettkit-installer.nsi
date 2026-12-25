@@ -20,18 +20,24 @@ Unicode true
 !ifndef APP_VERSION
   !define APP_VERSION "1.0.0"
 !endif
+!ifndef OUT_FILE
+  !define OUT_FILE "..\dist\JettKit-Setup-${APP_VERSION}-x64.exe"
+!endif
 !ifndef SOURCE_DIR
-  !define SOURCE_DIR "..\..\src-tauri\target\release"
+  !define SOURCE_DIR "..\..\..\src-tauri\target\release"
 !endif
 !ifndef SIDECAR_DIR
-  !define SIDECAR_DIR "..\..\src-tauri\resources\sidecars"
+  !define SIDECAR_DIR "..\..\..\src-tauri\resources\sidecars"
 !endif
 !ifndef ICON_PATH
-  !define ICON_PATH "..\..\src-tauri\icons\icon.ico"
+  !define ICON_PATH "..\..\..\src-tauri\icons\icon.ico"
+!endif
+!ifndef LICENSE_PATH
+  !define LICENSE_PATH "..\..\..\docs\THIRD_PARTY_LICENSES.md"
 !endif
 
 Name "JettKit ${APP_VERSION}"
-OutFile "JettKit-Engine.exe"
+OutFile "${OUT_FILE}"
 InstallDir "$LOCALAPPDATA\Programs\JettKit"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
@@ -134,7 +140,7 @@ Section "Install"
   !insertmacro WRITE_PROGRESS 10 "Preparing files…"
   SetOutPath "$INSTDIR"
   File "${SOURCE_DIR}\jettkit.exe"
-  File "..\..\docs\THIRD_PARTY_LICENSES.md"
+  File "${LICENSE_PATH}"
 
   !insertmacro WRITE_PROGRESS 45 "Installing media tools…"
   SetOutPath "$INSTDIR\bin"

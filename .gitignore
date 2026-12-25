@@ -48,3 +48,5 @@ src-tauri/resources/sidecars/
 src-tauri/binaries/
 installer/hybrid/dist/
 installer/hybrid/launcher/target/
+JettKit-Setup-*.exe
+JettKit-Engine.exe
