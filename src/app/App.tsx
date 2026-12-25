@@ -27,13 +27,21 @@ import type {
 export function App() {
   const service = getJettKitService();
   const [activeRoute, setActiveRoute] = useState<NavRoute>("home");
-  const [settings, setSettings] = useState<AppSettings>({
-    theme: "dark",
-    defaultOutputDir: "C:\\Users\\Demo\\Downloads\\JettKit",
-    maxConcurrency: 1,
-    reducedMotion: false,
-    reducedTransparency: false,
-    hardwareAcceleration: "auto",
+  const [settings, setSettings] = useState<AppSettings>(() => {
+    const paramTheme =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("theme")
+        : null;
+    const initialTheme =
+      paramTheme === "dark" || paramTheme === "light" ? paramTheme : "light";
+    return {
+      theme: initialTheme,
+      defaultOutputDir: "C:\\Users\\Demo\\Downloads\\JettKit",
+      maxConcurrency: 1,
+      reducedMotion: false,
+      reducedTransparency: false,
+      hardwareAcceleration: "auto",
+    };
   });
 
   const [systemDark, setSystemDark] = useState<boolean>(() =>
@@ -161,13 +169,6 @@ export function App() {
     } else {
       showToast(`Unsupported file type "${inspected.name}".`);
     }
-  };
-
-  const handleTrySampleImage = () => {
-    const sample = service.createDemoInput("image");
-    setActiveImageInput(sample);
-    setActiveRoute("image");
-    showToast("Loaded sample transparent PNG into Image Studio (Demo).");
   };
 
   const handleEnqueueImageJob = (
@@ -331,7 +332,6 @@ export function App() {
             recentHistory={history}
             onNavigate={setActiveRoute}
             onFilesSelected={(files) => void handleFilesSelected(files)}
-            onTrySampleImage={handleTrySampleImage}
             onOpenFolderDemo={(dir) =>
               showToast(`Demo preview: would open folder "${dir}" on Windows.`)
             }

@@ -1,16 +1,15 @@
 import { useRef, useState } from "react";
-import { FolderOpen, Link2, Sparkles } from "lucide-react";
+import { Folder, Link2 } from "lucide-react";
+import heroFolderWebp from "../assets/illustrations/hero-folder.webp";
 
 interface SmartDropFolderProps {
   onFilesSelected: (files: FileList) => void;
   onPasteUrlClick: () => void;
-  onTrySampleImage: () => void;
 }
 
 export function SmartDropFolder({
   onFilesSelected,
   onPasteUrlClick,
-  onTrySampleImage,
 }: SmartDropFolderProps) {
   const [isDragging, setIsDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -40,111 +39,66 @@ export function SmartDropFolder({
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`glass-panel relative overflow-hidden rounded-[24px] p-6 transition-all duration-200 sm:p-7 ${
+      className={`smart-drop-hero relative flex h-[clamp(224px,30vh,320px)] w-full items-center overflow-hidden rounded-[20px] transition-all duration-200 ${
         isDragging
-          ? "ring-2 ring-sky-400/80 border-sky-400/60"
-          : "hover:border-[var(--border-strong)]"
+          ? "ring-2 ring-sky-400/90 border-sky-400/70"
+          : ""
       }`}
     >
-      {/* Subtle purple frosted tile accent (disabled in reduced-transparency via .ambient-decor) */}
-      <div
-        aria-hidden="true"
-        className="ambient-decor frosted-tile-grid pointer-events-none absolute inset-0 opacity-70"
-      />
-      <div
-        aria-hidden="true"
-        className="ambient-decor pointer-events-none absolute -right-12 -top-12 h-48 w-48 rounded-full bg-[#b29aff]/20 blur-3xl"
-      />
+      {/* Left Copy & Actions */}
+      <div className="relative z-10 flex w-full flex-col justify-center px-7 py-6 sm:px-10 md:w-[58%]">
+        <h2 className="text-[clamp(36px,3.8vw,54px)] font-bold leading-[1.06] tracking-[-0.03em] text-[var(--text-primary)]">
+          Drop files here
+        </h2>
+        <p className="mt-2.5 text-[clamp(17px,1.75vw,24px)] font-normal leading-snug text-[var(--text-primary)]/85">
+          Images, video, audio and PDFs
+        </p>
 
-      <div className="relative flex flex-col items-start gap-6 md:flex-row md:items-center">
-        {/* Layered Taski-inspired Smart Drop folder graphic */}
-        <div
-          className="relative flex h-28 w-36 shrink-0 select-none items-end justify-center"
-          aria-hidden="true"
-        >
-          {/* Back folder body */}
-          <div className="absolute bottom-1 left-2 h-22 w-30 rounded-2xl bg-gradient-to-br from-sky-400 to-blue-600 shadow-lg" />
-          {/* Folder tab */}
-          <div className="absolute left-2 top-3 h-5 w-12 rounded-t-xl bg-sky-400" />
-          {/* Fanned sheets that open slightly on drag-over */}
-          <div
-            className={`absolute bottom-5 left-5 h-16 w-24 rounded-xl border border-white/40 bg-gradient-to-br from-[#b29aff] to-[#72b7ff] shadow-md transition-transform duration-200 ${
-              isDragging ? "-translate-y-3 rotate-6" : "-translate-y-1 rotate-3"
-            }`}
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          <input
+            ref={inputRef}
+            type="file"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              if (e.target.files && e.target.files.length > 0) {
+                onFilesSelected(e.target.files);
+                e.target.value = "";
+              }
+            }}
           />
-          <div
-            className={`absolute bottom-5 left-4 h-16 w-24 rounded-xl border border-white/50 bg-gradient-to-br from-[#74dab6] to-[#72b7ff] shadow-md transition-transform duration-200 ${
-              isDragging ? "-translate-y-2 -rotate-3" : "translate-y-0 -rotate-2"
-            }`}
-          />
-          {/* Front glass pocket */}
-          <div
-            className={`absolute bottom-1 left-2 flex h-17 w-30 flex-col justify-between rounded-2xl border border-white/40 bg-gradient-to-br from-sky-400/90 to-blue-600/95 p-3 text-white shadow-xl backdrop-blur-md transition-transform duration-200 ${
-              isDragging ? "translate-y-0.5 scale-[1.02]" : ""
-            }`}
+          <button
+            type="button"
+            onClick={() => inputRef.current?.click()}
+            className="inline-flex h-11 cursor-pointer items-center gap-2.5 rounded-[10px] bg-[var(--accent-primary)] px-5 text-[14px] font-medium text-[var(--accent-primary-fg)] shadow-xs transition-opacity hover:opacity-90"
           >
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-white/85">
-              Smart Drop
-            </span>
-            <span className="text-xs font-medium text-white">
-              {isDragging ? "Release to inspect" : "Media & PDF"}
-            </span>
-          </div>
+            <Folder className="h-[17px] w-[17px]" strokeWidth={1.8} aria-hidden="true" />
+            <span>Browse files</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onPasteUrlClick}
+            className="inline-flex h-11 cursor-pointer items-center gap-2.5 rounded-[10px] border border-[var(--border-subtle)] bg-white/80 px-5 text-[14px] font-medium text-[#111318] backdrop-blur-xs transition-colors hover:bg-white dark:bg-white/10 dark:text-[#f5f6fa] dark:hover:bg-white/15"
+          >
+            <Link2 className="h-[17px] w-[17px]" strokeWidth={1.8} aria-hidden="true" />
+            <span>Paste URL</span>
+          </button>
         </div>
+      </div>
 
-        {/* Copy and primary actions */}
-        <div className="flex-1 space-y-3">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-[28px]">
-              Drop files or paste a URL
-            </h1>
-            <p className="mt-1 max-w-xl text-sm leading-relaxed text-[var(--text-secondary)]">
-              Auto-detects images, video, audio, or PDF and routes to the right
-              studio. Original files stay untouched.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5 pt-1">
-            <input
-              ref={inputRef}
-              type="file"
-              multiple
-              className="hidden"
-              onChange={(e) => {
-                if (e.target.files && e.target.files.length > 0) {
-                  onFilesSelected(e.target.files);
-                  e.target.value = "";
-                }
-              }}
-            />
-            <button
-              type="button"
-              onClick={() => inputRef.current?.click()}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-[12px] bg-[var(--accent-primary)] px-4 py-2.5 text-sm font-medium text-[var(--accent-primary-fg)] transition-opacity hover:opacity-90"
-            >
-              <FolderOpen className="h-4 w-4" aria-hidden="true" />
-              <span>Browse files</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onPasteUrlClick}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-[12px] border border-[var(--border-strong)] bg-[var(--bg-solid)] px-4 py-2.5 text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
-            >
-              <Link2 className="h-4 w-4" aria-hidden="true" />
-              <span>Paste URL</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onTrySampleImage}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-[12px] px-3 py-2.5 text-sm font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
-            >
-              <Sparkles className="h-4 w-4 text-emerald-500" aria-hidden="true" />
-              <span>Try sample PNG (Demo)</span>
-            </button>
-          </div>
-        </div>
+      {/* Right Hero Folder Illustration (45% width area, pointer-events none) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 right-0 hidden w-[45%] items-center justify-center p-4 sm:flex sm:pr-6 md:pr-8"
+      >
+        <img
+          src={heroFolderWebp}
+          alt=""
+          className={`max-h-[92%] max-w-full object-contain drop-shadow-[0_18px_28px_rgba(37,99,235,0.22)] transition-transform duration-200 ${
+            isDragging ? "-translate-y-1" : "translate-y-0"
+          }`}
+        />
       </div>
     </section>
   );

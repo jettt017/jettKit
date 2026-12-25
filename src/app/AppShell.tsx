@@ -1,17 +1,16 @@
 import { useEffect, useState } from "react";
 import {
+  AudioLines,
   ChevronRight,
+  Clock,
   Download,
   FileText,
   Film,
-  FlaskConical,
-  History,
   Home,
   Image as ImageIcon,
-  ListChecks,
+  Layers,
   Minus,
   Moon,
-  Music,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
@@ -36,17 +35,17 @@ interface AppShellProps {
 const NAV_ITEMS: Array<{
   id: NavRoute;
   label: string;
-  group: "main" | "tools" | "activity";
+  group: "main" | "activity";
   icon: typeof Home;
 }> = [
   { id: "home", label: "Home", group: "main", icon: Home },
-  { id: "downloader", label: "Downloader", group: "tools", icon: Download },
-  { id: "video", label: "Video Studio", group: "tools", icon: Film },
-  { id: "audio", label: "Audio Studio", group: "tools", icon: Music },
-  { id: "image", label: "Image Studio", group: "tools", icon: ImageIcon },
-  { id: "pdf", label: "PDF Studio", group: "tools", icon: FileText },
-  { id: "queue", label: "Queue", group: "activity", icon: ListChecks },
-  { id: "history", label: "History", group: "activity", icon: History },
+  { id: "downloader", label: "Downloader", group: "main", icon: Download },
+  { id: "video", label: "Video Studio", group: "main", icon: Film },
+  { id: "audio", label: "Audio Studio", group: "main", icon: AudioLines },
+  { id: "image", label: "Image Studio", group: "main", icon: ImageIcon },
+  { id: "pdf", label: "PDF Studio", group: "main", icon: FileText },
+  { id: "queue", label: "Queue", group: "activity", icon: Layers },
+  { id: "history", label: "History", group: "activity", icon: Clock },
 ];
 
 const ROUTE_TITLES: Record<NavRoute, string> = {
@@ -70,7 +69,7 @@ export function AppShell({
   isDemoMode,
   children,
 }: AppShellProps) {
-  const [sidebarExpanded, setSidebarExpanded] = useState(false);
+  const [sidebarCompact, setSidebarCompact] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState("");
 
@@ -88,7 +87,7 @@ export function AppShell({
   }, []);
 
   const allCommands: Array<{ id: NavRoute; label: string; hint: string }> = [
-    { id: "home", label: "Go to Home", hint: "Smart Drop & quick tools" },
+    { id: "home", label: "Go to Home", hint: "Smart Drop & quick actions" },
     { id: "image", label: "Open Image Studio", hint: "Compress, PNG to WebP, resize" },
     { id: "video", label: "Open Video Studio", hint: "Target MB compression, convert" },
     { id: "downloader", label: "Open Downloader", hint: "Analyze HTTPS URL (YouTube, TikTok, IG)" },
@@ -105,115 +104,60 @@ export function AppShell({
       cmd.hint.toLowerCase().includes(paletteQuery.toLowerCase())
   );
 
+  const isHome = activeRoute === "home";
+
   return (
-    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      {/* Subtle ambient background glow */}
-      <div
-        aria-hidden="true"
-        className="ambient-decor pointer-events-none fixed inset-0 overflow-hidden"
+    <div className="flex h-full w-full overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      {/* Left Sidebar (220px desktop, compact mode on narrow viewports or toggle) */}
+      <aside
+        aria-label="Primary navigation"
+        className={`glass-sidebar flex shrink-0 flex-col justify-between transition-[width] duration-200 ${
+          sidebarCompact ? "w-[68px]" : "w-[68px] md:w-[220px]"
+        }`}
       >
-        <div className="absolute -left-24 -top-24 h-80 w-80 rounded-full bg-[#72b7ff]/12 blur-3xl dark:bg-[#72b7ff]/10" />
-        <div className="absolute -bottom-24 right-12 h-96 w-96 rounded-full bg-[#b29aff]/14 blur-3xl dark:bg-[#b29aff]/10" />
-      </div>
-
-      {/* Custom Windows-style Title Bar */}
-      <header className="relative z-20 flex h-12 shrink-0 items-center justify-between border-b border-[var(--border-glass)] bg-[var(--bg-sidebar)] px-3 backdrop-blur-md">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-[#72b7ff] via-[#b29aff] to-[#74dab6] text-xs font-bold text-[#111218] shadow-sm">
-            JK
-          </div>
-          <span className="text-sm font-semibold tracking-tight">JettKit</span>
-          <ChevronRight
-            className="h-3.5 w-3.5 text-[var(--text-muted)]"
-            aria-hidden="true"
-          />
-          <span className="text-sm text-[var(--text-secondary)]">
-            {ROUTE_TITLES[activeRoute]}
-          </span>
-          {isDemoMode && (
-            <span
-              title="Browser preview using simulated data. No local files are modified."
-              className="ml-1 inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300"
-            >
-              <FlaskConical className="h-3 w-3" aria-hidden="true" />
-              <span>Demo Preview</span>
-            </span>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setPaletteOpen(true)}
-            aria-label="Open command search (Ctrl+K)"
-            className="hidden cursor-pointer items-center gap-2 rounded-[10px] border border-[var(--border-glass)] bg-[var(--bg-solid)] px-3 py-1.5 text-xs text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] sm:inline-flex"
-          >
-            <Search className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Search tools & history</span>
-            <kbd className="rounded border border-[var(--border-glass)] bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[10px] font-medium">
-              Ctrl+K
-            </kbd>
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            aria-label={`Switch to ${resolvedTheme === "dark" ? "light" : "dark"} theme`}
-            title={`Theme: ${resolvedTheme === "dark" ? "Dark" : "Light"}`}
-            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[10px] border border-[var(--border-glass)] bg-[var(--bg-solid)] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
-          >
-            {resolvedTheme === "dark" ? (
-              <Sun className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <Moon className="h-4 w-4" aria-hidden="true" />
-            )}
-          </button>
-
-          {/* Desktop window controls preview (non-blocking) */}
+        <div className="flex flex-col">
+          {/* Brand Header aligned with 60px top toolbar */}
           <div
-            className="ml-1 hidden items-center gap-0.5 border-l border-[var(--border-glass)] pl-2 md:flex"
-            aria-hidden="true"
+            className={`flex h-[60px] shrink-0 items-center ${
+              sidebarCompact
+                ? "justify-center px-2"
+                : "justify-center px-2 md:justify-between md:px-5"
+            }`}
           >
-            <span className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)]">
-              <Minus className="h-3.5 w-3.5" />
-            </span>
-            <span className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)]">
-              <Square className="h-3 w-3" />
-            </span>
-            <span className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)]">
-              <X className="h-3.5 w-3.5" />
-            </span>
-          </div>
-        </div>
-      </header>
-
-      {/* Main Workspace */}
-      <div className="relative z-10 flex min-h-0 flex-1 gap-3 p-3">
-        {/* Floating Glass Sidebar */}
-        <aside
-          aria-label="Primary navigation"
-          className={`glass-sidebar flex shrink-0 flex-col justify-between rounded-[20px] p-2 transition-all duration-200 ${
-            sidebarExpanded ? "w-52" : "w-15"
-          }`}
-        >
-          <div className="space-y-1">
             <button
               type="button"
-              onClick={() => setSidebarExpanded((v) => !v)}
-              aria-label={sidebarExpanded ? "Collapse sidebar" : "Expand sidebar"}
-              title={sidebarExpanded ? "Collapse sidebar" : "Expand sidebar"}
-              className="mb-2 flex h-9 w-full cursor-pointer items-center justify-center rounded-[10px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+              onClick={() => onNavigate("home")}
+              aria-label="JettKit Home"
+              className="flex cursor-pointer items-center gap-2.5 rounded-lg text-[var(--text-primary)] focus-visible:outline-2"
             >
-              {sidebarExpanded ? (
-                <div className="flex w-full items-center justify-between px-2 text-xs font-medium">
-                  <span>Navigation</span>
-                  <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
-                </div>
-              ) : (
-                <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+              <span
+                aria-hidden="true"
+                className="jettkit-logo-mask inline-block h-[30px] w-[30px] shrink-0"
+              />
+              {!sidebarCompact && (
+                <span className="hidden text-[19px] font-bold tracking-tight md:inline">
+                  JettKit
+                </span>
               )}
             </button>
 
+            <button
+              type="button"
+              onClick={() => setSidebarCompact((v) => !v)}
+              aria-label={sidebarCompact ? "Expand sidebar" : "Collapse sidebar"}
+              title={sidebarCompact ? "Expand sidebar" : "Collapse sidebar"}
+              className="hidden h-7 w-7 cursor-pointer items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] md:inline-flex"
+            >
+              {sidebarCompact ? (
+                <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+
+          {/* Navigation Items */}
+          <nav className="mt-2 flex flex-col gap-0.5 px-2.5">
             {NAV_ITEMS.map((item, idx) => {
               const Icon = item.icon;
               const isActive = activeRoute === item.id;
@@ -221,32 +165,40 @@ export function AppShell({
               return (
                 <div key={item.id}>
                   {idx > 0 && prevGroup !== item.group && (
-                    <div className="my-2 border-t border-[var(--border-glass)]" />
+                    <div className="my-3.5 border-t border-[var(--border-subtle)]" />
                   )}
                   <button
                     type="button"
                     onClick={() => onNavigate(item.id)}
                     aria-current={isActive ? "page" : undefined}
                     aria-label={item.label}
-                    title={sidebarExpanded ? undefined : item.label}
-                    className={`relative flex h-10 w-full cursor-pointer items-center rounded-[12px] px-2.5 text-sm font-medium transition-all ${
-                      sidebarExpanded ? "gap-3 justify-start" : "justify-center"
+                    title={sidebarCompact ? item.label : undefined}
+                    className={`relative flex h-10 w-full cursor-pointer items-center rounded-[10px] px-3 text-[14px] transition-colors ${
+                      sidebarCompact
+                        ? "justify-center"
+                        : "justify-center md:justify-start md:gap-3"
                     } ${
                       isActive
-                        ? "bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] shadow-sm"
-                        : "text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                        ? "bg-[var(--nav-active-bg)] font-medium text-[var(--text-primary)]"
+                        : "font-normal text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
                     }`}
                   >
-                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    {sidebarExpanded && (
-                      <span className="truncate">{item.label}</span>
+                    <Icon
+                      className="h-[18px] w-[18px] shrink-0"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                    {!sidebarCompact && (
+                      <span className="hidden truncate md:inline">
+                        {item.label}
+                      </span>
                     )}
                     {item.id === "queue" && activeQueueCount > 0 && (
                       <span
                         className={`flex h-4 min-w-4 items-center justify-center rounded-full bg-sky-500 px-1 text-[10px] font-semibold text-white ${
-                          sidebarExpanded
-                            ? "ml-auto"
-                            : "absolute right-1 top-1"
+                          sidebarCompact
+                            ? "absolute right-1.5 top-1.5"
+                            : "absolute right-1.5 top-1.5 md:static md:ml-auto"
                         }`}
                       >
                         {activeQueueCount}
@@ -256,32 +208,110 @@ export function AppShell({
                 </div>
               );
             })}
+          </nav>
+        </div>
+
+        {/* Bottom Settings */}
+        <div className="p-2.5 pb-4">
+          <button
+            type="button"
+            onClick={() => onNavigate("settings")}
+            aria-current={activeRoute === "settings" ? "page" : undefined}
+            aria-label="Settings"
+            title={sidebarCompact ? "Settings" : undefined}
+            className={`flex h-10 w-full cursor-pointer items-center rounded-[10px] px-3 text-[14px] transition-colors ${
+              sidebarCompact
+                ? "justify-center"
+                : "justify-center md:justify-start md:gap-3"
+            } ${
+              activeRoute === "settings"
+                ? "bg-[var(--nav-active-bg)] font-medium text-[var(--text-primary)]"
+                : "font-normal text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <Settings
+              className="h-[18px] w-[18px] shrink-0"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            {!sidebarCompact && (
+              <span className="hidden md:inline">Settings</span>
+            )}
+          </button>
+        </div>
+      </aside>
+
+      {/* Right Column: Top Toolbar + Scrollable Content */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {/* Top Toolbar (60px) */}
+        <header className="flex h-[60px] shrink-0 items-center justify-between px-6 md:px-8">
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-[20px] font-semibold tracking-tight text-[var(--text-primary)]">
+              {ROUTE_TITLES[activeRoute]}
+            </h1>
+            {isDemoMode && (
+              <span
+                title="Browser preview using simulated data. No local files are modified."
+                className="inline-flex items-center rounded-md bg-[var(--pill-bg)] px-2 py-0.5 text-[12px] font-medium text-[var(--text-secondary)]"
+              >
+                Demo
+              </span>
+            )}
           </div>
 
-          <div className="border-t border-[var(--border-glass)] pt-2">
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
-              onClick={() => onNavigate("settings")}
-              aria-current={activeRoute === "settings" ? "page" : undefined}
-              aria-label="Settings"
-              title={sidebarExpanded ? undefined : "Settings"}
-              className={`flex h-10 w-full cursor-pointer items-center rounded-[12px] px-2.5 text-sm font-medium transition-all ${
-                sidebarExpanded ? "gap-3 justify-start" : "justify-center"
-              } ${
-                activeRoute === "settings"
-                  ? "bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] shadow-sm"
-                  : "text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
-              }`}
+              onClick={() => setPaletteOpen(true)}
+              aria-label="Search tools (Ctrl+K)"
+              className="hidden h-9 w-[220px] cursor-pointer items-center justify-between rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-[13px] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] sm:inline-flex lg:w-[248px]"
             >
-              <Settings className="h-4 w-4 shrink-0" aria-hidden="true" />
-              {sidebarExpanded && <span>Settings</span>}
+              <span className="flex items-center gap-2">
+                <Search className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
+                <span>Search tools</span>
+              </span>
+              <kbd className="rounded-md bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
+                Ctrl K
+              </kbd>
             </button>
+
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              aria-label={`Switch to ${resolvedTheme === "dark" ? "light" : "dark"} theme`}
+              title={`Theme: ${resolvedTheme === "dark" ? "Dark" : "Light"}`}
+              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[10px] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
+            >
+              {resolvedTheme === "dark" ? (
+                <Sun className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+              ) : (
+                <Moon className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+              )}
+            </button>
+
+            {/* Desktop window controls preview */}
+            <div
+              className="ml-1 hidden items-center gap-1 md:flex"
+              aria-hidden="true"
+            >
+              <span className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--text-secondary)]">
+                <Minus className="h-4 w-4" strokeWidth={1.75} />
+              </span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--text-secondary)]">
+                <Square className="h-3.5 w-3.5" strokeWidth={1.75} />
+              </span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--text-secondary)]">
+                <X className="h-4 w-4" strokeWidth={1.75} />
+              </span>
+            </div>
           </div>
-        </aside>
+        </header>
 
         {/* Scrollable Content Canvas */}
-        <main className="min-w-0 flex-1 overflow-y-auto pr-1">
-          <div className="mx-auto max-w-6xl pb-6">{children}</div>
+        <main className="min-w-0 flex-1 overflow-y-auto px-6 pb-8 pt-1 md:px-8">
+          <div className={isHome ? "w-full" : "mx-auto max-w-6xl"}>
+            {children}
+          </div>
         </main>
       </div>
 
@@ -298,7 +328,7 @@ export function AppShell({
             className="solid-panel w-full max-w-lg overflow-hidden rounded-[20px]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center gap-2.5 border-b border-[var(--border-glass)] px-4 py-3">
+            <div className="flex items-center gap-2.5 border-b border-[var(--border-subtle)] px-4 py-3">
               <Search
                 className="h-4 w-4 text-[var(--text-muted)]"
                 aria-hidden="true"
@@ -311,7 +341,7 @@ export function AppShell({
                 placeholder="Jump to studio, queue, history, or settings..."
                 className="w-full bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
               />
-              <kbd className="rounded border border-[var(--border-glass)] px-1.5 py-0.5 text-[10px] text-[var(--text-muted)]">
+              <kbd className="rounded border border-[var(--border-subtle)] px-1.5 py-0.5 text-[10px] text-[var(--text-muted)]">
                 Esc
               </kbd>
             </div>
