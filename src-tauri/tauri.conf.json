@@ -27,6 +27,27 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"]
+    "targets": ["nsis"],
+    "publisher": "Gani Abi Saputra Van Sigu (Jettt)",
+    "copyright": "Copyright © 2026 JettKit",
+    "shortDescription": "Local desktop media, PDF, and download utility for Windows",
+    "longDescription": "JettKit is a fast, local-first Windows desktop utility for compressing and converting images, video, audio, and PDFs, plus downloading permitted media.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "installMode": "both",
+        "compression": "lzma"
+      }
+    }
   }
 }
