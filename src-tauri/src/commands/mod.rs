@@ -858,6 +858,7 @@ pub fn enqueue_download_job(
         quality: request.quality,
         audio_format: request.audio_format,
         custom_filename: clean_custom_filename.clone(),
+        estimated_bytes: request.estimated_bytes,
     };
     let options_json = serde_json::to_string(&normalized_options).map_err(|e| e.to_string())?;
 

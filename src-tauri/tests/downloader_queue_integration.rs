@@ -42,6 +42,7 @@ async fn downloader_queue_sanitizes_sensitive_url_before_sqlite_persistence() {
         quality: QualityPresetId::P720,
         audio_format: AudioOutputFormat::Mp3,
         custom_filename: Some("safe-clip".to_string()),
+            estimated_bytes: None,
     };
 
     let job_id = format!("job-{}", uuid::Uuid::new_v4());

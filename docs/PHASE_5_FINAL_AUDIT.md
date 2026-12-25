@@ -1,7 +1,7 @@
-# Phase 5.5 — Final Audit Report: Downloader Completion, Real-World Validation & Reliability Audit
+# Phase 5.5 & 5.6 — Final Audit Report: Downloader Completion, Recovery & Reliability Audit
 
 **Tanggal Audit:** 25 Desember 2026 (WIB)  
-**Lingkup:** Fase 5 (Downloader) & Fase 5.5 (Completion, Real-World Validation & Reliability Audit)  
+**Lingkup:** Fase 5 (Downloader), Fase 5.5 (Real-World Validation) & Fase 5.6 (Download Recovery & Final Reliability Fix)  
 **Status Fase 6:** Ditunda (`docs/PHASE_6_PLAN.md` tetap sebagai rencana yang belum dieksekusi)
 
 ---
@@ -22,7 +22,7 @@ Status legenda: **Implemented & Verified** | **Implemented but Untested** | **Pa
 | 8 | **Custom Filename, Output Folder & Anti-Overwrite** | `sanitize_custom_filename`, `resolve_non_colliding_path`, folder picker native | **Implemented & Verified** | `custom_filename_sanitization_and_windows_reserved_names`, `download_media_end_to_end_with_ffprobe_validation_and_collision_safety` |
 | 9 | **Progress Real-Time, Speed, ETA & Throttling** | `--progress-template` (`JETTKIT_DL\|`, `JETTKIT_PP\|`), throttle 150 ms, `speed_bytes_per_sec` | **Implemented & Verified** | `parse_realtime_progress_speed_eta_and_merge_stages`, UI `DownloaderView.tsx` |
 | 10 | **Clean Cancellation (Download & Merge) — 0 Orphan & 0 Temp** | `ActiveProcessRegistry` + `terminate_process_tree` + `cleanup_temp_dir` | **Implemented & Verified** | Live cancel YT 1080p @1,2s: `yt-dlp.exe=0`, `ffmpeg.exe=0`, `temp_left=0`; merge cancel di `downloader_m52_integration.rs` |
-| 11 | **Error Taxonomy Terpisah & Retry/Resume** | `invalid_url`, `unsupported_platform`, `media_unavailable`, `access_restricted`, `rate_limited`, `extractor_error`, `network_error`, `timeout`, `engine_unavailable`; `--continue`, `--retries 3`, `--fragment-retries 3`, tombol Retry | **Implemented & Verified** | **Ditingkatkan di Phase 5.5**: pemisahan tegas `media_unavailable`, `rate_limited`, `extractor_error`, `access_restricted`, `network_error` |
+| 11 | **Error Taxonomy Terpisah & Retry/Resume Nyata** | `invalid_url`, `unsupported_platform`, `media_unavailable`, `access_restricted`, `rate_limited`, `extractor_error`, `network_error`, `timeout`, `insufficient_storage`, `engine_unavailable`; `--continue`, retensi partial pada transient network failure, validasi signature `.jettkit-resume.json`, fallback 416 → fresh download, TTL cleanup 24 jam, disk-space guard | **Implemented & Verified** | **Diperbaiki & dibuktikan di Phase 5.6**: `phase5_6_recovery_integration.rs` (`5/5` lulus dengan `yt-dlp` asli + local HTTP server) |
 | 12 | **Downloader UX & Studio Handoff** | Paste & Analyze, thumbnail, metadata, kualitas aktual, estimasi ukuran, custom filename/folder, Open folder, Open in Video Studio, Open in Audio Studio, Queue & History persistence | **Implemented & Verified** | `DownloaderView.tsx`, `App.tsx`, `tauriAdapter.ts`, `downloader_queue_integration.rs` |
 | 13 | **Instagram Publik Tanpa Cookie (v1.0)** | Deteksi domain & ekstraksi `yt-dlp --no-cookies-from-browser` | **Blocked by Platform** | Instagram API menolak permintaan anonim (`Instagram API is not granting access` / `empty media response`). Ditangani transparan sebagai `access_restricted` tanpa bypass/cookie |
 
@@ -65,18 +65,46 @@ Lingkungan uji: Windows x64, `yt-dlp 2026.08.19`, `ffmpeg N-126374-g089a48eb36-2
 
 ---
 
-## 4. Hasil Verifikasi Build & Pengujian Wajib
+## 4. Phase 5.6 — Download Recovery & Final Reliability Fix
+
+Independent review terhadap commit `5f933a3` menemukan bahwa `src-tauri/src/engines/downloader.rs` sebelumnya menghapus `temp_dir` sebelum download dimulai (baris 1726–1728) dan saat proses gagal (baris 1888–1890), sehingga file `.part` yang dibutuhkan `--continue` ikut terhapus.
+
+### Perbaikan yang Diimplementasikan
+1. **Klasifikasi Kegagalan & Retensi Partial (`src-tauri/src/engines/downloader.rs`, `src-tauri/src/jobs/mod.rs`)**:
+   - Memisahkan **transient network failure** (`NetworkError`, `Timeout`, `RateLimited` via `is_retryable_network_failure()`), **permanent failure**, **insufficient storage** (`InsufficientStorage`), dan **user cancellation** (`Cancelled`).
+   - Pada transient network failure, direktori `.jettkit-dl-tmp-<job_id>` dan file `.part` dipertahankan untuk resume `--continue`.
+   - Pada permanent failure, user cancellation (baik saat `running`, `queued`, maupun `failed`/`interrupted`), atau setelah selesai sukses, direktori sementara dibersihkan tuntas (`0` orphan, `0` partial).
+2. **Validasi Metadata/Signature Resume (`.jettkit-resume.json`)**:
+   - Menyimpan `source_hash` (FNV-1a dari `sanitized_url` tanpa token/cookie/fragment), `mode`, `quality`, `audio_format`, `output_dir_hash`, dan timestamp.
+   - Resume hanya terjadi jika seluruh signature cocok dan belum kedaluwarsa; jika tidak cocok/korup, folder sementara di-reset sebelum memulai fresh download.
+3. **Fallback Server Tanpa Dukungan Resume**:
+   - Jika server menolak `Range` (misalnya `HTTP 416 Range Not Satisfiable`) atau tidak mendukung resume, engine otomatis membersihkan partial file, memberi kabar stage `"Server does not support resume — restarting from beginning"`, dan mengunduh ulang secara bersih.
+4. **Temporary Storage Management**:
+   - Kebijakan TTL (`DEFAULT_PARTIAL_TTL_SECS = 24 jam`) melalui `cleanup_expired_partial_downloads` yang hanya menyentuh folder berawalan `.jettkit-dl-tmp-` dan selalu melindungi `active_job_ids` serta folder pengguna.
+   - Pengecekan ruang disk (`check_available_disk_space` via Win32 `GetDiskFreeSpaceExW`) dengan pesan error jelas (`insufficient_storage`) di backend & `DownloaderView.tsx`.
+
+### Bukti Uji Recovery Deterministik (`src-tauri/tests/phase5_6_recovery_integration.rs`)
+Diuji secara terisolasi menggunakan local HTTP server (`127.0.0.1:0`) + `yt-dlp 2026.08.19` asli + FFmpeg MP4 valid (`1.485.170 B`):
+- **Real Resume (`206 Partial Content`)**: Koneksi diputus paksa di ~45%; retry mengirim header `Range: bytes=523264-`, server hanya mengirim sisa `961.906 B` (**hemat `523.264 B`**), output **100% identik byte-for-byte** dengan sumber, `0` temp tersisa.
+- **Fallback Server Tanpa Resume (`416` → `200 OK`)**: Otomatis reset partial dan mengunduh ulang utuh, **100% identik byte-for-byte**, `0` temp tersisa.
+- **Signature Mismatch**: Partial dari sumber berbeda otomatis di-reset (`0` header `Range` dikirim), output **100% identik**.
+- **Clean Cancellation**: Dibatalkan mid-download → `Err(Cancelled)`, `0` orphan process, `0` partial/temp tersisa.
+- **TTL Cleanup & Storage Guard**: Hanya menghapus `.jettkit-dl-tmp-*` kedaluwarsa, melindungi job aktif & folder pengguna; `check_available_disk_space` mengembalikan `InsufficientStorage` saat ruang tidak cukup.
+
+---
+
+## 5. Hasil Verifikasi Build & Pengujian Wajib
 
 | Perintah | Hasil | Keterangan |
 |---|---|---|
-| `cargo test --manifest-path src-tauri/Cargo.toml` | **LULUS (`67/67`)** | 64 tes regresi + 3 tes deterministik Phase 5.5 baru (0 gagal) |
-| `cargo test --test phase5_5_audit -- --ignored --nocapture` | **LULUS (`1/1`)** | Uji nyata multi-sampel YouTube (pendek, 4K, 360p merge, Shorts, MP3/M4A/Opus), TikTok, Instagram, edge case, & clean cancellation |
-| `npm run build` (`tsc --noEmit && vite build`) | **LULUS (`5,51 s`)** | 1.632 modul, 0 error TypeScript |
+| `cargo test --manifest-path src-tauri/Cargo.toml` | **LULUS (`72/72`)** | 67 tes regresi + 5 tes recovery deterministik Phase 5.6 (0 gagal) |
+| `cargo test --test phase5_6_recovery_integration -- --nocapture --test-threads=1` (dengan `yt-dlp` lokal) | **LULUS (`5/5`)** | Bukti aktual resume `Range: bytes=523264-` (`saved 523.264 B`), fallback `416`, signature mismatch, clean cancel, TTL & storage guard |
+| `npm run build` (`tsc --noEmit && vite build`) | **LULUS (`9,64 s`)** | 1.632 modul, 0 error TypeScript |
 | `cargo build --release --manifest-path src-tauri/Cargo.toml` | **LULUS** | Binary produksi `src-tauri/target/release/jettkit.exe` |
 
 ---
 
-## 5. Known Limitations & Fitur yang Belum Terverifikasi
+## 6. Known Limitations & Fitur yang Belum Terverifikasi
 
 1. **Instagram Tanpa Autentikasi (v1.0)**: Instagram saat ini menolak akses API anonim (`Instagram API is not granting access` / `empty media response`). Sesuai batasan privasi & keamanan v1.0 (tanpa pembacaan cookie browser / tanpa bypass), Instagram berstatus **Terbatas / Blocked by Platform** dan ditangani sebagai `access_restricted`.
 2. **TikTok Short Link (`vt.tiktok.com` / `vm.tiktok.com`)**: Domain allowlist & redirect validator (`validate_redirect_url`) sudah mendukung dan teruji di unit test (`m51_validate_supported_https_urls_and_reject_unsafe_inputs`), namun sampel live short link publik tidak dicantumkan permanen karena tautan pendek pihak ketiga cepat kedaluwarsa.

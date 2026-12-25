@@ -147,6 +147,13 @@ function parseErrorMessage(raw: string): ParsedErrorInfo {
         message: cleaned,
         canRetry: false,
       };
+    case "insufficient_storage":
+      return {
+        code,
+        title: "Insufficient disk space",
+        message: cleaned,
+        canRetry: true,
+      };
     case "invalid_url":
     case "unsupported_platform":
       return {

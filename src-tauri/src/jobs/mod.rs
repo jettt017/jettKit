@@ -9,7 +9,8 @@ use tokio::sync::mpsc;
 
 use crate::engines::audio::{process_audio, AudioEngineError, AudioJobOptions};
 use crate::engines::downloader::{
-    download_media, DownloadMediaOptions, DownloadMediaResult, DownloadStage, DownloaderError,
+    cleanup_job_download_temp, download_media, DownloadMediaOptions, DownloadMediaResult,
+    DownloadStage, DownloaderError,
 };
 use crate::engines::ffmpeg::{ActiveProcessRegistry, HardwareAccelMode};
 use crate::engines::image::{convert_image, ImageConvertOptions, ImageEngineError};
@@ -136,6 +137,9 @@ impl JobManager {
             .ok_or_else(|| StorageError::NotFound(job_id.to_string()))?;
 
         if existing.status == "queued" {
+            if existing.operation == "media_download" {
+                cleanup_job_download_temp(&PathBuf::from(&existing.output_dir), job_id);
+            }
             self.storage.update_job_state(
                 job_id,
                 "cancelled",
@@ -175,6 +179,12 @@ impl JobManager {
                 .ok_or_else(|| StorageError::NotFound(job_id.to_string()))?;
             self.sink.emit_job_updated(updated.clone());
             return Ok(updated);
+        }
+
+        if existing.operation == "media_download"
+            && matches!(existing.status.as_str(), "failed" | "interrupted" | "cancelled")
+        {
+            cleanup_job_download_temp(&PathBuf::from(&existing.output_dir), job_id);
         }
 
         Ok(existing)

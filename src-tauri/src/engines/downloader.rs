@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -6,7 +6,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::OnceLock;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -82,6 +82,8 @@ pub enum DownloaderError {
     ValidationFailed(String),
     #[error("Download process failed: {0}")]
     ProcessError(String),
+    #[error("Insufficient storage: {0}")]
+    InsufficientStorage(String),
     #[error("Operation cancelled")]
     Cancelled,
 }
@@ -102,8 +104,18 @@ impl DownloaderError {
             Self::ParseError(_) => "parse_error",
             Self::ValidationFailed(_) => "validation_failed",
             Self::ProcessError(_) => "process_error",
+            Self::InsufficientStorage(_) => "insufficient_storage",
             Self::Cancelled => "cancelled",
         }
+    }
+
+    /// Returns `true` only for transient network/timeout/rate-limit failures where
+    /// retaining partial `.part` files enables resumable retry via `--continue`.
+    pub fn is_retryable_network_failure(&self) -> bool {
+        matches!(
+            self,
+            Self::NetworkError(_) | Self::Timeout(_) | Self::RateLimited(_)
+        )
     }
 }
 
@@ -673,12 +685,39 @@ pub fn classify_yt_dlp_stderr(stderr: &str) -> DownloaderError {
         );
     }
 
+    if lower.contains("no space left on device")
+        || lower.contains("not enough space")
+        || lower.contains("disk full")
+        || lower.contains("os error 112")
+        || lower.contains("winerror 112")
+        || lower.contains("errno 28")
+    {
+        return DownloaderError::InsufficientStorage(
+            "Ruang penyimpanan di folder tujuan tidak mencukupi untuk menyelesaikan unduhan. Bebaskan ruang disk lalu coba lagi.".to_string(),
+        );
+    }
+
     if lower.contains("unable to resolve")
         || lower.contains("getaddrinfo failed")
         || lower.contains("temporary failure in name resolution")
         || lower.contains("timed out")
         || lower.contains("connection refused")
         || lower.contains("connection reset")
+        || lower.contains("connection aborted")
+        || lower.contains("connection broken")
+        || lower.contains("remote end closed connection")
+        || lower.contains("incomplete read")
+        || lower.contains("incompleteread")
+        || lower.contains("unexpected eof")
+        || lower.contains("eof occurred in violation of protocol")
+        || lower.contains("broken pipe")
+        || lower.contains("did not get any data blocks")
+        || lower.contains("giving up after")
+        || lower.contains("unable to download video data")
+        || lower.contains("unable to download webpage")
+        || lower.contains("chunkedencodingerror")
+        || lower.contains("winerror 10054")
+        || lower.contains("winerror 10053")
         || lower.contains("network is unreachable")
         || lower.contains("failed to establish a new connection")
         || lower.contains("http error 502")
@@ -686,7 +725,7 @@ pub fn classify_yt_dlp_stderr(stderr: &str) -> DownloaderError {
         || lower.contains("http error 504")
     {
         return DownloaderError::NetworkError(
-            "Gagal terhubung ke server sumber (koneksi terputus, DNS gagal, atau timeout). Fitur lokal tetap berjalan normal.".to_string(),
+            "Gagal terhubung ke server sumber (koneksi terputus, DNS gagal, atau timeout). File parsial dipertahankan agar dapat dilanjutkan saat retry.".to_string(),
         );
     }
 
@@ -1265,6 +1304,8 @@ pub struct DownloadMediaOptions {
     pub audio_format: AudioOutputFormat,
     #[serde(default)]
     pub custom_filename: Option<String>,
+    #[serde(default)]
+    pub estimated_bytes: Option<u64>,
 }
 
 fn default_quality_preset() -> QualityPresetId {
@@ -1605,7 +1646,128 @@ pub fn parse_yt_dlp_progress_line(line: &str) -> Option<DownloadProgressUpdate> 
     None
 }
 
-fn temp_download_dir(output_dir: &Path, job_id: &str) -> PathBuf {
+const TEMP_DIR_PREFIX: &str = ".jettkit-dl-tmp-";
+const RESUME_METADATA_FILE: &str = ".jettkit-resume.json";
+const RESUME_METADATA_VERSION: u32 = 1;
+pub const DEFAULT_PARTIAL_TTL_SECS: u64 = 24 * 60 * 60; // 24 hours
+const MIN_FREE_SPACE_HEADROOM_BYTES: u64 = 20 * 1024 * 1024; // 20 MiB
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadResumeMetadata {
+    pub version: u32,
+    pub job_id: String,
+    pub source_hash: String,
+    pub sanitized_source: String,
+    pub mode: DownloadMediaMode,
+    pub quality: QualityPresetId,
+    pub audio_format: AudioOutputFormat,
+    pub output_dir_hash: String,
+    pub created_at_epoch_secs: u64,
+    pub updated_at_epoch_secs: u64,
+}
+
+fn now_epoch_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// Deterministic 64-bit FNV-1a hex hash for resume signature validation without extra dependencies.
+fn fnv1a_hash_hex(input: &str) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in input.as_bytes() {
+        hash ^= *byte as u64;
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{:016x}", hash)
+}
+
+fn normalized_dir_hash(dir: &Path) -> String {
+    let canonical = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    fnv1a_hash_hex(&canonical.to_string_lossy().to_ascii_lowercase())
+}
+
+pub fn build_resume_metadata(
+    job_id: &str,
+    validated: &ValidatedUrl,
+    options: &DownloadMediaOptions,
+    output_dir: &Path,
+) -> DownloadResumeMetadata {
+    let now = now_epoch_secs();
+    // Never persist raw URLs with tokens/cookies; hash and store only the sanitized URL.
+    let source_hash = fnv1a_hash_hex(&validated.sanitized_url);
+    DownloadResumeMetadata {
+        version: RESUME_METADATA_VERSION,
+        job_id: job_id.to_string(),
+        source_hash,
+        sanitized_source: validated.sanitized_url.clone(),
+        mode: options.mode,
+        quality: options.quality,
+        audio_format: options.audio_format,
+        output_dir_hash: normalized_dir_hash(output_dir),
+        created_at_epoch_secs: now,
+        updated_at_epoch_secs: now,
+    }
+}
+
+fn read_resume_metadata(temp_dir: &Path) -> Option<DownloadResumeMetadata> {
+    let path = temp_dir.join(RESUME_METADATA_FILE);
+    let raw = fs::read_to_string(path).ok()?;
+    serde_json::from_str::<DownloadResumeMetadata>(&raw).ok()
+}
+
+fn write_resume_metadata(temp_dir: &Path, meta: &DownloadResumeMetadata) {
+    let path = temp_dir.join(RESUME_METADATA_FILE);
+    if let Ok(json) = serde_json::to_string_pretty(meta) {
+        let _ = fs::write(path, json);
+    }
+}
+
+fn has_partial_download_files(temp_dir: &Path) -> bool {
+    let Ok(entries) = fs::read_dir(temp_dir) else {
+        return false;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if name == RESUME_METADATA_FILE {
+            continue;
+        }
+        if entry.metadata().map(|m| m.len()).unwrap_or(0) > 0 {
+            return true;
+        }
+    }
+    false
+}
+
+fn resume_metadata_matches(
+    existing: &DownloadResumeMetadata,
+    expected: &DownloadResumeMetadata,
+    ttl_secs: u64,
+) -> bool {
+    if existing.version != RESUME_METADATA_VERSION {
+        return false;
+    }
+    if existing.source_hash != expected.source_hash
+        || existing.mode != expected.mode
+        || existing.quality != expected.quality
+        || existing.audio_format != expected.audio_format
+        || existing.output_dir_hash != expected.output_dir_hash
+    {
+        return false;
+    }
+    let now = now_epoch_secs();
+    now.saturating_sub(existing.updated_at_epoch_secs) <= ttl_secs
+}
+
+pub fn temp_download_dir(output_dir: &Path, job_id: &str) -> PathBuf {
     let safe_id: String = job_id
         .chars()
         .map(|c| {
@@ -1621,7 +1783,7 @@ fn temp_download_dir(output_dir: &Path, job_id: &str) -> PathBuf {
     } else {
         safe_id
     };
-    output_dir.join(format!(".jettkit-dl-tmp-{}", suffix))
+    output_dir.join(format!("{}{}", TEMP_DIR_PREFIX, suffix))
 }
 
 fn cleanup_temp_dir(dir: &Path) {
@@ -1630,12 +1792,153 @@ fn cleanup_temp_dir(dir: &Path) {
     }
 }
 
+/// Removes the JettKit temporary download directory for a specific job (used on user cancel/delete).
+pub fn cleanup_job_download_temp(output_dir: &Path, job_id: &str) {
+    let dir = temp_download_dir(output_dir, job_id);
+    cleanup_temp_dir(&dir);
+}
+
+/// Cleans up expired JettKit partial download directories (`.jettkit-dl-tmp-*`) older than `ttl`.
+/// Never touches non-JettKit folders/files and never removes directories belonging to `active_job_ids`.
+pub fn cleanup_expired_partial_downloads(
+    output_dir: &Path,
+    ttl: Duration,
+    active_job_ids: &HashSet<String>,
+) -> usize {
+    let Ok(entries) = fs::read_dir(output_dir) else {
+        return 0;
+    };
+
+    let active_dir_names: HashSet<String> = active_job_ids
+        .iter()
+        .filter_map(|id| {
+            temp_download_dir(output_dir, id)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .map(|s| s.to_string())
+        })
+        .collect();
+
+    let now_secs = now_epoch_secs();
+    let ttl_secs = ttl.as_secs();
+    let mut removed = 0usize;
+
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if !name.starts_with(TEMP_DIR_PREFIX) {
+            continue;
+        }
+        if active_dir_names.contains(name) {
+            continue;
+        }
+
+        let is_expired = if let Some(meta) = read_resume_metadata(&path) {
+            if active_job_ids.contains(&meta.job_id) {
+                continue;
+            }
+            now_secs.saturating_sub(meta.updated_at_epoch_secs) > ttl_secs
+        } else {
+            entry
+                .metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|modified| SystemTime::now().duration_since(modified).ok())
+                .map(|age| age > ttl)
+                .unwrap_or(false)
+        };
+
+        if is_expired && fs::remove_dir_all(&path).is_ok() {
+            removed += 1;
+        }
+    }
+
+    removed
+}
+
+#[cfg(target_os = "windows")]
+pub fn available_disk_space_bytes(dir: &Path) -> Option<u64> {
+    use std::os::windows::ffi::OsStrExt;
+
+    extern "system" {
+        fn GetDiskFreeSpaceExW(
+            lp_directory_name: *const u16,
+            lp_free_bytes_available_to_caller: *mut u64,
+            lp_total_number_of_bytes: *mut u64,
+            lp_total_number_of_free_bytes: *mut u64,
+        ) -> i32;
+    }
+
+    let wide: Vec<u16> = dir
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let mut free_bytes_available: u64 = 0;
+    let mut total_bytes: u64 = 0;
+    let mut total_free_bytes: u64 = 0;
+
+    let ok = unsafe {
+        GetDiskFreeSpaceExW(
+            wide.as_ptr(),
+            &mut free_bytes_available,
+            &mut total_bytes,
+            &mut total_free_bytes,
+        )
+    };
+    if ok != 0 {
+        Some(free_bytes_available)
+    } else {
+        None
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn available_disk_space_bytes(_dir: &Path) -> Option<u64> {
+    None
+}
+
+/// Checks whether `dir` has at least `required_bytes` of free space available.
+pub fn check_available_disk_space(dir: &Path, required_bytes: u64) -> Result<u64, DownloaderError> {
+    if let Some(available) = available_disk_space_bytes(dir) {
+        if required_bytes > 0 && available < required_bytes {
+            let avail_mb = available as f64 / (1024.0 * 1024.0);
+            let req_mb = required_bytes as f64 / (1024.0 * 1024.0);
+            return Err(DownloaderError::InsufficientStorage(format!(
+                "Ruang penyimpanan tidak mencukupi di {} (tersedia {:.1} MB, dibutuhkan ~{:.1} MB). Bebaskan ruang disk lalu coba lagi.",
+                dir.display(),
+                avail_mb,
+                req_mb
+            )));
+        }
+        return Ok(available);
+    }
+    Ok(u64::MAX)
+}
+
 fn is_temp_artifact_name(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
-    lower.ends_with(".part")
+    lower == RESUME_METADATA_FILE
+        || lower.ends_with(".part")
         || lower.ends_with(".ytdl")
         || lower.ends_with(".temp")
         || lower.contains(".part-frag")
+}
+
+fn stderr_indicates_resume_unsupported(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    lower.contains("http error 416")
+        || lower.contains("requested range not satisfiable")
+        || lower.contains("unable to resume")
+        || lower.contains("server does not support resume")
+        || lower.contains("restarting from the beginning")
+        || lower.contains("retrying from the beginning")
+        || lower.contains("giving up resuming")
 }
 
 fn locate_downloaded_file(temp_dir: &Path) -> Result<PathBuf, DownloaderError> {
@@ -1704,13 +2007,41 @@ pub fn download_media_with_binaries<F>(
     ffmpeg_bins: Option<&FfmpegBinaries>,
     cancel_flag: &AtomicBool,
     registry: Option<&ActiveProcessRegistry>,
+    on_progress: F,
+) -> Result<DownloadMediaResult, DownloaderError>
+where
+    F: FnMut(DownloadProgressUpdate),
+{
+    let validated = validate_and_sanitize_url(&options.url)?;
+    execute_download_with_binaries(
+        job_id,
+        &validated,
+        options,
+        yt_dlp_bin,
+        ffmpeg_bins,
+        cancel_flag,
+        registry,
+        on_progress,
+    )
+}
+
+/// Core download execution with validated URL, resumable partial-file recovery,
+/// signature validation, TTL cleanup, and disk-space guard.
+#[allow(clippy::too_many_arguments)]
+pub fn execute_download_with_binaries<F>(
+    job_id: &str,
+    validated: &ValidatedUrl,
+    options: &DownloadMediaOptions,
+    yt_dlp_bin: Option<&YtDlpBinary>,
+    ffmpeg_bins: Option<&FfmpegBinaries>,
+    cancel_flag: &AtomicBool,
+    registry: Option<&ActiveProcessRegistry>,
     mut on_progress: F,
 ) -> Result<DownloadMediaResult, DownloaderError>
 where
     F: FnMut(DownloadProgressUpdate),
 {
     let started = Instant::now();
-    let validated = validate_and_sanitize_url(&options.url)?;
     let output_dir = validate_download_output_dir(&options.output_dir)?;
 
     let bin = yt_dlp_bin.ok_or_else(|| {
@@ -1720,19 +2051,62 @@ where
     })?;
 
     if cancel_flag.load(Ordering::Relaxed) {
+        cleanup_job_download_temp(&output_dir, job_id);
         return Err(DownloaderError::Cancelled);
     }
 
-    let temp_dir = temp_download_dir(&output_dir, job_id);
-    cleanup_temp_dir(&temp_dir);
-    fs::create_dir_all(&temp_dir).map_err(|e| {
-        DownloaderError::InvalidOutputPath(format!(
-            "Failed to create temporary download directory: {}",
-            e
-        ))
-    })?;
+    // Check available disk space before starting (estimated_bytes + headroom, or minimum headroom)
+    let required_space = options
+        .estimated_bytes
+        .unwrap_or(0)
+        .saturating_add(MIN_FREE_SPACE_HEADROOM_BYTES);
+    check_available_disk_space(&output_dir, required_space)?;
 
-    let args = match build_download_args(&validated, options, &temp_dir, ffmpeg_bins) {
+    // Clean up expired partial directories in output_dir while protecting the current active job
+    let mut active_ids = HashSet::new();
+    active_ids.insert(job_id.to_string());
+    let _ = cleanup_expired_partial_downloads(
+        &output_dir,
+        Duration::from_secs(DEFAULT_PARTIAL_TTL_SECS),
+        &active_ids,
+    );
+
+    let temp_dir = temp_download_dir(&output_dir, job_id);
+    let expected_meta = build_resume_metadata(job_id, validated, options, &output_dir);
+    let mut resumed_from_partial = false;
+
+    if temp_dir.exists() {
+        let can_resume = read_resume_metadata(&temp_dir)
+            .map(|existing| {
+                resume_metadata_matches(&existing, &expected_meta, DEFAULT_PARTIAL_TTL_SECS)
+            })
+            .unwrap_or(false)
+            && has_partial_download_files(&temp_dir);
+
+        if can_resume {
+            resumed_from_partial = true;
+            write_resume_metadata(&temp_dir, &expected_meta);
+        } else {
+            cleanup_temp_dir(&temp_dir);
+            fs::create_dir_all(&temp_dir).map_err(|e| {
+                DownloaderError::InvalidOutputPath(format!(
+                    "Failed to create temporary download directory: {}",
+                    e
+                ))
+            })?;
+            write_resume_metadata(&temp_dir, &expected_meta);
+        }
+    } else {
+        fs::create_dir_all(&temp_dir).map_err(|e| {
+            DownloaderError::InvalidOutputPath(format!(
+                "Failed to create temporary download directory: {}",
+                e
+            ))
+        })?;
+        write_resume_metadata(&temp_dir, &expected_meta);
+    }
+
+    let args = match build_download_args(validated, options, &temp_dir, ffmpeg_bins) {
         Ok(a) => a,
         Err(e) => {
             cleanup_temp_dir(&temp_dir);
@@ -1742,7 +2116,11 @@ where
 
     on_progress(DownloadProgressUpdate {
         stage: DownloadStage::Preparing,
-        stage_label: DownloadStage::Preparing.label().to_string(),
+        stage_label: if resumed_from_partial {
+            "Resuming partial download".to_string()
+        } else {
+            DownloadStage::Preparing.label().to_string()
+        },
         progress: Some(0),
         downloaded_bytes: None,
         total_bytes: None,
@@ -1750,144 +2128,206 @@ where
         eta_sec: None,
     });
 
-    let mut cmd = Command::new(&bin.path);
-    cmd.args(&args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    configure_no_window(&mut cmd);
-
-    let mut child = match cmd.spawn() {
-        Ok(c) => c,
-        Err(e) => {
-            cleanup_temp_dir(&temp_dir);
-            return Err(DownloaderError::EngineUnavailable(format!(
-                "Failed to launch yt-dlp: {}",
-                e
-            )));
-        }
-    };
-
-    let pid = child.id();
-    if let Some(reg) = registry {
-        reg.register(job_id, pid);
-    }
-
-    let (progress_tx, progress_rx) = mpsc::channel::<DownloadProgressUpdate>();
-    let stdout_handle = child.stdout.take().map(|stdout| {
-        std::thread::spawn(move || {
-            let reader = BufReader::new(stdout);
-            for line in reader.lines().map_while(Result::ok) {
-                if let Some(update) = parse_yt_dlp_progress_line(&line) {
-                    let _ = progress_tx.send(update);
-                }
-            }
-        })
-    });
-
-    let stderr_handle = child.stderr.take().map(|stderr| {
-        std::thread::spawn(move || {
-            let reader = BufReader::new(stderr);
-            let mut collected = String::new();
-            for line in reader.lines().map_while(Result::ok) {
-                if collected.len() < 8192 {
-                    if !collected.is_empty() {
-                        collected.push('\n');
-                    }
-                    collected.push_str(&line);
-                }
-            }
-            collected
-        })
-    });
-
-    let mut last_emit = Instant::now() - Duration::from_millis(PROGRESS_THROTTLE_MS);
-    let mut last_stage = DownloadStage::Preparing;
-    let mut cancelled = false;
-    let mut exit_status = None;
-
+    // Execute yt-dlp; if resuming fails because the server does not support Range/resume
+    // (e.g. HTTP 416), cleanly reset partial files and retry once from the beginning.
+    let mut attempt_resumed = resumed_from_partial;
     loop {
-        while let Ok(update) = progress_rx.try_recv() {
-            let stage_changed = update.stage != last_stage;
-            if stage_changed || last_emit.elapsed() >= Duration::from_millis(PROGRESS_THROTTLE_MS) {
-                last_stage = update.stage;
-                last_emit = Instant::now();
-                on_progress(update);
-            }
-        }
+        let mut cmd = Command::new(&bin.path);
+        cmd.args(&args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        configure_no_window(&mut cmd);
 
-        if cancel_flag.load(Ordering::Relaxed) {
-            cancelled = true;
-            terminate_process_tree(pid);
-            let _ = child.kill();
-            let _ = child.wait();
-            break;
-        }
-
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                exit_status = Some(status);
-                break;
-            }
-            Ok(None) => {
-                std::thread::sleep(Duration::from_millis(50));
-            }
+        let mut child = match cmd.spawn() {
+            Ok(c) => c,
             Err(e) => {
-                terminate_process_tree(pid);
-                let _ = child.kill();
-                let _ = child.wait();
-                if let Some(reg) = registry {
-                    reg.unregister(job_id);
-                }
-                if let Some(h) = stdout_handle {
-                    let _ = h.join();
-                }
-                if let Some(h) = stderr_handle {
-                    let _ = h.join();
-                }
                 cleanup_temp_dir(&temp_dir);
-                return Err(DownloaderError::ProcessError(format!(
-                    "Failed to monitor yt-dlp process: {}",
+                return Err(DownloaderError::EngineUnavailable(format!(
+                    "Failed to launch yt-dlp: {}",
                     e
                 )));
             }
+        };
+
+        let pid = child.id();
+        if let Some(reg) = registry {
+            reg.register(job_id, pid);
         }
-    }
 
-    if let Some(reg) = registry {
-        reg.unregister(job_id);
-    }
+        let (progress_tx, progress_rx) = mpsc::channel::<DownloadProgressUpdate>();
+        let stdout_handle = child.stdout.take().map(|stdout| {
+            std::thread::spawn(move || {
+                let reader = BufReader::new(stdout);
+                let mut saw_resume_fallback = false;
+                for line in reader.lines().map_while(Result::ok) {
+                    if stderr_indicates_resume_unsupported(&line) {
+                        saw_resume_fallback = true;
+                    }
+                    if let Some(update) = parse_yt_dlp_progress_line(&line) {
+                        let _ = progress_tx.send(update);
+                    }
+                }
+                saw_resume_fallback
+            })
+        });
 
-    if let Some(h) = stdout_handle {
-        let _ = h.join();
-    }
-    while let Ok(update) = progress_rx.try_recv() {
-        if !cancelled {
-            on_progress(update);
+        let stderr_handle = child.stderr.take().map(|stderr| {
+            std::thread::spawn(move || {
+                let reader = BufReader::new(stderr);
+                let mut collected = String::new();
+                for line in reader.lines().map_while(Result::ok) {
+                    if collected.len() < 8192 {
+                        if !collected.is_empty() {
+                            collected.push('\n');
+                        }
+                        collected.push_str(&line);
+                    }
+                }
+                collected
+            })
+        });
+
+        let mut last_emit = Instant::now() - Duration::from_millis(PROGRESS_THROTTLE_MS);
+        let mut last_stage = DownloadStage::Preparing;
+        let mut cancelled = false;
+        let mut exit_status = None;
+
+        loop {
+            while let Ok(update) = progress_rx.try_recv() {
+                let stage_changed = update.stage != last_stage;
+                if stage_changed || last_emit.elapsed() >= Duration::from_millis(PROGRESS_THROTTLE_MS)
+                {
+                    last_stage = update.stage;
+                    last_emit = Instant::now();
+                    on_progress(update);
+                }
+            }
+
+            if cancel_flag.load(Ordering::Relaxed) {
+                cancelled = true;
+                terminate_process_tree(pid);
+                let _ = child.kill();
+                let _ = child.wait();
+                break;
+            }
+
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    exit_status = Some(status);
+                    break;
+                }
+                Ok(None) => {
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                Err(e) => {
+                    terminate_process_tree(pid);
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    if let Some(reg) = registry {
+                        reg.unregister(job_id);
+                    }
+                    if let Some(h) = stdout_handle {
+                        let _ = h.join();
+                    }
+                    if let Some(h) = stderr_handle {
+                        let _ = h.join();
+                    }
+                    cleanup_temp_dir(&temp_dir);
+                    return Err(DownloaderError::ProcessError(format!(
+                        "Failed to monitor yt-dlp process: {}",
+                        e
+                    )));
+                }
+            }
         }
-    }
-    let stderr_text = stderr_handle
-        .and_then(|h| h.join().ok())
-        .unwrap_or_default();
 
-    if cancelled || cancel_flag.load(Ordering::Relaxed) {
-        cleanup_temp_dir(&temp_dir);
-        return Err(DownloaderError::Cancelled);
-    }
+        if let Some(reg) = registry {
+            reg.unregister(job_id);
+        }
 
-    let status = match exit_status {
-        Some(s) => s,
-        None => {
+        let stdout_saw_resume_fallback = stdout_handle
+            .and_then(|h| h.join().ok())
+            .unwrap_or(false);
+        while let Ok(update) = progress_rx.try_recv() {
+            if !cancelled {
+                on_progress(update);
+            }
+        }
+        let stderr_text = stderr_handle
+            .and_then(|h| h.join().ok())
+            .unwrap_or_default();
+
+        if cancelled || cancel_flag.load(Ordering::Relaxed) {
             cleanup_temp_dir(&temp_dir);
-            return Err(DownloaderError::ProcessError(
-                "yt-dlp exited unexpectedly without status.".to_string(),
-            ));
+            return Err(DownloaderError::Cancelled);
         }
-    };
 
-    if !status.success() {
-        cleanup_temp_dir(&temp_dir);
-        return Err(classify_yt_dlp_stderr(&stderr_text));
+        let status = match exit_status {
+            Some(s) => s,
+            None => {
+                cleanup_temp_dir(&temp_dir);
+                return Err(DownloaderError::ProcessError(
+                    "yt-dlp exited unexpectedly without status.".to_string(),
+                ));
+            }
+        };
+
+        if !status.success() {
+            // If we attempted to resume and the server rejected the Range request (e.g. HTTP 416),
+            // reset partial files and restart cleanly from the beginning once.
+            if attempt_resumed
+                && (stdout_saw_resume_fallback || stderr_indicates_resume_unsupported(&stderr_text))
+            {
+                attempt_resumed = false;
+                cleanup_temp_dir(&temp_dir);
+                fs::create_dir_all(&temp_dir).map_err(|e| {
+                    DownloaderError::InvalidOutputPath(format!(
+                        "Failed to recreate temporary download directory: {}",
+                        e
+                    ))
+                })?;
+                write_resume_metadata(&temp_dir, &expected_meta);
+                on_progress(DownloadProgressUpdate {
+                    stage: DownloadStage::Preparing,
+                    stage_label: "Server does not support resume — restarting from beginning"
+                        .to_string(),
+                    progress: Some(0),
+                    downloaded_bytes: Some(0),
+                    total_bytes: None,
+                    speed_bytes_per_sec: None,
+                    eta_sec: None,
+                });
+                continue;
+            }
+
+            let classified = classify_yt_dlp_stderr(&stderr_text);
+            if classified.is_retryable_network_failure() {
+                // Retain partial files & refresh metadata timestamp so retry can resume via --continue.
+                write_resume_metadata(&temp_dir, &expected_meta);
+            } else {
+                // Permanent failure: clean up temporary artifacts immediately.
+                cleanup_temp_dir(&temp_dir);
+            }
+            return Err(classified);
+        }
+
+        if attempt_resumed
+            && (stdout_saw_resume_fallback || stderr_indicates_resume_unsupported(&stderr_text))
+        {
+            on_progress(DownloadProgressUpdate {
+                stage: DownloadStage::Downloading,
+                stage_label: "Server does not support resume — restarted from beginning"
+                    .to_string(),
+                progress: Some(95),
+                downloaded_bytes: None,
+                total_bytes: None,
+                speed_bytes_per_sec: None,
+                eta_sec: Some(0),
+            });
+        }
+
+        break;
     }
 
     // Stage: Validating output via FFprobe before atomic rename
@@ -2014,7 +2454,7 @@ where
         height,
         video_codec,
         audio_codec,
-        sanitized_url: validated.sanitized_url,
+        sanitized_url: validated.sanitized_url.clone(),
         platform: validated.platform,
         elapsed_ms: started.elapsed().as_millis() as u64,
     })

@@ -1,6 +1,6 @@
 # Status terkini
 
-**25 Desember 2026 · Fase 5.5 (Downloader Completion, Real-World Validation & Reliability Audit) selesai 100% — Fase 6 ditunda sesuai arahan**
+**25 Desember 2026 · Fase 5.6 (Download Recovery & Final Reliability Fix) selesai 100% — Fase 6 ditunda sesuai arahan**
 
 - **Fase 0 (selesai penuh · `D008`)**: Visual Studio C++ Build Tools (`18.13.2`), Rust `1.101.0`, build release Tauri v2 (`jettkit.exe` 8,35 MB, cold start 909 ms, warm 108–297 ms), dan uji nyata Rust PDF Engine (`lopdf 0.34.0`) terverifikasi.
 - **Fase 1, 1.5, 1.6 & 1.7**: UI/UX glassmorphism, Onboarding 5 langkah, Motion Design & Loading (`SplashOverlay`, `DelayedSkeleton`, `PageTransition`, `SuccessFeedback`) selesai dan tetap dipertahankan pada mode demo browser (`npm run dev`). Item review visual pemilik di `PROGRESS.md` tetap terbuka sampai dikonfirmasi pemilik.
@@ -23,10 +23,11 @@
 - **Fase 5 · Milestone 5.4 (selesai & terverifikasi · [2026-12-25-28](sessions/2026-12-25-28.md))**: Final Audit Fase 5, perbaikan pipe-buffer deadlock `analyze_url_with_binary` (YouTube JSON >4 KB), uji matriks platform nyata (`phase5_audit_matrix.rs`: YouTube video/MP3/M4A lulus + FFprobe A/V sync `0,130s`, TikTok video/MP3 lulus + A/V sync `0,011s`, Instagram no-cookie `access_restricted` sesuai v1.0, seluruh edge case & clean cancel `0` orphan / `0` temp), full regression `cargo test` (`64/64`), `npm run build` (`10,37s`), `cargo build --release` (`jettkit.exe` `14,69 MiB`, cold `1.044 ms`, warm median `93 ms`, idle CPU `0,30%`), serta **Audit Idle RAM (Keputusan #11)**: total 7 proses `PrivateMemorySize = 157,98 MiB` (`jettkit.exe` main hanya `5,05 MiB`; `wv2:gpu-process` `68,67 MiB`) vs `WorkingSet64 = 344,19 MiB` (kenaikan 337–344 MiB terkonfirmasi akibat double-counting shared DLL WebView2 pada metrik WorkingSet).
 
 - **Fase 5.5 · Completion, Real-World Validation & Reliability Audit (selesai, terverifikasi & dipush · [2026-12-25-29](sessions/2026-12-25-29.md))**: Audit gap requirement Fase 5 lengkap di [docs/PHASE_5_FINAL_AUDIT.md](../PHASE_5_FINAL_AUDIT.md); perbaikan pemetaan kualitas video vertikal Shorts/TikTok (`1080x1920` → `1080p`, `720x1280` → `720p`), pemisahan error taxonomy (`media_unavailable`, `rate_limited`, `extractor_error`, `access_restricted`, `network_error`), `--continue` resume, serta badge versi/ketersediaan `yt-dlp` & FFmpeg di `DownloaderView.tsx`. Lulus uji live multi-sampel (`phase5_5_audit.rs`: YouTube pendek/4K/360p merge/Shorts/MP3/M4A/Opus, TikTok vertikal `1080x1920`, investigasi raw stderr Instagram `access_restricted`, clean cancel `0` orphan / `0` temp), `cargo test` (`67/67`), `npm run build` (`5,51s`), dan `cargo build --release`.
+- **Fase 5.6 · Download Recovery & Final Reliability Fix (selesai, terverifikasi & dipush · [2026-12-25-30](sessions/2026-12-25-30.md))**: Memperbaiki retensi partial file `.part` pada transient network failure (`NetworkError`/`Timeout`/`RateLimited`), pembersihan otomatis pada permanent failure & user cancellation, validasi signature `.jettkit-resume.json` (bebas token/cookie), fallback fresh download saat server menolak `Range` (`416`), TTL cleanup 24 jam khusus `.jettkit-dl-tmp-*` yang melindungi job aktif, serta disk-space guard (`insufficient_storage`). Dibuktikan deterministik via local HTTP server + `yt-dlp` asli (`phase5_6_recovery_integration.rs`: `5/5` lulus, `Range: bytes=523264-`, hemat `523.264 B` dari `1.485.170 B`, 100% byte-for-byte match). Lulus `cargo test` (`72/72`), `npm run build` (`9,64s`), dan `cargo build --release`.
 
 ## Langkah berikutnya
 
 1. Review pemilik atas [docs/PHASE_5_FINAL_AUDIT.md](../PHASE_5_FINAL_AUDIT.md) sebelum memulai **Fase 6 (Beta, Performa & Aksesibilitas)** sesuai `docs/PHASE_6_PLAN.md`.
 
-**Sesi terakhir** [Fase 5.5 (Downloader Completion, Real-World Validation & Reliability Audit)](sessions/2026-12-25-29.md)  
+**Sesi terakhir** [Fase 5.6 (Download Recovery & Final Reliability Fix)](sessions/2026-12-25-30.md)  
 **Checklist** [PROGRESS.md](PROGRESS.md)

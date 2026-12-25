@@ -50,6 +50,7 @@ fn build_download_args_video_mp4_h264_aac_and_audio_formats() {
         quality: QualityPresetId::P1080,
         audio_format: AudioOutputFormat::Mp3,
         custom_filename: Some("Demo Clip".to_string()),
+            estimated_bytes: None,
     };
     let args = build_download_args(&validated, &video_opts, &temp_dir, Some(ffmpeg_bins))
         .expect("build video args");
@@ -76,6 +77,7 @@ fn build_download_args_video_mp4_h264_aac_and_audio_formats() {
             quality: QualityPresetId::AudioOnly,
             audio_format: fmt,
             custom_filename: None,
+            estimated_bytes: None,
         };
         let audio_args = build_download_args(&validated, &audio_opts, &temp_dir, Some(ffmpeg_bins))
             .expect("build audio args");
@@ -92,6 +94,7 @@ fn build_download_args_video_mp4_h264_aac_and_audio_formats() {
         quality: QualityPresetId::AudioOnly,
         audio_format: AudioOutputFormat::Mp3,
         custom_filename: None,
+            estimated_bytes: None,
     };
     let err = build_download_args(&validated, &audio_opts, &temp_dir, None)
         .expect_err("audio extraction requires ffmpeg");
@@ -177,6 +180,7 @@ fn download_media_end_to_end_with_ffprobe_validation_and_collision_safety() {
         quality: QualityPresetId::BestAvailable,
         audio_format: AudioOutputFormat::Mp3,
         custom_filename: Some("My Video".to_string()),
+            estimated_bytes: None,
     };
 
     let cancel_flag = AtomicBool::new(false);
@@ -259,6 +263,7 @@ fn download_media_rejects_corrupt_output_via_ffprobe_and_cleans_temp() {
         quality: QualityPresetId::BestAvailable,
         audio_format: AudioOutputFormat::Mp3,
         custom_filename: Some("Corrupt".to_string()),
+            estimated_bytes: None,
     };
 
     let cancel_flag = AtomicBool::new(false);
@@ -317,6 +322,7 @@ fn download_media_clean_cancellation_terminates_process_tree_and_cleans_temp() {
         quality: QualityPresetId::BestAvailable,
         audio_format: AudioOutputFormat::Mp3,
         custom_filename: Some("SlowClip".to_string()),
+            estimated_bytes: None,
     };
 
     let cancel_flag = Arc::new(AtomicBool::new(false));
@@ -377,6 +383,7 @@ fn download_media_maps_access_restricted_network_errors_and_missing_engine() {
         quality: QualityPresetId::BestAvailable,
         audio_format: AudioOutputFormat::Mp3,
         custom_filename: None,
+            estimated_bytes: None,
     };
     let cancel_flag = AtomicBool::new(false);
 
