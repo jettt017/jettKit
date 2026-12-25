@@ -1,0 +1,10 @@
+[package]
+name = "jettkit-setup-launcher"
+version = "1.0.0"
+edition = "2021"
+description = "Unelevated Hybrid WebView2 Offline UI + NSIS Engine launcher for JettKit v1.0 (D009)"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"

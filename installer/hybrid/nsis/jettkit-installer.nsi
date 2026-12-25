@@ -1,0 +1,189 @@
+; JettKit v1.0 Production NSIS Engine Script (D009 Hybrid + Native Fallback)
+;
+; Dual-mode operation:
+; 1. Hybrid Mode (called by unelevated WebView2 launcher):
+;    JettKit-Engine.exe /S /DESKTOP=1 /STARTMENU=1 /PROGRESS_FILE="C:\...\progress.json" /D=D:\Apps\JettKit
+;    - Writes real atomic progress milestones to PROGRESS_FILE.
+; 2. Native NSIS Fallback Mode (when WebView2 Runtime is unavailable):
+;    JettKit-Engine.exe
+;    - Shows native 4-step MUI2 + nsDialogs wizard with official icon.ico.
+;
+; User Data Protection:
+; - Upgrade & Uninstall NEVER touch %APPDATA%\com.jettt.jettkit (jettkit.db) or user output folders.
+
+Unicode true
+!include "MUI2.nsh"
+!include "FileFunc.nsh"
+!include "LogicLib.nsh"
+!include "nsDialogs.nsh"
+
+!ifndef APP_VERSION
+  !define APP_VERSION "1.0.0"
+!endif
+!ifndef SOURCE_DIR
+  !define SOURCE_DIR "..\..\src-tauri\target\release"
+!endif
+!ifndef SIDECAR_DIR
+  !define SIDECAR_DIR "..\..\src-tauri\resources\sidecars"
+!endif
+!ifndef ICON_PATH
+  !define ICON_PATH "..\..\src-tauri\icons\icon.ico"
+!endif
+
+Name "JettKit ${APP_VERSION}"
+OutFile "JettKit-Engine.exe"
+InstallDir "$LOCALAPPDATA\Programs\JettKit"
+RequestExecutionLevel user
+SetCompressor /SOLID lzma
+
+!define MUI_ICON "${ICON_PATH}"
+!define MUI_UNICON "${ICON_PATH}"
+!define MUI_ABORTWARNING
+
+Var ProgressFile
+Var CreateDesktop
+Var CreateStartMenu
+Var ChkDesktopHwnd
+Var ChkStartMenuHwnd
+
+!macro WRITE_PROGRESS PERCENT STAGE
+  ${If} $ProgressFile != ""
+    FileOpen $0 $ProgressFile w
+    ${If} $0 != ""
+      FileWrite $0 '{"percent":${PERCENT},"stage":"${STAGE}"}'
+      FileClose $0
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+Function .onInit
+  StrCpy $CreateDesktop "1"
+  StrCpy $CreateStartMenu "1"
+  StrCpy $ProgressFile ""
+
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/PROGRESS_FILE=" $ProgressFile
+  IfErrors 0 +2
+    StrCpy $ProgressFile ""
+
+  ClearErrors
+  ${GetOptions} $R0 "/DESKTOP=" $R1
+  IfErrors +2 0
+    StrCpy $CreateDesktop $R1
+
+  ClearErrors
+  ${GetOptions} $R0 "/STARTMENU=" $R2
+  IfErrors +2 0
+    StrCpy $CreateStartMenu $R2
+FunctionEnd
+
+; Native Fallback Pages (skipped automatically in /S Hybrid Mode)
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_DIRECTORY
+Page custom ShortcutsPageCreate ShortcutsPageLeave
+!insertmacro MUI_PAGE_INSTFILES
+!define MUI_FINISHPAGE_RUN "$INSTDIR\jettkit.exe"
+!define MUI_FINISHPAGE_RUN_TEXT "Launch JettKit after setup"
+!insertmacro MUI_PAGE_FINISH
+
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "English"
+
+Function ShortcutsPageCreate
+  !insertmacro MUI_HEADER_TEXT "Choose your setup" "Select shortcuts for JettKit."
+  nsDialogs::Create 1018
+  Pop $0
+  ${If} $0 == error
+    Abort
+  ${EndIf}
+
+  ${NSD_CreateCheckbox} 0 12u 100% 14u "Create a desktop shortcut"
+  Pop $ChkDesktopHwnd
+  ${If} $CreateDesktop == "1"
+    ${NSD_Check} $ChkDesktopHwnd
+  ${EndIf}
+
+  ${NSD_CreateCheckbox} 0 32u 100% 14u "Add to Start menu"
+  Pop $ChkStartMenuHwnd
+  ${If} $CreateStartMenu == "1"
+    ${NSD_Check} $ChkStartMenuHwnd
+  ${EndIf}
+
+  nsDialogs::Show
+FunctionEnd
+
+Function ShortcutsPageLeave
+  ${NSD_GetState} $ChkDesktopHwnd $0
+  ${If} $0 == ${BST_CHECKED}
+    StrCpy $CreateDesktop "1"
+  ${Else}
+    StrCpy $CreateDesktop "0"
+  ${EndIf}
+
+  ${NSD_GetState} $ChkStartMenuHwnd $0
+  ${If} $0 == ${BST_CHECKED}
+    StrCpy $CreateStartMenu "1"
+  ${Else}
+    StrCpy $CreateStartMenu "0"
+  ${EndIf}
+FunctionEnd
+
+Section "Install"
+  !insertmacro WRITE_PROGRESS 10 "Preparing files…"
+  SetOutPath "$INSTDIR"
+  File "${SOURCE_DIR}\jettkit.exe"
+  File "..\..\docs\THIRD_PARTY_LICENSES.md"
+
+  !insertmacro WRITE_PROGRESS 45 "Installing media tools…"
+  SetOutPath "$INSTDIR\bin"
+  File /nonfatal "${SIDECAR_DIR}\ffmpeg.exe"
+  File /nonfatal "${SIDECAR_DIR}\ffprobe.exe"
+  File /nonfatal "${SIDECAR_DIR}\*.dll"
+  File /nonfatal "${SIDECAR_DIR}\yt-dlp.exe"
+
+  !insertmacro WRITE_PROGRESS 75 "Setting up PDF Studio…"
+  File /nonfatal "${SIDECAR_DIR}\pdfium.dll"
+  File /nonfatal "${SIDECAR_DIR}\SHA256SUMS.txt"
+
+  !insertmacro WRITE_PROGRESS 88 "Creating shortcuts…"
+  ${If} $CreateDesktop == "1"
+    CreateShortCut "$DESKTOP\JettKit.lnk" "$INSTDIR\jettkit.exe" "" "$INSTDIR\jettkit.exe" 0
+  ${EndIf}
+  ${If} $CreateStartMenu == "1"
+    CreateDirectory "$SMPROGRAMS\JettKit"
+    CreateShortCut "$SMPROGRAMS\JettKit\JettKit.lnk" "$INSTDIR\jettkit.exe" "" "$INSTDIR\jettkit.exe" 0
+    CreateShortCut "$SMPROGRAMS\JettKit\Uninstall JettKit.lnk" "$INSTDIR\Uninstall.exe"
+  ${EndIf}
+
+  !insertmacro WRITE_PROGRESS 95 "Finishing setup…"
+  WriteUninstaller "$INSTDIR\Uninstall.exe"
+
+  ; Register Add/Remove Programs (HKCU for per-user, HKLM when elevated)
+  WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\JettKit" "DisplayName" "JettKit"
+  WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\JettKit" "DisplayVersion" "${APP_VERSION}"
+  WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\JettKit" "Publisher" "Gani Abi Saputra Van Sigu (Jettt)"
+  WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\JettKit" "InstallLocation" "$INSTDIR"
+  WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\JettKit" "DisplayIcon" "$INSTDIR\jettkit.exe,0"
+  WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\JettKit" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+
+  !insertmacro WRITE_PROGRESS 100 "Completed"
+SectionEnd
+
+Section "Uninstall"
+  ; Strictly remove ONLY installed application & sidecar files.
+  ; NEVER remove %APPDATA%\com.jettt.jettkit (jettkit.db) or user output folders.
+  Delete "$DESKTOP\JettKit.lnk"
+  Delete "$SMPROGRAMS\JettKit\JettKit.lnk"
+  Delete "$SMPROGRAMS\JettKit\Uninstall JettKit.lnk"
+  RMDir "$SMPROGRAMS\JettKit"
+
+  RMDir /r "$INSTDIR\bin"
+  Delete "$INSTDIR\jettkit.exe"
+  Delete "$INSTDIR\THIRD_PARTY_LICENSES.md"
+  Delete "$INSTDIR\Uninstall.exe"
+  RMDir "$INSTDIR"
+
+  DeleteRegKey SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\JettKit"
+SectionEnd

@@ -548,19 +548,103 @@ fn parse_fraction_fps(raw: &str) -> Option<f64> {
     }
 }
 
-/// Terminates a process and its entire process tree cleanly on Windows (`taskkill /PID <pid> /T /F`
-/// without a console window).
+/// Terminates a single process immediately using native Win32 `TerminateProcess` (< 1 ms)
+/// without spawning external `taskkill.exe`.
+#[cfg(target_os = "windows")]
+fn terminate_single_pid_win32(pid: u32) {
+    const PROCESS_TERMINATE: u32 = 0x0001;
+    type HANDLE = *mut core::ffi::c_void;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn OpenProcess(dwDesiredAccess: u32, bInheritHandle: i32, dwProcessId: u32) -> HANDLE;
+        fn TerminateProcess(hProcess: HANDLE, uExitCode: u32) -> i32;
+        fn CloseHandle(hObject: HANDLE) -> i32;
+    }
+
+    unsafe {
+        let handle = OpenProcess(PROCESS_TERMINATE, 0, pid);
+        if !handle.is_null() {
+            let _ = TerminateProcess(handle, 1);
+            let _ = CloseHandle(handle);
+        }
+    }
+}
+
+/// Collects descendant PIDs of `root_pid` using Win32 `CreateToolhelp32Snapshot`
+/// so process-tree termination completes in a few milliseconds even under heavy CPU load,
+/// without spawning `taskkill.exe`.
+#[cfg(target_os = "windows")]
+fn collect_descendant_pids_win32(root_pid: u32) -> Vec<u32> {
+    const TH32CS_SNAPPROCESS: u32 = 0x0000_0002;
+    const INVALID_HANDLE_VALUE: *mut core::ffi::c_void = -1isize as *mut core::ffi::c_void;
+    type HANDLE = *mut core::ffi::c_void;
+
+    #[repr(C)]
+    struct PROCESSENTRY32W {
+        dw_size: u32,
+        cnt_usage: u32,
+        th32_process_id: u32,
+        th32_default_heap_id: usize,
+        th32_module_id: u32,
+        cnt_threads: u32,
+        th32_parent_process_id: u32,
+        pc_pri_class_base: i32,
+        dw_flags: u32,
+        sz_exe_file: [u16; 260],
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn CreateToolhelp32Snapshot(dwFlags: u32, th32ProcessID: u32) -> HANDLE;
+        fn Process32FirstW(hSnapshot: HANDLE, lppe: *mut PROCESSENTRY32W) -> i32;
+        fn Process32NextW(hSnapshot: HANDLE, lppe: *mut PROCESSENTRY32W) -> i32;
+        fn CloseHandle(hObject: HANDLE) -> i32;
+    }
+
+    let mut parent_map: Vec<(u32, u32)> = Vec::new();
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snap.is_null() || snap == INVALID_HANDLE_VALUE {
+            return Vec::new();
+        }
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dw_size = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        if Process32FirstW(snap, &mut entry) != 0 {
+            loop {
+                parent_map.push((entry.th32_process_id, entry.th32_parent_process_id));
+                if Process32NextW(snap, &mut entry) == 0 {
+                    break;
+                }
+            }
+        }
+        let _ = CloseHandle(snap);
+    }
+
+    let mut descendants = Vec::new();
+    let mut stack = vec![root_pid];
+    while let Some(parent) = stack.pop() {
+        for &(pid, ppid) in &parent_map {
+            if ppid == parent && pid != root_pid && !descendants.contains(&pid) {
+                descendants.push(pid);
+                stack.push(pid);
+            }
+        }
+    }
+    descendants
+}
+
+/// Terminates a process and its entire process tree cleanly and deterministically.
+/// On Windows, uses native Win32 Toolhelp snapshot + `TerminateProcess` instead of
+/// spawning `taskkill.exe` (which can stall >5s under high CPU contention).
 pub fn terminate_process_tree(pid: u32) {
     #[cfg(target_os = "windows")]
     {
-        let mut cmd = Command::new("taskkill");
-        cmd.creation_flags(CREATE_NO_WINDOW);
-        let _ = cmd
-            .args(["/PID", &pid.to_string(), "/T", "/F"])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+        let descendants = collect_descendant_pids_win32(pid);
+        for child_pid in descendants.into_iter().rev() {
+            terminate_single_pid_win32(child_pid);
+        }
+        terminate_single_pid_win32(pid);
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -575,8 +659,8 @@ pub fn terminate_process_tree(pid: u32) {
 
 fn kill_and_reap(child: &mut Child) {
     let pid = child.id();
-    terminate_process_tree(pid);
     let _ = child.kill();
+    terminate_process_tree(pid);
     let _ = child.wait();
 }
 
@@ -662,6 +746,8 @@ where
     // immediately even if FFmpeg has not flushed a progress line yet.
     let finished_flag = Arc::new(AtomicBool::new(false));
     let finished_clone = Arc::clone(&finished_flag);
+    let terminated_flag = Arc::new(AtomicBool::new(false));
+    let terminated_clone = Arc::clone(&terminated_flag);
     let cancel_ptr = cancel_flag as *const AtomicBool as usize;
     // Note: watcher thread is always joined before this function returns, so `cancel_flag`
     // outlives the watcher thread safely.
@@ -670,10 +756,12 @@ where
         let flag = unsafe { &*(cancel_ptr as *const AtomicBool) };
         while !finished_clone.load(Ordering::SeqCst) {
             if flag.load(Ordering::SeqCst) {
-                terminate_process_tree(pid);
+                if !terminated_clone.swap(true, Ordering::SeqCst) {
+                    terminate_process_tree(pid);
+                }
                 break;
             }
-            std::thread::sleep(Duration::from_millis(50));
+            std::thread::sleep(Duration::from_millis(20));
         }
     });
 
@@ -684,7 +772,12 @@ where
         let reader = BufReader::new(out);
         for line in reader.lines() {
             if cancel_flag.load(Ordering::SeqCst) {
-                kill_and_reap(&mut child);
+                if !terminated_flag.swap(true, Ordering::SeqCst) {
+                    kill_and_reap(&mut child);
+                } else {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                }
                 finished_flag.store(true, Ordering::SeqCst);
                 let _ = watcher_handle.join();
                 let _ = stderr_handle.join();

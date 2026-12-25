@@ -46,3 +46,5 @@ swresample-*.dll
 swscale-*.dll
 src-tauri/resources/sidecars/
 src-tauri/binaries/
+installer/hybrid/dist/
+installer/hybrid/launcher/target/

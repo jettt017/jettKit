@@ -85,14 +85,18 @@ if (-not $isSharedBuild -and ($ffmpegTotalBytes / 1MB) -gt 180) {
   Write-Warning "FFmpeg saat ini adalah build STATIC (>180 MiB). Untuk Standard Optimized Installer (<120 MB terkompresi / <350 MB terpasang), gunakan build FFmpeg shared-DLL (mis. BtbN win64-gpl-shared atau gyan.dev essentials-shared) via parameter -FfmpegDir."
 }
 
-# 3. Validasi codec wajib v1.0 (H.264, AAC, MP3, Opus, WebP)
-Write-Host "`nMemvalidasi encoder wajib FFmpeg (H.264, AAC, MP3, Opus, WebP)..."
+# 3. Validasi seluruh codec v1.0 (H.264, H.265, VP9, AAC, MP3, Opus, FLAC, WAV, WebP) + HW acceleration
+Write-Host "`nMemvalidasi encoder wajib FFmpeg (H.264, H.265, VP9, AAC, MP3, Opus, FLAC, WAV, WebP)..."
 $encodersOutput = (& $ffmpegExe -hide_banner -encoders 2>&1) -join "`n"
 $requiredEncoders = @(
   @{ Name = 'H.264 (libx264)'; Pattern = '\blibx264\b' },
+  @{ Name = 'H.265 (libx265)'; Pattern = '\blibx265\b' },
+  @{ Name = 'VP9 (libvpx-vp9)'; Pattern = '\blibvpx-vp9\b' },
   @{ Name = 'AAC (aac)'; Pattern = '\baac\b' },
   @{ Name = 'MP3 (libmp3lame)'; Pattern = '\blibmp3lame\b' },
   @{ Name = 'Opus (libopus)'; Pattern = '\blibopus\b' },
+  @{ Name = 'FLAC (flac)'; Pattern = '\bflac\b' },
+  @{ Name = 'WAV (pcm_s16le)'; Pattern = '\bpcm_s16le\b' },
   @{ Name = 'WebP (libwebp)'; Pattern = '\blibwebp\b' }
 )
 
@@ -103,6 +107,23 @@ foreach ($enc in $requiredEncoders) {
   } else {
     Write-Host "  [MISSING] $($enc.Name)" -ForegroundColor Red
     $missingEncoders += $enc.Name
+  }
+}
+
+Write-Host "`nMemeriksa dukungan encoder Hardware Acceleration (NVENC, QSV, AMF)..."
+$hwEncoders = @(
+  @{ Name = 'NVIDIA NVENC H.264 (h264_nvenc)'; Pattern = '\bh264_nvenc\b' },
+  @{ Name = 'NVIDIA NVENC H.265 (hevc_nvenc)'; Pattern = '\bhevc_nvenc\b' },
+  @{ Name = 'Intel QSV H.264 (h264_qsv)'; Pattern = '\bh264_qsv\b' },
+  @{ Name = 'Intel QSV H.265 (hevc_qsv)'; Pattern = '\bhevc_qsv\b' },
+  @{ Name = 'AMD AMF H.264 (h264_amf)'; Pattern = '\bh264_amf\b' },
+  @{ Name = 'AMD AMF H.265 (hevc_amf)'; Pattern = '\bhevc_amf\b' }
+)
+foreach ($hw in $hwEncoders) {
+  if ($encodersOutput -match $hw.Pattern) {
+    Write-Host "  [OK] $($hw.Name)"
+  } else {
+    Write-Host "  [UNAVAILABLE] $($hw.Name)" -ForegroundColor Yellow
   }
 }
 
@@ -137,8 +158,23 @@ $stagedFiles += (Join-Path $StagingDir 'pdfium.dll')
 Copy-Item -Path $ytDlpExe -Destination (Join-Path $StagingDir 'yt-dlp.exe') -Force
 $stagedFiles += (Join-Path $StagingDir 'yt-dlp.exe')
 
+function Get-Sha256Hex([string]$filePath) {
+  $sha = [System.Security.Cryptography.SHA256]::Create()
+  try {
+    $stream = [System.IO.File]::OpenRead($filePath)
+    try {
+      $bytes = $sha.ComputeHash($stream)
+      return ([System.BitConverter]::ToString($bytes) -replace '-', '').ToLowerInvariant()
+    } finally {
+      $stream.Dispose()
+    }
+  } finally {
+    $sha.Dispose()
+  }
+}
+
 $checksumLines = foreach ($file in $stagedFiles | Sort-Object) {
-  $hash = (Get-FileHash -Path $file -Algorithm SHA256).Hash.ToLowerInvariant()
+  $hash = Get-Sha256Hex $file
   "$hash  $(Split-Path $file -Leaf)"
 }
 

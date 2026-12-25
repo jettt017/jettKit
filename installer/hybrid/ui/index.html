@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:;">
+<title>JettKit Setup</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 90% 5%,#dfedff,transparent 55%),radial-gradient(ellipse at 8% 90%,#ebe2ff,transparent 48%),#f1f3f6;min-height:100svh;display:grid;place-content:center;font:14px "Segoe UI",Arial,sans-serif;color:#16171b;user-select:none}
+main{width:min(880px,94vw);background:white;border:1px solid #fff;border-radius:21px;overflow:hidden;box-shadow:0 32px 95px #22234220,0 4px 14px #22234209,0 0 0 1px #19193710}
+header,footer,.row,label{display:flex;align-items:center;gap:10px}
+header{padding:10px 15px 10px 22px;font-weight:600;letter-spacing:-.35px}
+header img{width:25px;height:25px;object-fit:contain}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:transparent;border:0;border-radius:10px;font-weight:500;padding:10px 15px}
+button:hover:not(:disabled){background:#eff0f4}
+button:disabled{opacity:.5;cursor:not-allowed}
+button:focus-visible,input:focus-visible{outline:3px solid #7778fe;outline-offset:2px}
+#close{margin-left:auto;font:22px Arial;padding:5px 10px}
+#close:hover{color:white;background:#c42b1c}
+section{display:grid;grid-template-columns:47% 53%;min-height:430px}
+.art{margin:0 0 0 14px;border-radius:15px;background:radial-gradient(ellipse at 32% 70%,#ffdfe7,transparent 45%),radial-gradient(ellipse at 72% 30%,#c1efff,transparent 50%),linear-gradient(145deg,#f4f7fa,#ebe5ff 60%,#fafaff);display:grid;place-items:center;overflow:hidden;position:relative}
+.art img{width:93%;filter:drop-shadow(0 18px 17px #6549b31c)}
+.done img{width:55%}
+.busy img{animation:float 2s ease-in-out infinite alternate}
+@keyframes float{to{transform:translateY(-9px) rotate(2deg)}}
+article{padding:26px 11%;align-self:center;min-width:0}
+h1{font-size:clamp(40px,4.6vw,58px);line-height:1.03;letter-spacing:-.065em;margin:0;font-weight:600}
+em{font:italic 1.1em Georgia,serif;letter-spacing:-.06em}
+h2{font-size:32px;letter-spacing:-1.4px;margin:0 0 20px}
+p{color:#626570;line-height:1.58;font-size:15px;margin:20px 0 28px;max-width:330px}
+.primary{background:#16171a;color:white;padding:15px 21px;display:inline-flex;align-items:center;gap:24px;border-radius:13px;font-weight:600}
+.primary:hover:not(:disabled){background:#34353c}
+.primary:after{content:'→';font:20px/15px Arial}
+footer{padding:19px 25px;color:#717480;font-size:12px;justify-content:space-between}
+i{display:inline-block;background:#dddfe5;height:5px;width:6px;border-radius:8px;margin:2px;transition:.3s}
+i.on{background:#19191e;width:22px}
+input[type=text]{min-width:0;flex:1;border:1px solid #dedfe5;border-radius:9px;padding:11px;font-size:13px;user-select:text}
+label{margin:13px 0}
+input{accent-color:#16171a}
+input[type=checkbox]{margin:0;width:16px;height:16px}
+.row button:not(.primary){background:#f1f2f5}
+small{color:#646873;display:block;margin:9px 0 18px;font-size:12px;line-height:1.45}
+small.error{color:#b42318;font-weight:500}
+small.uac{color:#7a4f00}
+.actions{margin-top:22px;justify-content:space-between}
+dialog{border:1px solid #dddfe5;border-radius:18px;padding:26px;width:min(390px,90vw);color:inherit}
+dialog::backdrop{background:#171a2b38;backdrop-filter:blur(5px)}
+dialog button{margin:4px 0}
+progress{width:100%;accent-color:#24242b;height:13px;border-radius:8px}
+.indeterminate-bar{width:100%;height:10px;border-radius:8px;background:#e6e8ef;overflow:hidden;position:relative;display:none}
+.indeterminate-bar::after{content:"";position:absolute;inset:0 auto 0 -40%;width:40%;background:#19191e;border-radius:8px;animation:indet 1.4s ease-in-out infinite}
+@keyframes indet{0%{left:-40%}100%{left:100%}}
+#status{display:flex;justify-content:space-between;margin:10px 0 26px;font-size:13px;gap:10px}
+.error-box{background:#fef3f2;border:1px solid #fecdca;color:#912018;border-radius:11px;padding:12px 14px;font-size:13px;line-height:1.5;margin:14px 0 22px;word-break:break-word;user-select:text}
+@media(max-width:700px){body{padding:14px 0}section{display:block}.art{height:185px;margin:0 12px}.art img{width:190px}.done img{width:110px}article{padding:24px 7%}footer{padding:12px 18px}p{margin:13px 0 20px}h2{font-size:26px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.indeterminate-bar::after{left:25%;width:50%}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img id="hdrIcon" src="../../assets/icon.png" alt="">
+    <span>JettKit Setup</span>
+    <button id="close" aria-label="Close setup">×</button>
+  </header>
+  <section>
+    <div class="art" id="artPane"><img id="art" src="../../assets/welcome.webp" alt=""></div>
+    <article id="view" tabindex="-1"></article>
+  </section>
+  <footer>
+    <span id="footerMeta">Version 1.0.0 · Windows x64</span>
+    <div id="dots" aria-hidden="true"></div>
+  </footer>
+</main>
+<dialog id="modal"></dialog>
+<script>
+(() => {
+  'use strict';
+
+  const isNativeHost = Boolean(window.chrome && window.chrome.webview && window.chrome.webview.postMessage);
+  const $ = (s) => document.querySelector(s);
+  const view = $('#view');
+  const modal = $('#modal');
+  const art = $('#art');
+  const artPane = $('#artPane');
+  const iconSrc = $('#hdrIcon').src;
+  const welcomeSrc = art.src;
+
+  const state = {
+    step: 0, // 0=welcome, 1=setup, 2=installing, 3=done, 4=error, 5=cancelled
+    installPath: 'C:\\Program Files\\JettKit',
+    desktopShortcut: true,
+    startMenuShortcut: true,
+    launchAfter: true,
+    requiredMb: 320,
+    availableMb: null,
+    requiresElevation: false,
+    pathValid: true,
+    pathMessage: '320 MB required',
+    installing: false,
+    progressPercent: null,
+    progressStage: 'Preparing installer…',
+    errorMessage: '',
+    version: '1.0.0'
+  };
+
+  function postHost(action, payload) {
+    if (!isNativeHost) {
+      if (action === 'start_install') {
+        showError('Native installer host is not attached. Run JettKit-Setup.exe directly to install.');
+      }
+      return;
+    }
+    window.chrome.webview.postMessage(JSON.stringify({ action, payload: payload || {} }));
+  }
+
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+  }
+
+  function renderDots() {
+    const activeDot = state.step <= 3 ? state.step : 2;
+    $('#dots').innerHTML = [0, 1, 2, 3].map((x) => `<i class="${x === activeDot ? 'on' : ''}"></i>`).join('');
+  }
+
+  function render() {
+    modal.close();
+    art.src = state.step >= 2 ? iconSrc : welcomeSrc;
+    artPane.className = 'art ' + (state.step === 2 ? 'done busy' : state.step >= 3 ? 'done' : '');
+    renderDots();
+
+    if (state.step === 0) {
+      view.innerHTML = `
+        <h1>Welcome to<br><em>JettKit.</em></h1>
+        <p>Download, compress, and convert media and PDFs in one desktop app.</p>
+        <button class="primary" id="btnStart">Get started</button>
+      `;
+      $('#btnStart').onclick = () => {
+        state.step = 1;
+        render();
+        postHost('validate_path', { path: state.installPath });
+      };
+    } else if (state.step === 1) {
+      const spaceClass = !state.pathValid ? 'error' : (state.requiresElevation ? 'uac' : '');
+      view.innerHTML = `
+        <h2>Choose your setup</h2>
+        <label for="pathInput">Install location</label>
+        <div class="row">
+          <input type="text" id="pathInput" value="${escapeHtml(state.installPath)}" spellcheck="false" autocomplete="off">
+          <button id="btnBrowse" type="button">Browse</button>
+        </div>
+        <small id="spaceNote" class="${spaceClass}">${escapeHtml(state.pathMessage)}</small>
+        <label><input type="checkbox" id="chkDesk" ${state.desktopShortcut ? 'checked' : ''}>Create a desktop shortcut</label>
+        <label><input type="checkbox" id="chkMenu" ${state.startMenuShortcut ? 'checked' : ''}>Add to Start menu</label>
+        <div class="row actions">
+          <button id="btnBack" type="button">Back</button>
+          <button class="primary" id="btnInstall" type="button" ${state.pathValid ? '' : 'disabled'}>Install JettKit</button>
+        </div>
+      `;
+      const pathInput = $('#pathInput');
+      let debounceId = null;
+      pathInput.oninput = () => {
+        state.installPath = pathInput.value.trim();
+        clearTimeout(debounceId);
+        debounceId = setTimeout(() => {
+          postHost('validate_path', { path: state.installPath });
+        }, 180);
+      };
+      $('#chkDesk').onchange = (e) => { state.desktopShortcut = e.target.checked; };
+      $('#chkMenu').onchange = (e) => { state.startMenuShortcut = e.target.checked; };
+      $('#btnBrowse').onclick = () => postHost('browse_folder', { initialPath: state.installPath });
+      $('#btnBack').onclick = () => { state.step = 0; render(); };
+      $('#btnInstall').onclick = startInstall;
+    } else if (state.step === 2) {
+      const hasPercent = typeof state.progressPercent === 'number' && state.progressPercent >= 0 && state.progressPercent <= 100;
+      view.innerHTML = `
+        <h2>Installing JettKit</h2>
+        <progress id="progBar" max="100" value="${hasPercent ? state.progressPercent : 0}" style="display:${hasPercent ? 'block' : 'none'}" aria-label="Installation progress"></progress>
+        <div class="indeterminate-bar" id="indetBar" style="display:${hasPercent ? 'none' : 'block'}" role="progressbar" aria-label="Installing"></div>
+        <div id="status">
+          <span id="stageText">${escapeHtml(state.progressStage)}</span>
+          <b id="pctText">${hasPercent ? `${state.progressPercent}%` : 'Working…'}</b>
+        </div>
+        <button id="btnCancelInstall" type="button">Cancel</button>
+      `;
+      $('#btnCancelInstall').onclick = confirmCancel;
+    } else if (state.step === 3) {
+      view.innerHTML = `
+        <h1>All <em>set.</em></h1>
+        <p>JettKit is ready to use.</p>
+        <label><input type="checkbox" id="chkLaunch" ${state.launchAfter ? 'checked' : ''}>Launch JettKit after setup</label>
+        <br>
+        <button class="primary" id="btnFinish" type="button">${state.launchAfter ? 'Open JettKit' : 'Finish'}</button>
+      `;
+      $('#chkLaunch').onchange = (e) => {
+        state.launchAfter = e.target.checked;
+        $('#btnFinish').textContent = state.launchAfter ? 'Open JettKit' : 'Finish';
+      };
+      $('#btnFinish').onclick = () => postHost('finish_install', { launch: state.launchAfter });
+    } else if (state.step === 4) {
+      view.innerHTML = `
+        <h2>Setup could not finish</h2>
+        <div class="error-box">${escapeHtml(state.errorMessage || 'An unexpected installer error occurred.')}</div>
+        <div class="row actions">
+          <button id="btnErrBack" type="button">Back</button>
+          <button class="primary" id="btnErrClose" type="button">Close</button>
+        </div>
+      `;
+      $('#btnErrBack').onclick = () => { state.step = 1; render(); postHost('validate_path', { path: state.installPath }); };
+      $('#btnErrClose').onclick = () => postHost('close_window', {});
+    } else if (state.step === 5) {
+      view.innerHTML = `
+        <h2>Setup cancelled</h2>
+        <p>Installation was stopped and temporary setup files were cleaned up.</p>
+        <button class="primary" id="btnCloseDone" type="button">Close</button>
+      `;
+      $('#btnCloseDone').onclick = () => postHost('close_window', {});
+    }
+
+    if (state.step > 0) {
+      view.focus({ preventScroll: true });
+    }
+  }
+
+  function startInstall() {
+    const p = state.installPath.trim();
+    if (!/^[a-zA-Z]:\\[^<>:"|?*]+$/.test(p)) {
+      state.pathValid = false;
+      state.pathMessage = 'Enter a valid Windows folder, for example D:\\Apps\\JettKit.';
+      render();
+      return;
+    }
+    state.installing = true;
+    state.progressPercent = null;
+    state.progressStage = 'Verifying payload integrity (SHA-256)…';
+    state.step = 2;
+    render();
+    postHost('start_install', {
+      installPath: p,
+      desktopShortcut: Boolean(state.desktopShortcut),
+      startMenuShortcut: Boolean(state.startMenuShortcut)
+    });
+  }
+
+  function confirmCancel() {
+    if (state.step === 3 || state.step === 4 || state.step === 5) {
+      postHost('close_window', {});
+      return;
+    }
+    modal.innerHTML = `
+      <h2>Exit setup?</h2>
+      <p>${state.installing ? 'JettKit setup will stop the installer engine and clean up temporary files.' : 'JettKit setup will close without installing.'}</p>
+      <div class="row actions">
+        <button id="btnConfirmExit" type="button">Exit setup</button>
+        <button class="primary" id="btnKeepGoing" type="button">Continue</button>
+      </div>
+    `;
+    $('#btnConfirmExit').onclick = () => {
+      modal.close();
+      if (state.installing) {
+        postHost('cancel_install', {});
+      } else {
+        postHost('close_window', {});
+      }
+    };
+    $('#btnKeepGoing').onclick = () => modal.close();
+    modal.showModal();
+  }
+
+  function showError(msg) {
+    state.installing = false;
+    state.errorMessage = msg;
+    state.step = 4;
+    render();
+  }
+
+  // Strict host-to-UI IPC receiver (no simulated timers, only verified native events)
+  window.__JETTKIT_INSTALLER__ = {
+    onInit(info) {
+      if (info && info.defaultInstallPath) state.installPath = info.defaultInstallPath;
+      if (info && info.version) {
+        state.version = info.version;
+        $('#footerMeta').textContent = `Version ${info.version} · Windows x64`;
+      }
+      if (info && typeof info.requiredMb === 'number') state.requiredMb = info.requiredMb;
+      render();
+    },
+    onFolderSelected(path) {
+      if (typeof path === 'string' && path.trim()) {
+        state.installPath = path.trim();
+        if (state.step === 1) {
+          const inp = $('#pathInput');
+          if (inp) inp.value = state.installPath;
+          postHost('validate_path', { path: state.installPath });
+        }
+      }
+    },
+    onPathValidated(res) {
+      if (!res) return;
+      state.pathValid = Boolean(res.valid);
+      state.requiresElevation = Boolean(res.requiresElevation);
+      state.availableMb = typeof res.availableMb === 'number' ? res.availableMb : null;
+      state.pathMessage = res.message || `${state.requiredMb} MB required`;
+      if (state.step === 1) {
+        const note = $('#spaceNote');
+        const btn = $('#btnInstall');
+        if (note) {
+          note.textContent = state.pathMessage;
+          note.className = !state.pathValid ? 'error' : (state.requiresElevation ? 'uac' : '');
+        }
+        if (btn) btn.disabled = !state.pathValid;
+      }
+    },
+    onProgress(ev) {
+      if (!ev || state.step !== 2) return;
+      state.progressStage = ev.stage || state.progressStage;
+      state.progressPercent = (typeof ev.percent === 'number' && !ev.indeterminate) ? Math.max(0, Math.min(100, Math.round(ev.percent))) : null;
+      const hasPercent = state.progressPercent !== null;
+      const prog = $('#progBar');
+      const indet = $('#indetBar');
+      const stageEl = $('#stageText');
+      const pctEl = $('#pctText');
+      if (prog) {
+        prog.style.display = hasPercent ? 'block' : 'none';
+        if (hasPercent) prog.value = state.progressPercent;
+      }
+      if (indet) indet.style.display = hasPercent ? 'none' : 'block';
+      if (stageEl) stageEl.textContent = state.progressStage;
+      if (pctEl) pctEl.textContent = hasPercent ? `${state.progressPercent}%` : 'Working…';
+    },
+    onInstallSucceeded(info) {
+      // Success screen is ONLY shown after NSIS exits 0 and host verifies jettkit.exe
+      if (!info || !info.verified) {
+        showError('Installation completed but output verification failed.');
+        return;
+      }
+      state.installing = false;
+      state.step = 3;
+      render();
+    },
+    onInstallCancelled() {
+      state.installing = false;
+      state.step = 5;
+      render();
+    },
+    onInstallFailed(msg) {
+      showError(msg || 'NSIS installation engine reported an error.');
+    }
+  };
+
+  $('#close').onclick = confirmCancel;
+  render();
+  postHost('init', {});
+})();
+</script>
+</body>
+</html>

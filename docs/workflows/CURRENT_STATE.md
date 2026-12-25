@@ -1,6 +1,6 @@
 # Status terkini
 
-**25 Desember 2026 · Fase 7 — Evaluasi 3 Pendekatan Installer (`D009`), PoC Hybrid WebView2+NSIS (`installer/poc-hybrid/`), serta fondasi toolchain (`@tauri-apps/cli 2.13.1`) & skrip sidecar (`scripts/prepare-sidecars.ps1`) Milestone 7.2 selesai; commit lokal siap ditinjau pemilik**
+**26 Desember 2026 · Fase 7 Milestone 7.2 selesai (commit lokal siap, push setelah Milestone 7.3) — Fix flake FFmpeg cancel (`0,35s`), staging & validasi FFmpeg shared-DLL (`9/9` codec + `6/6` HW accel) + `docs/THIRD_PARTY_LICENSES.md`, serta Production Hybrid Installer (`installer/hybrid/`)**
 
 - **Fase 0 (selesai penuh · `D008`)**: Visual Studio C++ Build Tools (`18.13.2`), Rust `1.101.0`, build release Tauri v2 (`jettkit.exe` 8,35 MB, cold start 909 ms, warm 108–297 ms), dan uji nyata Rust PDF Engine (`lopdf 0.34.0`) terverifikasi.
 - **Fase 1, 1.5, 1.6 & 1.7**: UI/UX glassmorphism, Onboarding 5 langkah, Motion Design & Loading (`SplashOverlay`, `DelayedSkeleton`, `PageTransition`, `SuccessFeedback`) selesai dan tetap dipertahankan pada mode demo browser (`npm run dev`). Item review visual pemilik di `PROGRESS.md` tetap terbuka sampai dikonfirmasi pemilik.
@@ -33,10 +33,12 @@
 
 - **Fase 7 · Evaluasi 3 Pendekatan (`D009`), PoC Hybrid & Fondasi Milestone 7.2 (selesai & commit lokal · [2026-12-25-36](sessions/2026-12-25-36.md))**: Matriks perbandingan objektif 3 pendekatan installer di `D009` & `docs/PHASE_7_PLAN.md` dengan rekomendasi **Pendekatan 3 (Hybrid WebView2 UI Offline + NSIS Engine + Fallback NSIS Native)**; PoC lengkap di `installer/poc-hybrid/` (lolos audit WebView2 `v159.0.4402.78`, 0 URL remote, CSP ketat); pemasangan `@tauri-apps/cli` (`2.13.1`) + skrip `tauri` di `package.json`; pembuatan `scripts/prepare-sidecars.ps1` (deteksi FFmpeg shared-DLL vs static, validasi 5 encoder wajib H.264/AAC/MP3/Opus/WebP, `pdfium.dll`, `yt-dlp.exe`, SHA-256) + pengamanan `.gitignore`. Lulus `npm run build` (`4,29s`), PoC check, dan validasi sidecar.
 
+- **Fase 7 · Milestone 7.2 (selesai & commit lokal · [2026-12-26-01](sessions/2026-12-26-01.md))**: Perbaikan akar masalah timing flake `cancel_mid_ffmpeg_terminates_cleanly_without_orphan_or_temp_file` (mengganti `taskkill.exe` dengan Win32 native `CreateToolhelp32Snapshot` + `TerminateProcess` + deduplikasi `AtomicBool`, waktu turun dari `>5s` ke `0,35s`); staging & validasi FFmpeg shared-DLL (`BtbN win64-gpl-shared`, `193,35 MiB`, 9/9 codec + 6/6 HW accel `[OK]`, `SHA256SUMS.txt`) + audit lisensi `docs/THIRD_PARTY_LICENSES.md`; implementasi Production Hybrid Installer (`installer/hybrid/`: UI offline aset resmi tanpa placeholder `JK` & tanpa simulated timer, Rust launcher unelevated dengan SHA-256 payload check, validasi path/disk/IPC ketat, privilege separation UAC, & fallback NSIS Native, serta `jettkit-installer.nsi`). Lulus `cargo test` 100%, `build-hybrid-installer.ps1` (4/4 launcher tests + security audit), dan `npm run build` (`3,47s`).
+
 ## Langkah berikutnya
 
-1. Review pemilik atas matriks `D009` dan PoC `installer/poc-hybrid/jettkit-hybrid-poc.html`.
-2. Lanjut **Milestone 7.2** (tahap build): siapkan build FFmpeg shared-DLL via `scripts/prepare-sidecars.ps1`, pasang NSIS (`makensis`), integrasikan installer final, serta bangun & uji installer NSIS `.exe`.
+1. Lanjut **Milestone 7.3**: pasang NSIS (`makensis`), kompilasi installer `.exe` produksi, dan jalankan matriks uji mesin bersih Windows 10/11 x64 (WebView2 tersedia/absen, offline, upgrade, uninstall).
+2. Setelah Milestone 7.3 lulus, lakukan push ke remote.
 
-**Sesi terakhir** [Fase 7 Evaluasi 3 Pendekatan (D009), PoC Hybrid & Fondasi M7.2](sessions/2026-12-25-36.md)  
+**Sesi terakhir** [Fase 7 Milestone 7.2 — Fix Flake, Sidecar Shared-DLL & Production Hybrid Installer](sessions/2026-12-26-01.md)  
 **Checklist** [PROGRESS.md](PROGRESS.md)
