@@ -1,15 +1,21 @@
 use std::collections::BTreeMap;
+use std::fs;
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::engines::ffmpeg::get_ffmpeg_binaries;
-use crate::files::validate_output_dir;
+use crate::engines::ffmpeg::{
+    get_ffmpeg_binaries, probe_media_with_binary, terminate_process_tree, ActiveProcessRegistry,
+    FfmpegBinaries,
+};
+use crate::files::{resolve_non_colliding_path, validate_output_dir};
 
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
@@ -66,6 +72,10 @@ pub enum DownloaderError {
     Timeout(String),
     #[error("Metadata parse error: {0}")]
     ParseError(String),
+    #[error("Output validation failed: {0}")]
+    ValidationFailed(String),
+    #[error("Download process failed: {0}")]
+    ProcessError(String),
     #[error("Operation cancelled")]
     Cancelled,
 }
@@ -81,6 +91,8 @@ impl DownloaderError {
             Self::InvalidOutputPath(_) => "invalid_output_path",
             Self::Timeout(_) => "timeout",
             Self::ParseError(_) => "parse_error",
+            Self::ValidationFailed(_) => "validation_failed",
+            Self::ProcessError(_) => "process_error",
             Self::Cancelled => "cancelled",
         }
     }
@@ -1102,4 +1114,838 @@ pub fn analyze_url_with_binary(
             }
         }
     }
+}
+
+// ============================================================================
+// Milestone 5.2 — Media Download Engine, FFmpeg Merge, Progress & Cancellation
+// ============================================================================
+
+const PROGRESS_THROTTLE_MS: u64 = 150;
+const DOWNLOAD_PROGRESS_PREFIX: &str = "JETTKIT_DL|";
+const POSTPROCESS_PROGRESS_PREFIX: &str = "JETTKIT_PP|";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DownloadMediaMode {
+    Video,
+    AudioOnly,
+}
+
+impl Default for DownloadMediaMode {
+    fn default() -> Self {
+        Self::Video
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AudioOutputFormat {
+    Mp3,
+    M4a,
+    Opus,
+}
+
+impl Default for AudioOutputFormat {
+    fn default() -> Self {
+        Self::Mp3
+    }
+}
+
+impl AudioOutputFormat {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Mp3 => "mp3",
+            Self::M4a => "m4a",
+            Self::Opus => "opus",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DownloadStage {
+    Preparing,
+    Downloading,
+    Merging,
+    Validating,
+    Completed,
+}
+
+impl DownloadStage {
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::Preparing => "Preparing download",
+            Self::Downloading => "Downloading media",
+            Self::Merging => "Merging streams",
+            Self::Validating => "Validating output",
+            Self::Completed => "Completed",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadMediaOptions {
+    pub url: String,
+    pub output_dir: PathBuf,
+    #[serde(default)]
+    pub mode: DownloadMediaMode,
+    #[serde(default = "default_quality_preset")]
+    pub quality: QualityPresetId,
+    #[serde(default)]
+    pub audio_format: AudioOutputFormat,
+    #[serde(default)]
+    pub custom_filename: Option<String>,
+}
+
+fn default_quality_preset() -> QualityPresetId {
+    QualityPresetId::BestAvailable
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadProgressUpdate {
+    pub stage: DownloadStage,
+    pub stage_label: String,
+    pub progress: Option<u8>,
+    pub downloaded_bytes: Option<u64>,
+    pub total_bytes: Option<u64>,
+    pub speed_bytes_per_sec: Option<f64>,
+    pub eta_sec: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadMediaResult {
+    pub output_path: PathBuf,
+    pub file_name: String,
+    pub size_bytes: u64,
+    pub duration_sec: Option<f64>,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub video_codec: Option<String>,
+    pub audio_codec: Option<String>,
+    pub sanitized_url: String,
+    pub platform: SupportedPlatform,
+    pub elapsed_ms: u64,
+}
+
+/// Sanitizes a user-supplied custom filename stem so it is safe on Windows,
+/// cannot escape the target directory, and never uses reserved device names.
+pub fn sanitize_custom_filename(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return "download".to_string();
+    }
+
+    // Strip any directory components if the user pasted a path-like string
+    let leaf = trimmed
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(trimmed)
+        .trim();
+
+    // Remove control chars and replace Windows-forbidden filename characters
+    let mut cleaned: String = leaf
+        .chars()
+        .filter(|c| !c.is_control())
+        .map(|c| match c {
+            '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => '_',
+            _ => c,
+        })
+        .collect();
+
+    // Collapse repeated underscores/whitespace and trim trailing dots/spaces (Windows rule)
+    while cleaned.contains("..") {
+        cleaned = cleaned.replace("..", ".");
+    }
+    let cleaned = cleaned.trim().trim_matches(['.', ' ']).to_string();
+
+    if cleaned.is_empty() {
+        return "download".to_string();
+    }
+
+    // Enforce safe max stem length (120 chars)
+    let mut truncated: String = cleaned.chars().take(120).collect();
+    truncated = truncated.trim_end_matches(['.', ' ']).to_string();
+    if truncated.is_empty() {
+        return "download".to_string();
+    }
+
+    let upper = truncated.to_ascii_uppercase();
+    let is_windows_reserved = matches!(
+        upper.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    );
+
+    if is_windows_reserved {
+        format!("{}_file", truncated)
+    } else {
+        truncated
+    }
+}
+
+/// Builds the `yt-dlp` format selector string for the requested mode and quality.
+/// Video defaults to MP4 (H.264 + AAC when available) and falls back cleanly.
+pub fn build_format_selector(
+    mode: DownloadMediaMode,
+    quality: QualityPresetId,
+    ffmpeg_available: bool,
+) -> String {
+    match mode {
+        DownloadMediaMode::AudioOnly => "ba/b".to_string(),
+        DownloadMediaMode::Video => {
+            if let Some(h) = quality.target_height() {
+                if ffmpeg_available {
+                    format!(
+                        "bv*[height<={h}][vcodec^=avc1]+ba[acodec^=mp4a]/bv*[height<={h}][ext=mp4]+ba[ext=m4a]/bv*[height<={h}]+ba/b[height<={h}][ext=mp4]/b[height<={h}]"
+                    )
+                } else {
+                    format!("b[height<={h}][ext=mp4]/b[height<={h}]")
+                }
+            } else if ffmpeg_available {
+                "bv*[vcodec^=avc1]+ba[acodec^=mp4a]/bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b[ext=mp4]/b"
+                    .to_string()
+            } else {
+                "b[ext=mp4]/b".to_string()
+            }
+        }
+    }
+}
+
+/// Builds the exact `yt-dlp` argument vector (no shell, no user-controlled raw flags,
+/// no browser cookies, reusing Phase 3 FFmpeg via `--ffmpeg-location`).
+pub fn build_download_args(
+    validated_url: &ValidatedUrl,
+    options: &DownloadMediaOptions,
+    temp_dir: &Path,
+    ffmpeg_bins: Option<&FfmpegBinaries>,
+) -> Result<Vec<String>, DownloaderError> {
+    let ffmpeg_available = ffmpeg_bins.is_some();
+    if options.mode == DownloadMediaMode::AudioOnly && !ffmpeg_available {
+        return Err(DownloaderError::EngineUnavailable(
+            "FFmpeg lokal tidak ditemukan untuk ekstraksi audio (MP3/M4A/Opus).".to_string(),
+        ));
+    }
+
+    let output_template = temp_dir.join("media.%(ext)s");
+    let format_selector = build_format_selector(options.mode, options.quality, ffmpeg_available);
+
+    let mut args = vec![
+        "--ignore-config".to_string(),
+        "--no-cookies-from-browser".to_string(),
+        "--no-playlist".to_string(),
+        "--no-warnings".to_string(),
+        "--newline".to_string(),
+        "--socket-timeout".to_string(),
+        "15".to_string(),
+        "--retries".to_string(),
+        "3".to_string(),
+        "--fragment-retries".to_string(),
+        "3".to_string(),
+        "--progress-template".to_string(),
+        format!(
+            "download:{}%(progress.status)s|%(progress._percent_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s",
+            DOWNLOAD_PROGRESS_PREFIX
+        ),
+        "--progress-template".to_string(),
+        format!(
+            "postprocess:{}%(progress.status)s|%(progress.postprocessor)s",
+            POSTPROCESS_PROGRESS_PREFIX
+        ),
+        "-f".to_string(),
+        format_selector,
+        "-o".to_string(),
+        output_template.display().to_string(),
+    ];
+
+    if let Some(bins) = ffmpeg_bins {
+        if let Some(ffmpeg_dir) = bins.ffmpeg_path.parent() {
+            args.push("--ffmpeg-location".to_string());
+            args.push(ffmpeg_dir.display().to_string());
+        }
+    }
+
+    match options.mode {
+        DownloadMediaMode::Video => {
+            if ffmpeg_available {
+                args.push("--merge-output-format".to_string());
+                args.push("mp4".to_string());
+            }
+        }
+        DownloadMediaMode::AudioOnly => {
+            args.push("-x".to_string());
+            args.push("--audio-format".to_string());
+            args.push(options.audio_format.as_str().to_string());
+            args.push("--audio-quality".to_string());
+            args.push("0".to_string());
+        }
+    }
+
+    args.push("--".to_string());
+    args.push(validated_url.raw_url.clone());
+
+    Ok(args)
+}
+
+fn parse_optional_u64(raw: &str) -> Option<u64> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("NA") || trimmed.eq_ignore_ascii_case("none")
+    {
+        return None;
+    }
+    trimmed.parse::<f64>().ok().and_then(|v| {
+        if v.is_finite() && v >= 0.0 {
+            Some(v.round() as u64)
+        } else {
+            None
+        }
+    })
+}
+
+fn parse_optional_f64(raw: &str) -> Option<f64> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("NA") || trimmed.eq_ignore_ascii_case("none")
+    {
+        return None;
+    }
+    trimmed.parse::<f64>().ok().filter(|v| v.is_finite() && *v >= 0.0)
+}
+
+fn parse_optional_u32(raw: &str) -> Option<u32> {
+    parse_optional_f64(raw).map(|v| v.round() as u32)
+}
+
+fn parse_percent_str(raw: &str) -> Option<u8> {
+    let cleaned = raw.trim().trim_end_matches('%').trim();
+    let val = cleaned.parse::<f64>().ok()?;
+    if !val.is_finite() {
+        return None;
+    }
+    Some(val.clamp(0.0, 100.0).round() as u8)
+}
+
+/// Parses a single stdout line from `yt-dlp` into a structured `DownloadProgressUpdate`.
+/// Supports JettKit's structured `--progress-template` lines as well as standard `[Merger]` /
+/// `[ExtractAudio]` stage markers.
+pub fn parse_yt_dlp_progress_line(line: &str) -> Option<DownloadProgressUpdate> {
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    if let Some(rest) = trimmed.strip_prefix(DOWNLOAD_PROGRESS_PREFIX) {
+        let parts: Vec<&str> = rest.split('|').collect();
+        if parts.len() >= 7 {
+            let status = parts[0].trim();
+            let pct = parse_percent_str(parts[1]);
+            let downloaded = parse_optional_u64(parts[2]);
+            let total = parse_optional_u64(parts[3]).or_else(|| parse_optional_u64(parts[4]));
+            let speed = parse_optional_f64(parts[5]);
+            let eta = parse_optional_u32(parts[6]);
+
+            let computed_pct = pct.or_else(|| match (downloaded, total) {
+                (Some(d), Some(t)) if t > 0 => {
+                    Some(((d as f64 / t as f64) * 100.0).clamp(0.0, 100.0).round() as u8)
+                }
+                _ => None,
+            });
+
+            if status.eq_ignore_ascii_case("finished") {
+                return Some(DownloadProgressUpdate {
+                    stage: DownloadStage::Downloading,
+                    stage_label: "Download finished, preparing merge".to_string(),
+                    progress: Some(95),
+                    downloaded_bytes: downloaded.or(total),
+                    total_bytes: total.or(downloaded),
+                    speed_bytes_per_sec: speed,
+                    eta_sec: Some(0),
+                });
+            }
+
+            // Scale download progress into 0..=92 so merging (95%) and validating (98%) have clear headroom
+            let scaled_pct = computed_pct.map(|p| ((p as f64) * 0.92).round() as u8);
+            return Some(DownloadProgressUpdate {
+                stage: DownloadStage::Downloading,
+                stage_label: DownloadStage::Downloading.label().to_string(),
+                progress: scaled_pct,
+                downloaded_bytes: downloaded,
+                total_bytes: total,
+                speed_bytes_per_sec: speed,
+                eta_sec: eta,
+            });
+        }
+    }
+
+    if let Some(rest) = trimmed.strip_prefix(POSTPROCESS_PROGRESS_PREFIX) {
+        let parts: Vec<&str> = rest.split('|').collect();
+        let status = parts.first().copied().unwrap_or("").trim();
+        let stage_label = if status.eq_ignore_ascii_case("finished") {
+            "Merge completed".to_string()
+        } else {
+            DownloadStage::Merging.label().to_string()
+        };
+        return Some(DownloadProgressUpdate {
+            stage: DownloadStage::Merging,
+            stage_label,
+            progress: Some(96),
+            downloaded_bytes: None,
+            total_bytes: None,
+            speed_bytes_per_sec: None,
+            eta_sec: Some(0),
+        });
+    }
+
+    if trimmed.starts_with("[Merger]")
+        || trimmed.starts_with("[ExtractAudio]")
+        || trimmed.starts_with("[Fixup")
+    {
+        return Some(DownloadProgressUpdate {
+            stage: DownloadStage::Merging,
+            stage_label: DownloadStage::Merging.label().to_string(),
+            progress: Some(95),
+            downloaded_bytes: None,
+            total_bytes: None,
+            speed_bytes_per_sec: None,
+            eta_sec: Some(0),
+        });
+    }
+
+    None
+}
+
+fn temp_download_dir(output_dir: &Path, job_id: &str) -> PathBuf {
+    let safe_id: String = job_id
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let suffix = if safe_id.is_empty() {
+        uuid::Uuid::new_v4().to_string()
+    } else {
+        safe_id
+    };
+    output_dir.join(format!(".jettkit-dl-tmp-{}", suffix))
+}
+
+fn cleanup_temp_dir(dir: &Path) {
+    if dir.exists() {
+        let _ = fs::remove_dir_all(dir);
+    }
+}
+
+fn is_temp_artifact_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.ends_with(".part")
+        || lower.ends_with(".ytdl")
+        || lower.ends_with(".temp")
+        || lower.contains(".part-frag")
+}
+
+fn locate_downloaded_file(temp_dir: &Path) -> Result<PathBuf, DownloaderError> {
+    let entries = fs::read_dir(temp_dir).map_err(|e| {
+        DownloaderError::ProcessError(format!("Failed to inspect temporary download folder: {}", e))
+    })?;
+
+    let mut candidates: Vec<(PathBuf, u64)> = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if is_temp_artifact_name(name) {
+            continue;
+        }
+        let size = entry.metadata().map(|m| m.len()).unwrap_or(0);
+        if size > 0 {
+            candidates.push((path, size));
+        }
+    }
+
+    candidates.sort_by(|a, b| b.1.cmp(&a.1));
+    candidates
+        .into_iter()
+        .next()
+        .map(|(p, _)| p)
+        .ok_or_else(|| {
+            DownloaderError::ValidationFailed(
+                "No valid media output file was produced by yt-dlp.".to_string(),
+            )
+        })
+}
+
+/// Downloads media from a validated public URL using local `yt-dlp` and Phase 3 FFmpeg.
+pub fn download_media<F>(
+    job_id: &str,
+    options: &DownloadMediaOptions,
+    cancel_flag: &AtomicBool,
+    registry: Option<&ActiveProcessRegistry>,
+    on_progress: F,
+) -> Result<DownloadMediaResult, DownloaderError>
+where
+    F: FnMut(DownloadProgressUpdate),
+{
+    download_media_with_binaries(
+        job_id,
+        options,
+        get_yt_dlp_binary(),
+        get_ffmpeg_binaries(),
+        cancel_flag,
+        registry,
+        on_progress,
+    )
+}
+
+/// Testable entry point for `download_media` allowing explicit binary injection.
+#[allow(clippy::too_many_arguments)]
+pub fn download_media_with_binaries<F>(
+    job_id: &str,
+    options: &DownloadMediaOptions,
+    yt_dlp_bin: Option<&YtDlpBinary>,
+    ffmpeg_bins: Option<&FfmpegBinaries>,
+    cancel_flag: &AtomicBool,
+    registry: Option<&ActiveProcessRegistry>,
+    mut on_progress: F,
+) -> Result<DownloadMediaResult, DownloaderError>
+where
+    F: FnMut(DownloadProgressUpdate),
+{
+    let started = Instant::now();
+    let validated = validate_and_sanitize_url(&options.url)?;
+    let output_dir = validate_download_output_dir(&options.output_dir)?;
+
+    let bin = yt_dlp_bin.ok_or_else(|| {
+        DownloaderError::EngineUnavailable(
+            "Mesin yt-dlp belum ditemukan (cek YT_DLP_PATH, folder bin/, atau PATH Windows). Fitur lokal tetap dapat digunakan.".to_string(),
+        )
+    })?;
+
+    if cancel_flag.load(Ordering::Relaxed) {
+        return Err(DownloaderError::Cancelled);
+    }
+
+    let temp_dir = temp_download_dir(&output_dir, job_id);
+    cleanup_temp_dir(&temp_dir);
+    fs::create_dir_all(&temp_dir).map_err(|e| {
+        DownloaderError::InvalidOutputPath(format!(
+            "Failed to create temporary download directory: {}",
+            e
+        ))
+    })?;
+
+    let args = match build_download_args(&validated, options, &temp_dir, ffmpeg_bins) {
+        Ok(a) => a,
+        Err(e) => {
+            cleanup_temp_dir(&temp_dir);
+            return Err(e);
+        }
+    };
+
+    on_progress(DownloadProgressUpdate {
+        stage: DownloadStage::Preparing,
+        stage_label: DownloadStage::Preparing.label().to_string(),
+        progress: Some(0),
+        downloaded_bytes: None,
+        total_bytes: None,
+        speed_bytes_per_sec: None,
+        eta_sec: None,
+    });
+
+    let mut cmd = Command::new(&bin.path);
+    cmd.args(&args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    configure_no_window(&mut cmd);
+
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
+        Err(e) => {
+            cleanup_temp_dir(&temp_dir);
+            return Err(DownloaderError::EngineUnavailable(format!(
+                "Failed to launch yt-dlp: {}",
+                e
+            )));
+        }
+    };
+
+    let pid = child.id();
+    if let Some(reg) = registry {
+        reg.register(job_id, pid);
+    }
+
+    let (progress_tx, progress_rx) = mpsc::channel::<DownloadProgressUpdate>();
+    let stdout_handle = child.stdout.take().map(|stdout| {
+        std::thread::spawn(move || {
+            let reader = BufReader::new(stdout);
+            for line in reader.lines().map_while(Result::ok) {
+                if let Some(update) = parse_yt_dlp_progress_line(&line) {
+                    let _ = progress_tx.send(update);
+                }
+            }
+        })
+    });
+
+    let stderr_handle = child.stderr.take().map(|stderr| {
+        std::thread::spawn(move || {
+            let reader = BufReader::new(stderr);
+            let mut collected = String::new();
+            for line in reader.lines().map_while(Result::ok) {
+                if collected.len() < 8192 {
+                    if !collected.is_empty() {
+                        collected.push('\n');
+                    }
+                    collected.push_str(&line);
+                }
+            }
+            collected
+        })
+    });
+
+    let mut last_emit = Instant::now() - Duration::from_millis(PROGRESS_THROTTLE_MS);
+    let mut last_stage = DownloadStage::Preparing;
+    let mut cancelled = false;
+    let mut exit_status = None;
+
+    loop {
+        while let Ok(update) = progress_rx.try_recv() {
+            let stage_changed = update.stage != last_stage;
+            if stage_changed || last_emit.elapsed() >= Duration::from_millis(PROGRESS_THROTTLE_MS) {
+                last_stage = update.stage;
+                last_emit = Instant::now();
+                on_progress(update);
+            }
+        }
+
+        if cancel_flag.load(Ordering::Relaxed) {
+            cancelled = true;
+            terminate_process_tree(pid);
+            let _ = child.kill();
+            let _ = child.wait();
+            break;
+        }
+
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                exit_status = Some(status);
+                break;
+            }
+            Ok(None) => {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(e) => {
+                terminate_process_tree(pid);
+                let _ = child.kill();
+                let _ = child.wait();
+                if let Some(reg) = registry {
+                    reg.unregister(job_id);
+                }
+                if let Some(h) = stdout_handle {
+                    let _ = h.join();
+                }
+                if let Some(h) = stderr_handle {
+                    let _ = h.join();
+                }
+                cleanup_temp_dir(&temp_dir);
+                return Err(DownloaderError::ProcessError(format!(
+                    "Failed to monitor yt-dlp process: {}",
+                    e
+                )));
+            }
+        }
+    }
+
+    if let Some(reg) = registry {
+        reg.unregister(job_id);
+    }
+
+    if let Some(h) = stdout_handle {
+        let _ = h.join();
+    }
+    while let Ok(update) = progress_rx.try_recv() {
+        if !cancelled {
+            on_progress(update);
+        }
+    }
+    let stderr_text = stderr_handle
+        .and_then(|h| h.join().ok())
+        .unwrap_or_default();
+
+    if cancelled || cancel_flag.load(Ordering::Relaxed) {
+        cleanup_temp_dir(&temp_dir);
+        return Err(DownloaderError::Cancelled);
+    }
+
+    let status = match exit_status {
+        Some(s) => s,
+        None => {
+            cleanup_temp_dir(&temp_dir);
+            return Err(DownloaderError::ProcessError(
+                "yt-dlp exited unexpectedly without status.".to_string(),
+            ));
+        }
+    };
+
+    if !status.success() {
+        cleanup_temp_dir(&temp_dir);
+        return Err(classify_yt_dlp_stderr(&stderr_text));
+    }
+
+    // Stage: Validating output via FFprobe before atomic rename
+    on_progress(DownloadProgressUpdate {
+        stage: DownloadStage::Validating,
+        stage_label: DownloadStage::Validating.label().to_string(),
+        progress: Some(98),
+        downloaded_bytes: None,
+        total_bytes: None,
+        speed_bytes_per_sec: None,
+        eta_sec: Some(0),
+    });
+
+    let produced_file = match locate_downloaded_file(&temp_dir) {
+        Ok(f) => f,
+        Err(e) => {
+            cleanup_temp_dir(&temp_dir);
+            return Err(e);
+        }
+    };
+
+    let (size_bytes, duration_sec, width, height, video_codec, audio_codec) =
+        if let Some(bins) = ffmpeg_bins {
+            let probe = match probe_media_with_binary(&bins.ffprobe_path, &produced_file) {
+                Ok(p) => p,
+                Err(e) => {
+                    cleanup_temp_dir(&temp_dir);
+                    return Err(DownloaderError::ValidationFailed(format!(
+                        "FFprobe validation failed: {}",
+                        e
+                    )));
+                }
+            };
+
+            if probe.size_bytes == 0 {
+                cleanup_temp_dir(&temp_dir);
+                return Err(DownloaderError::ValidationFailed(
+                    "Downloaded file is empty (0 bytes).".to_string(),
+                ));
+            }
+            if options.mode == DownloadMediaMode::Video && !probe.has_video {
+                cleanup_temp_dir(&temp_dir);
+                return Err(DownloaderError::ValidationFailed(
+                    "Downloaded video output does not contain a valid video stream.".to_string(),
+                ));
+            }
+            if options.mode == DownloadMediaMode::AudioOnly && !probe.has_audio {
+                cleanup_temp_dir(&temp_dir);
+                return Err(DownloaderError::ValidationFailed(
+                    "Downloaded audio output does not contain a valid audio stream.".to_string(),
+                ));
+            }
+
+            (
+                probe.size_bytes,
+                probe.duration_sec,
+                probe.width,
+                probe.height,
+                probe.video_codec,
+                probe.audio_codec,
+            )
+        } else {
+            let meta = match fs::metadata(&produced_file) {
+                Ok(m) if m.len() > 0 => m,
+                _ => {
+                    cleanup_temp_dir(&temp_dir);
+                    return Err(DownloaderError::ValidationFailed(
+                        "Downloaded file is empty or unreadable.".to_string(),
+                    ));
+                }
+            };
+            (meta.len(), None, None, None, None, None)
+        };
+
+    // Resolve collision-safe final path & atomically move out of temp_dir
+    let final_ext = produced_file
+        .extension()
+        .and_then(|e| e.to_str())
+        .filter(|e| !e.trim().is_empty())
+        .unwrap_or(match options.mode {
+            DownloadMediaMode::Video => "mp4",
+            DownloadMediaMode::AudioOnly => options.audio_format.as_str(),
+        });
+
+    let stem = options
+        .custom_filename
+        .as_deref()
+        .map(sanitize_custom_filename)
+        .unwrap_or_else(|| "download".to_string());
+
+    let final_path = resolve_non_colliding_path(&output_dir, &stem, final_ext);
+    if let Err(e) = fs::rename(&produced_file, &final_path) {
+        cleanup_temp_dir(&temp_dir);
+        return Err(DownloaderError::InvalidOutputPath(format!(
+            "Failed to move validated output to destination: {}",
+            e
+        )));
+    }
+
+    cleanup_temp_dir(&temp_dir);
+
+    let file_name = final_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("download")
+        .to_string();
+
+    on_progress(DownloadProgressUpdate {
+        stage: DownloadStage::Completed,
+        stage_label: DownloadStage::Completed.label().to_string(),
+        progress: Some(100),
+        downloaded_bytes: Some(size_bytes),
+        total_bytes: Some(size_bytes),
+        speed_bytes_per_sec: None,
+        eta_sec: Some(0),
+    });
+
+    Ok(DownloadMediaResult {
+        output_path: final_path,
+        file_name,
+        size_bytes,
+        duration_sec,
+        width,
+        height,
+        video_codec,
+        audio_codec,
+        sanitized_url: validated.sanitized_url,
+        platform: validated.platform,
+        elapsed_ms: started.elapsed().as_millis() as u64,
+    })
 }

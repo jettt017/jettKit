@@ -1,6 +1,6 @@
 # Status terkini
 
-**25 Desember 2026 · Fase 5 Milestone 5.1 (Fondasi `engines/downloader.rs`) selesai & terverifikasi — siap lanjut ke Milestone 5.2**
+**25 Desember 2026 · Fase 5 Milestone 5.2 (Engine `download_media`, Merge FFmpeg, Progres & Clean Cancellation) selesai & terverifikasi — siap lanjut ke Milestone 5.3**
 
 - **Fase 0 (selesai penuh · `D008`)**: Visual Studio C++ Build Tools (`18.13.2`), Rust `1.101.0`, build release Tauri v2 (`jettkit.exe` 8,35 MB, cold start 909 ms, warm 108–297 ms), dan uji nyata Rust PDF Engine (`lopdf 0.34.0`) terverifikasi.
 - **Fase 1, 1.5, 1.6 & 1.7**: UI/UX glassmorphism, Onboarding 5 langkah, Motion Design & Loading (`SplashOverlay`, `DelayedSkeleton`, `PageTransition`, `SuccessFeedback`) selesai dan tetap dipertahankan pada mode demo browser (`npm run dev`). Item review visual pemilik di `PROGRESS.md` tetap terbuka sampai dikonfirmasi pemilik.
@@ -18,11 +18,12 @@
 - **Fase 4 · Milestone 4.5 (selesai & terverifikasi · [2026-12-25-23](sessions/2026-12-25-23.md))**: Final audit, requirement checklist lengkap (12 kelompok / 10 ketentuan pemilik) dengan bukti file & test aktual, benchmark nyata (`src-tauri/tests/phase4_benchmark.rs`), full regression `cargo test` (`48/48`), `npm run build` (`4,01s`), dan `cargo build --release` (`jettkit.exe` 14,36 MiB; cold start 1.405 ms; warm start 110–111 ms; idle RAM main 27,3 MiB / total + WebView2 340–343 MiB; idle CPU 0,00%; peak RAM benchmark PDF 31,19 MiB; kompresi hemat 96,99%–98,62%).
 - **Fase 4.6 · Real-World Validation & PDFium Integration Audit (selesai, terverifikasi & dipush · [2026-12-25-24](sessions/2026-12-25-24.md))**: Pemasangan `pdfium.dll` resmi (`bblanchon/pdfium-binaries` `chromium/8230`, `7,51 MiB`) di `D:\tools\pdfium\pdfium.dll` + pengecualian `.gitignore`; verifikasi nyata PDFium aktif (thumbnail 240px `47 ms`/cached `0 ms`, zoom 1024px, PDF→PNG/JPEG/WebP, DPI 72/150/300, bounded LRU cache, clean cancel mid-render); benchmark 5 dokumen representatif (laporan 120p hemat 6,91%, scan 10p hemat 88,36%, foto 12p hemat 96,87%, tabel+font 8p hemat 36,91%, sudah dikompresi 4p `kept_source_copy=true`); investigasi startup 7× (`median 108 ms`, warm `106,5 ms` stdev `7,2 ms`, lonjakan 1.405 ms M4.5 terkonfirmasi anomali AV scan awal); RAM idle total + WebView2 `337,77 MiB`, Peak RAM PDF 120p `36,60 MiB`; full regression `cargo test` (`48/48` + `2/2` audit PDFium), `npm run build`, `cargo build --release`, dan penyusunan [docs/PHASE_5_PLAN.md](../PHASE_5_PLAN.md).
 - **Fase 5 · Milestone 5.1 (selesai & terverifikasi · [2026-12-25-25](sessions/2026-12-25-25.md))**: Fondasi `engines/downloader.rs` (deteksi lazy `yt-dlp` via `YT_DLP_PATH`/local `bin/`/`PATH` tanpa commit binary ke Git, reuse FFmpeg Phase 3, `Command::new` tanpa shell + `--ignore-config` + `--no-cookies-from-browser`, validasi HTTPS/allowlist domain YouTube/TikTok/Instagram/redirect/output path, sanitasi query sensitif, error taxonomy terpisah, parser metadata & kualitas stream aktual hanya menampilkan kualitas tersedia, serta integrasi `get_capabilities`). Lulus full regression `cargo test` (`55/55`: 7 baru + 48 regresi) dan `npm run build` (`3,07s`).
+- **Fase 5 · Milestone 5.2 (selesai & terverifikasi · [2026-12-25-26](sessions/2026-12-25-26.md))**: Engine `download_media` di `engines/downloader.rs` (format video default MP4 H.264 + AAC dengan merge FFmpeg Phase 3 via `--ffmpeg-location`, audio default MP3 + pilihan M4A/Opus, sanitasi custom filename + collision-safe atomic output, parser real-time speed/progress/ETA + throttling 150 ms, integrasi `ActiveProcessRegistry` untuk clean cancellation process tree + pembersihan `.jettkit-dl-tmp-*`/`.part`, validasi akhir FFprobe, error taxonomy terstruktur tanpa cookie/token di output/log). Lulus full regression `cargo test` (`62/62`: 7 baru + 55 regresi) dan `npm run build` (`3,24s`).
 
 ## Langkah berikutnya
 
-1. Implementasi **Fase 5 · Milestone 5.2** (engine `download_media`, merge FFmpeg lokal, progress real-time, clean cancellation process tree & `.part`/temp cleanup, validasi FFprobe, atomic rename).
-2. Lanjutkan bertahap ke Milestone 5.3 dan 5.4 dengan regression test & commit lokal terpisah per milestone.
+1. Implementasi **Fase 5 · Milestone 5.3** (integrasi `jobs/mod.rs`, `commands/mod.rs`, `tauriAdapter.ts`, `demoAdapter.ts`, `DownloaderView.tsx`, dan alur Paste URL di `HomeView.tsx`).
+2. Lanjutkan ke Milestone 5.4 (uji matriks per platform, edge cases jaringan & audit Fase 5).
 
-**Sesi terakhir** [Fase 5 · Milestone 5.1 (Fondasi `engines/downloader.rs`)](sessions/2026-12-25-25.md)  
+**Sesi terakhir** [Fase 5 · Milestone 5.2 (Engine `download_media` & Clean Cancellation)](sessions/2026-12-25-26.md)  
 **Checklist** [PROGRESS.md](PROGRESS.md)
