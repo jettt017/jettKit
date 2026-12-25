@@ -1,6 +1,6 @@
 # Status terkini
 
-**25 Desember 2026 · Fase 7 dimulai — Analisis Kelayakan Teknis (`D009`) & Milestone 7.1 (Integrasi Application Icon Multi-Size & Fondasi Bundle Tauri v2) selesai dan terverifikasi; commit lokal siap ditinjau pemilik sebelum Milestone 7.2 (NSIS Custom Template & Sidecar Packaging)**
+**25 Desember 2026 · Fase 7 — Evaluasi 3 Pendekatan Installer (`D009`), PoC Hybrid WebView2+NSIS (`installer/poc-hybrid/`), serta fondasi toolchain (`@tauri-apps/cli 2.13.1`) & skrip sidecar (`scripts/prepare-sidecars.ps1`) Milestone 7.2 selesai; commit lokal siap ditinjau pemilik**
 
 - **Fase 0 (selesai penuh · `D008`)**: Visual Studio C++ Build Tools (`18.13.2`), Rust `1.101.0`, build release Tauri v2 (`jettkit.exe` 8,35 MB, cold start 909 ms, warm 108–297 ms), dan uji nyata Rust PDF Engine (`lopdf 0.34.0`) terverifikasi.
 - **Fase 1, 1.5, 1.6 & 1.7**: UI/UX glassmorphism, Onboarding 5 langkah, Motion Design & Loading (`SplashOverlay`, `DelayedSkeleton`, `PageTransition`, `SuccessFeedback`) selesai dan tetap dipertahankan pada mode demo browser (`npm run dev`). Item review visual pemilik di `PROGRESS.md` tetap terbuka sampai dikonfirmasi pemilik.
@@ -31,10 +31,12 @@
 
 - **Fase 7 · Analisis Kelayakan Teknis & Milestone 7.1 (selesai & terverifikasi · [2026-12-25-35](sessions/2026-12-25-35.md))**: Analisis kelayakan teknis acuan desain `JettKit-Phase7` (`CODEX_PROMPT.md`, `JettKit-Setup.html`, `installer/`, `src-tauri/icons/`) dicatat di [docs/PHASE_7_PLAN.md](../PHASE_7_PLAN.md) & `D009` (rekomendasi Tauri v2 NSIS Native Custom `.nsi` Template); integrasi penuh `icon.ico` 10-size (256–16 px) + PNG multi-size ke `src-tauri/tauri.conf.json` (`bundle.icon`, metadata, `webviewInstallMode`, `bundle.windows.nsis`). Lulus `npm run build` (`3,77s`), `cargo test` (`84/84`), dan `cargo build --release` (`jettkit.exe` `15,03 MiB`).
 
+- **Fase 7 · Evaluasi 3 Pendekatan (`D009`), PoC Hybrid & Fondasi Milestone 7.2 (selesai & commit lokal · [2026-12-25-36](sessions/2026-12-25-36.md))**: Matriks perbandingan objektif 3 pendekatan installer di `D009` & `docs/PHASE_7_PLAN.md` dengan rekomendasi **Pendekatan 3 (Hybrid WebView2 UI Offline + NSIS Engine + Fallback NSIS Native)**; PoC lengkap di `installer/poc-hybrid/` (lolos audit WebView2 `v159.0.4402.78`, 0 URL remote, CSP ketat); pemasangan `@tauri-apps/cli` (`2.13.1`) + skrip `tauri` di `package.json`; pembuatan `scripts/prepare-sidecars.ps1` (deteksi FFmpeg shared-DLL vs static, validasi 5 encoder wajib H.264/AAC/MP3/Opus/WebP, `pdfium.dll`, `yt-dlp.exe`, SHA-256) + pengamanan `.gitignore`. Lulus `npm run build` (`4,29s`), PoC check, dan validasi sidecar.
+
 ## Langkah berikutnya
 
-1. Review pemilik atas Analisis Kelayakan Teknis (`D009`: NSIS Native Custom Template vs custom bootstrapper) dan varian paket sidecar pada [docs/PHASE_7_PLAN.md](../PHASE_7_PLAN.md).
-2. Lanjut **Milestone 7.2**: pasang `@tauri-apps/cli` & NSIS, buat custom `.nsi` template 4 layar, skrip `scripts/prepare-sidecars.ps1` + `SHA256SUMS.txt` + `THIRD_PARTY_LICENSES.md`, serta build & uji installer NSIS `.exe`.
+1. Review pemilik atas matriks `D009` dan PoC `installer/poc-hybrid/jettkit-hybrid-poc.html`.
+2. Lanjut **Milestone 7.2** (tahap build): siapkan build FFmpeg shared-DLL via `scripts/prepare-sidecars.ps1`, pasang NSIS (`makensis`), integrasikan installer final, serta bangun & uji installer NSIS `.exe`.
 
-**Sesi terakhir** [Fase 7 Analisis Kelayakan Teknis & Milestone 7.1 (Integrasi Ikon Multi-Size)](sessions/2026-12-25-35.md)  
+**Sesi terakhir** [Fase 7 Evaluasi 3 Pendekatan (D009), PoC Hybrid & Fondasi M7.2](sessions/2026-12-25-36.md)  
 **Checklist** [PROGRESS.md](PROGRESS.md)

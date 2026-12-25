@@ -1,0 +1,148 @@
+<#
+.SYNOPSIS
+  Skrip persiapan, staging, validasi codec, dan checksum SHA-256 untuk sidecar JettKit v1.0
+  (FFmpeg/FFprobe shared-DLL atau lokal, pdfium.dll, yt-dlp.exe) tanpa meng-commit binary ke Git.
+
+.PARAMETER StagingDir
+  Direktori staging lokal (diabaikan oleh .gitignore). Default: src-tauri/resources/sidecars
+
+.PARAMETER FfmpegDir
+  Opsional. Direktori sumber FFmpeg/FFprobe (mendukung build shared-DLL *.dll atau static).
+  Jika kosong, otomatis mendeteksi dari PATH sistem.
+
+.PARAMETER PdfiumPath
+  Opsional. Path ke pdfium.dll. Default: $env:PDFIUM_PATH atau D:\tools\pdfium\pdfium.dll.
+
+.PARAMETER YtDlpPath
+  Opsional. Path ke yt-dlp.exe. Default: $env:YT_DLP_PATH atau PATH sistem.
+
+.PARAMETER ValidateOnly
+  Jika diset, hanya memvalidasi ketersediaan binary, tipe build FFmpeg (shared-DLL vs static),
+  codec wajib (H.264, AAC, MP3, Opus, WebP), serta estimasi ukuran paket tanpa menyalin file.
+#>
+
+param(
+  [string]$StagingDir = (Join-Path $PSScriptRoot '..\src-tauri\resources\sidecars'),
+  [string]$FfmpegDir = '',
+  [string]$PdfiumPath = '',
+  [string]$YtDlpPath = '',
+  [switch]$ValidateOnly
+)
+
+$ErrorActionPreference = 'Stop'
+
+function Resolve-BinaryPath([string]$explicit, [string]$envVar, [string]$cmdName, [string[]]$fallbacks = @()) {
+  if ($explicit -and (Test-Path $explicit)) { return (Resolve-Path $explicit).Path }
+  $envVal = [Environment]::GetEnvironmentVariable($envVar)
+  if ($envVal -and (Test-Path $envVal)) { return (Resolve-Path $envVal).Path }
+  if ($cmdName) {
+    $cmd = Get-Command $cmdName -ErrorAction SilentlyContinue
+    if ($cmd -and $cmd.Source -and (Test-Path $cmd.Source)) { return $cmd.Source }
+  }
+  foreach ($fb in $fallbacks) {
+    if ($fb -and (Test-Path $fb)) { return (Resolve-Path $fb).Path }
+  }
+  return $null
+}
+
+Write-Host "=== JettKit Sidecar Preparation & Codec Validation (Milestone 7.2) ==="
+
+# 1. Resolusi binary sumber
+$ffmpegExe = if ($FfmpegDir) { Join-Path $FfmpegDir 'ffmpeg.exe' } else { Resolve-BinaryPath '' 'FFMPEG_PATH' 'ffmpeg' }
+$ffprobeExe = if ($FfmpegDir) { Join-Path $FfmpegDir 'ffprobe.exe' } else { Resolve-BinaryPath '' 'FFPROBE_PATH' 'ffprobe' }
+$pdfiumDll = Resolve-BinaryPath $PdfiumPath 'PDFIUM_PATH' '' @('D:\tools\pdfium\pdfium.dll')
+$ytDlpExe = Resolve-BinaryPath $YtDlpPath 'YT_DLP_PATH' 'yt-dlp'
+
+if (-not $ffmpegExe -or -not (Test-Path $ffmpegExe)) { throw "ffmpeg.exe tidak ditemukan." }
+if (-not $ffprobeExe -or -not (Test-Path $ffprobeExe)) { throw "ffprobe.exe tidak ditemukan." }
+if (-not $pdfiumDll -or -not (Test-Path $pdfiumDll)) { throw "pdfium.dll tidak ditemukan." }
+if (-not $ytDlpExe -or -not (Test-Path $ytDlpExe)) { throw "yt-dlp.exe tidak ditemukan." }
+
+# 2. Deteksi tipe build FFmpeg (shared-DLL vs static)
+$ffmpegFolder = Split-Path $ffmpegExe -Parent
+$sharedDlls = Get-ChildItem -Path $ffmpegFolder -Filter '*.dll' -ErrorAction SilentlyContinue | Where-Object {
+  $_.Name -match '^(avcodec|avdevice|avfilter|avformat|avutil|postproc|swresample|swscale)-.*\.dll$'
+}
+$isSharedBuild = ($sharedDlls.Count -gt 0)
+
+$ffmpegBytes = (Get-Item $ffmpegExe).Length
+$ffprobeBytes = (Get-Item $ffprobeExe).Length
+$sharedDllBytes = ($sharedDlls | Measure-Object -Property Length -Sum).Sum
+if (-not $sharedDllBytes) { $sharedDllBytes = 0 }
+$ffmpegTotalBytes = $ffmpegBytes + $ffprobeBytes + $sharedDllBytes
+$pdfiumBytes = (Get-Item $pdfiumDll).Length
+$ytDlpBytes = (Get-Item $ytDlpExe).Length
+$grandTotalBytes = $ffmpegTotalBytes + $pdfiumBytes + $ytDlpBytes
+
+Write-Host ("FFmpeg  : {0} ({1:N2} MiB)" -f $ffmpegExe, ($ffmpegBytes / 1MB))
+Write-Host ("FFprobe : {0} ({1:N2} MiB)" -f $ffprobeExe, ($ffprobeBytes / 1MB))
+Write-Host ("Build   : {0} (shared DLLs: {1}, total FFmpeg+FFprobe: {2:N2} MiB)" -f ($(if ($isSharedBuild) { 'Shared-DLL (Optimal)' } else { 'Static (Besar - perlu shared-DLL untuk rilis)' }), $sharedDlls.Count, ($ffmpegTotalBytes / 1MB)))
+Write-Host ("PDFium  : {0} ({1:N2} MiB)" -f $pdfiumDll, ($pdfiumBytes / 1MB))
+Write-Host ("yt-dlp  : {0} ({1:N2} MiB)" -f $ytDlpExe, ($ytDlpBytes / 1MB))
+Write-Host ("Total uncompressed sidecars: {0:N2} MiB" -f ($grandTotalBytes / 1MB))
+
+if (-not $isSharedBuild -and ($ffmpegTotalBytes / 1MB) -gt 180) {
+  Write-Warning "FFmpeg saat ini adalah build STATIC (>180 MiB). Untuk Standard Optimized Installer (<120 MB terkompresi / <350 MB terpasang), gunakan build FFmpeg shared-DLL (mis. BtbN win64-gpl-shared atau gyan.dev essentials-shared) via parameter -FfmpegDir."
+}
+
+# 3. Validasi codec wajib v1.0 (H.264, AAC, MP3, Opus, WebP)
+Write-Host "`nMemvalidasi encoder wajib FFmpeg (H.264, AAC, MP3, Opus, WebP)..."
+$encodersOutput = (& $ffmpegExe -hide_banner -encoders 2>&1) -join "`n"
+$requiredEncoders = @(
+  @{ Name = 'H.264 (libx264)'; Pattern = '\blibx264\b' },
+  @{ Name = 'AAC (aac)'; Pattern = '\baac\b' },
+  @{ Name = 'MP3 (libmp3lame)'; Pattern = '\blibmp3lame\b' },
+  @{ Name = 'Opus (libopus)'; Pattern = '\blibopus\b' },
+  @{ Name = 'WebP (libwebp)'; Pattern = '\blibwebp\b' }
+)
+
+$missingEncoders = @()
+foreach ($enc in $requiredEncoders) {
+  if ($encodersOutput -match $enc.Pattern) {
+    Write-Host "  [OK] $($enc.Name)"
+  } else {
+    Write-Host "  [MISSING] $($enc.Name)" -ForegroundColor Red
+    $missingEncoders += $enc.Name
+  }
+}
+
+if ($missingEncoders.Count -gt 0) {
+  throw "Encoder wajib tidak lengkap: $($missingEncoders -join ', ')"
+}
+
+if ($ValidateOnly) {
+  Write-Host "`n[OK] Mode -ValidateOnly selesai. Tidak ada file yang disalin."
+  exit 0
+}
+
+# 4. Staging file ke direktori lokal (diabaikan Git) + generate SHA256SUMS.txt
+New-Item -ItemType Directory -Path $StagingDir -Force | Out-Null
+$stagedFiles = @()
+
+Copy-Item -Path $ffmpegExe -Destination (Join-Path $StagingDir 'ffmpeg.exe') -Force
+$stagedFiles += (Join-Path $StagingDir 'ffmpeg.exe')
+
+Copy-Item -Path $ffprobeExe -Destination (Join-Path $StagingDir 'ffprobe.exe') -Force
+$stagedFiles += (Join-Path $StagingDir 'ffprobe.exe')
+
+foreach ($dll in $sharedDlls) {
+  $dest = Join-Path $StagingDir $dll.Name
+  Copy-Item -Path $dll.FullName -Destination $dest -Force
+  $stagedFiles += $dest
+}
+
+Copy-Item -Path $pdfiumDll -Destination (Join-Path $StagingDir 'pdfium.dll') -Force
+$stagedFiles += (Join-Path $StagingDir 'pdfium.dll')
+
+Copy-Item -Path $ytDlpExe -Destination (Join-Path $StagingDir 'yt-dlp.exe') -Force
+$stagedFiles += (Join-Path $StagingDir 'yt-dlp.exe')
+
+$checksumLines = foreach ($file in $stagedFiles | Sort-Object) {
+  $hash = (Get-FileHash -Path $file -Algorithm SHA256).Hash.ToLowerInvariant()
+  "$hash  $(Split-Path $file -Leaf)"
+}
+
+$checksumPath = Join-Path $StagingDir 'SHA256SUMS.txt'
+$checksumLines | Set-Content -Path $checksumPath -Encoding ASCII
+
+Write-Host "`n[OK] Staging selesai di $StagingDir ($($stagedFiles.Count) file) + SHA256SUMS.txt dibuat."

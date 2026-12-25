@@ -34,3 +34,15 @@ libpdfium.so
 libpdfium.dylib
 yt-dlp.exe
 yt-dlp
+ffmpeg.exe
+ffprobe.exe
+avcodec-*.dll
+avdevice-*.dll
+avfilter-*.dll
+avformat-*.dll
+avutil-*.dll
+postproc-*.dll
+swresample-*.dll
+swscale-*.dll
+src-tauri/resources/sidecars/
+src-tauri/binaries/
