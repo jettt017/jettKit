@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell } from "./AppShell";
 import { HomeView } from "../features/home/HomeView";
 import { OnboardingView } from "../features/onboarding/OnboardingView";
@@ -1189,13 +1189,39 @@ export function App() {
     showToast("Simulated failed task added to Needs attention.");
   };
 
-  const activeQueueCount = jobs.filter(
-    (j) =>
-      j.status === "queued" ||
-      j.status === "running" ||
-      j.status === "paused" ||
-      j.status === "validating"
-  ).length;
+  const activeQueueCount = useMemo(
+    () =>
+      jobs.filter(
+        (j) =>
+          j.status === "queued" ||
+          j.status === "running" ||
+          j.status === "paused" ||
+          j.status === "validating"
+      ).length,
+    [jobs]
+  );
+
+  const downloadJobs = useMemo(
+    () => jobs.filter((j) => j.operation === "media_download"),
+    [jobs]
+  );
+
+  const pdfJobs = useMemo(
+    () => jobs.filter((j) => j.operation.startsWith("pdf_")),
+    [jobs]
+  );
+
+  useEffect(() => {
+    if (closeGuardActiveCount === null) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setCloseGuardActiveCount(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [closeGuardActiveCount]);
 
   if (showOnboarding) {
     return (
@@ -1219,7 +1245,7 @@ export function App() {
             isAppReady={isAppReady}
             targetBrand="onboarding"
             reducedMotion={effectiveReducedMotion}
-            reducedTransparency={settings.reducedTransparency}
+            reducedTransparency={effectiveReducedTransparency}
             onComplete={handleSplashComplete}
           />
         )}
@@ -1293,7 +1319,7 @@ export function App() {
               {activeRoute === "downloader" && (
                 <DownloaderView
                   defaultOutputDir={settings.defaultOutputDir}
-                  downloadJobs={jobs.filter((j) => j.operation === "media_download")}
+                  downloadJobs={downloadJobs}
                   onEnqueueDownload={handleEnqueueDownload}
                   onCancelJob={handleCancelJob}
                   onRetryJob={(id) => handleRetryJob(id)}
@@ -1316,7 +1342,7 @@ export function App() {
               {activeRoute === "pdf" && (
                 <PDFStudioView
                   defaultOutputDir={settings.defaultOutputDir}
-                  recentPdfJobs={jobs.filter((j) => j.operation.startsWith("pdf_"))}
+                  recentPdfJobs={pdfJobs}
                   initialDocs={
                     wantsSample
                       ? [
@@ -1447,6 +1473,7 @@ export function App() {
             <div className="mt-6 flex items-center justify-end gap-2.5">
               <button
                 type="button"
+                autoFocus
                 onClick={() => setCloseGuardActiveCount(null)}
                 className="inline-flex h-10 cursor-pointer items-center rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-[14px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
               >

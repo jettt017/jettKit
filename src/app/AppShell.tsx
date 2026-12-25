@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AudioLines,
   ChevronRight,
@@ -72,42 +72,75 @@ export function AppShell({
   const [sidebarCompact, setSidebarCompact] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState("");
+  const [paletteActiveIdx, setPaletteActiveIdx] = useState(0);
+  const searchTriggerRef = useRef<HTMLButtonElement>(null);
+
+  const closePalette = useCallback((restoreFocus = true) => {
+    setPaletteOpen(false);
+    setPaletteQuery("");
+    setPaletteActiveIdx(0);
+    if (restoreFocus) {
+      requestAnimationFrame(() => {
+        searchTriggerRef.current?.focus();
+      });
+    }
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setPaletteOpen((prev) => !prev);
-      } else if (e.key === "Escape") {
-        setPaletteOpen(false);
+        setPaletteOpen((prev) => {
+          if (prev) {
+            setPaletteQuery("");
+            setPaletteActiveIdx(0);
+            return false;
+          }
+          setPaletteActiveIdx(0);
+          return true;
+        });
+      } else if (e.key === "Escape" && paletteOpen) {
+        e.preventDefault();
+        closePalette(true);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [closePalette, paletteOpen]);
 
-  const allCommands: Array<{ id: NavRoute; label: string; hint: string }> = [
-    { id: "home", label: "Go to Home", hint: "Smart Drop & quick actions" },
-    { id: "image", label: "Open Image Studio", hint: "Compress, PNG to WebP, resize" },
-    { id: "video", label: "Open Video Studio", hint: "Target MB compression, convert" },
-    { id: "downloader", label: "Open Downloader", hint: "Analyze HTTPS URL (YouTube, TikTok, IG)" },
-    { id: "audio", label: "Open Audio Studio", hint: "MP3, WAV, FLAC, AAC" },
-    { id: "pdf", label: "Open PDF Studio", hint: "Merge, split, export" },
-    { id: "queue", label: "Open Queue", hint: "Active tasks, cancel & retry" },
-    { id: "history", label: "Open History", hint: "Completed outputs & file status" },
-    { id: "settings", label: "Open Settings", hint: "Theme, output folder, accessibility" },
-  ];
-
-  const filteredCommands = allCommands.filter(
-    (cmd) =>
-      cmd.label.toLowerCase().includes(paletteQuery.toLowerCase()) ||
-      cmd.hint.toLowerCase().includes(paletteQuery.toLowerCase())
+  const allCommands = useMemo<Array<{ id: NavRoute; label: string; hint: string }>>(
+    () => [
+      { id: "home", label: "Go to Home", hint: "Smart Drop & quick actions" },
+      { id: "image", label: "Open Image Studio", hint: "Compress, PNG to WebP, resize" },
+      { id: "video", label: "Open Video Studio", hint: "Target MB compression, convert" },
+      { id: "downloader", label: "Open Downloader", hint: "Analyze HTTPS URL (YouTube, TikTok, IG)" },
+      { id: "audio", label: "Open Audio Studio", hint: "MP3, WAV, FLAC, AAC" },
+      { id: "pdf", label: "Open PDF Studio", hint: "Merge, split, export" },
+      { id: "queue", label: "Open Queue", hint: "Active tasks, cancel & retry" },
+      { id: "history", label: "Open History", hint: "Completed outputs & file status" },
+      { id: "settings", label: "Open Settings", hint: "Theme, output folder, accessibility" },
+    ],
+    []
   );
 
-  const isWideCanvas = true;
+  const filteredCommands = useMemo(
+    () =>
+      allCommands.filter(
+        (cmd) =>
+          cmd.label.toLowerCase().includes(paletteQuery.toLowerCase()) ||
+          cmd.hint.toLowerCase().includes(paletteQuery.toLowerCase())
+      ),
+    [allCommands, paletteQuery]
+  );
 
   return (
     <div className="flex h-full w-full overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-[100] focus:rounded-[10px] focus:bg-[var(--accent-primary)] focus:px-3.5 focus:py-2 focus:text-[13px] focus:font-semibold focus:text-[var(--accent-primary-fg)] focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
       {/* Left Sidebar (220px desktop, compact mode on narrow viewports or toggle) */}
       <aside
         aria-label="Primary navigation"
@@ -196,7 +229,8 @@ export function AppShell({
                     )}
                     {item.id === "queue" && activeQueueCount > 0 && (
                       <span
-                        className={`flex h-4 min-w-4 items-center justify-center rounded-full bg-sky-500 px-1 text-[10px] font-semibold text-white ${
+                        aria-label={`${activeQueueCount} active tasks`}
+                        className={`flex h-4 min-w-4 items-center justify-center rounded-full bg-sky-700 px-1 text-[10px] font-semibold text-white dark:bg-sky-600 ${
                           sidebarCompact
                             ? "absolute right-1.5 top-1.5"
                             : "absolute right-1.5 top-1.5 md:static md:ml-auto"
@@ -262,8 +296,12 @@ export function AppShell({
 
           <div className="flex items-center gap-2.5">
             <button
+              ref={searchTriggerRef}
               type="button"
-              onClick={() => setPaletteOpen(true)}
+              onClick={() => {
+                setPaletteActiveIdx(0);
+                setPaletteOpen(true);
+              }}
               aria-label="Search tools (Ctrl+K)"
               className="hidden h-9 w-[220px] cursor-pointer items-center justify-between rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-[13px] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] sm:inline-flex lg:w-[248px]"
             >
@@ -274,6 +312,19 @@ export function AppShell({
               <kbd className="rounded-md bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
                 Ctrl K
               </kbd>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setPaletteActiveIdx(0);
+                setPaletteOpen(true);
+              }}
+              aria-label="Search tools (Ctrl+K)"
+              title="Search tools (Ctrl+K)"
+              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)] sm:hidden"
+            >
+              <Search className="h-4 w-4" aria-hidden="true" />
             </button>
 
             <button
@@ -309,10 +360,12 @@ export function AppShell({
         </header>
 
         {/* Scrollable Content Canvas */}
-        <main className="min-w-0 flex-1 overflow-y-auto px-5 pb-8 pt-1 md:px-7">
-          <div className={isWideCanvas ? "w-full" : "mx-auto max-w-6xl"}>
-            {children}
-          </div>
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="min-w-0 flex-1 overflow-y-auto px-5 pb-8 pt-1 focus:outline-none md:px-7"
+        >
+          <div className="mx-auto w-full max-w-[1680px]">{children}</div>
         </main>
       </div>
 
@@ -323,7 +376,7 @@ export function AppShell({
           aria-modal="true"
           aria-label="Command palette"
           className="fixed inset-0 z-50 flex items-start justify-center bg-black/45 p-4 pt-20 backdrop-blur-xs"
-          onClick={() => setPaletteOpen(false)}
+          onClick={() => closePalette(true)}
         >
           <div
             className="solid-panel w-full max-w-lg overflow-hidden rounded-[20px]"
@@ -337,8 +390,31 @@ export function AppShell({
               <input
                 type="text"
                 autoFocus
+                aria-label="Search tools and views"
                 value={paletteQuery}
-                onChange={(e) => setPaletteQuery(e.target.value)}
+                onChange={(e) => {
+                  setPaletteQuery(e.target.value);
+                  setPaletteActiveIdx(0);
+                }}
+                onKeyDown={(e) => {
+                  if (filteredCommands.length === 0) return;
+                  if (e.key === "ArrowDown") {
+                    e.preventDefault();
+                    setPaletteActiveIdx((i) => (i + 1) % filteredCommands.length);
+                  } else if (e.key === "ArrowUp") {
+                    e.preventDefault();
+                    setPaletteActiveIdx(
+                      (i) => (i - 1 + filteredCommands.length) % filteredCommands.length
+                    );
+                  } else if (e.key === "Enter") {
+                    e.preventDefault();
+                    const chosen = filteredCommands[paletteActiveIdx] ?? filteredCommands[0];
+                    if (chosen) {
+                      onNavigate(chosen.id);
+                      closePalette(false);
+                    }
+                  }
+                }}
                 placeholder="Jump to studio, queue, history, or settings..."
                 className="w-full bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
               />
@@ -347,37 +423,46 @@ export function AppShell({
               </kbd>
             </div>
 
-            <div className="max-h-72 overflow-y-auto p-2">
+            <div className="max-h-72 overflow-y-auto p-2" role="listbox" aria-label="Available commands">
               {filteredCommands.length === 0 ? (
                 <p className="px-3 py-6 text-center text-sm text-[var(--text-muted)]">
                   No matching tools found.
                 </p>
               ) : (
-                filteredCommands.map((cmd) => (
-                  <button
-                    key={cmd.id}
-                    type="button"
-                    onClick={() => {
-                      onNavigate(cmd.id);
-                      setPaletteOpen(false);
-                      setPaletteQuery("");
-                    }}
-                    className="flex w-full cursor-pointer items-center justify-between rounded-[12px] px-3 py-2.5 text-left transition-colors hover:bg-[var(--bg-elevated)]"
-                  >
-                    <div>
-                      <div className="text-sm font-medium text-[var(--text-primary)]">
-                        {cmd.label}
+                filteredCommands.map((cmd, idx) => {
+                  const isHighlighted = idx === paletteActiveIdx;
+                  return (
+                    <button
+                      key={cmd.id}
+                      type="button"
+                      role="option"
+                      aria-selected={isHighlighted}
+                      onMouseEnter={() => setPaletteActiveIdx(idx)}
+                      onClick={() => {
+                        onNavigate(cmd.id);
+                        closePalette(false);
+                      }}
+                      className={`flex w-full cursor-pointer items-center justify-between rounded-[12px] px-3 py-2.5 text-left transition-colors ${
+                        isHighlighted
+                          ? "bg-[var(--nav-active-bg)]"
+                          : "hover:bg-[var(--bg-elevated)]"
+                      }`}
+                    >
+                      <div>
+                        <div className="text-sm font-medium text-[var(--text-primary)]">
+                          {cmd.label}
+                        </div>
+                        <div className="text-xs text-[var(--text-secondary)]">
+                          {cmd.hint}
+                        </div>
                       </div>
-                      <div className="text-xs text-[var(--text-secondary)]">
-                        {cmd.hint}
-                      </div>
-                    </div>
-                    <ChevronRight
-                      className="h-4 w-4 text-[var(--text-muted)]"
-                      aria-hidden="true"
-                    />
-                  </button>
-                ))
+                      <ChevronRight
+                        className="h-4 w-4 text-[var(--text-muted)]"
+                        aria-hidden="true"
+                      />
+                    </button>
+                  );
+                })
               )}
             </div>
           </div>

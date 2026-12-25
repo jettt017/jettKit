@@ -17,7 +17,7 @@
   --border-strong: rgba(17, 19, 24, 0.16);
   --text-primary: #111318;
   --text-secondary: #525663;
-  --text-muted: #6e7382;
+  --text-muted: #595e6d;
   --accent-primary: #111318;
   --accent-primary-fg: #ffffff;
   --focus-ring: #2563eb;
@@ -47,7 +47,7 @@
   --border-strong: rgba(255, 255, 255, 0.16);
   --text-primary: #f5f6fa;
   --text-secondary: #a1a6b8;
-  --text-muted: #848a9e;
+  --text-muted: #9399ad;
   --accent-primary: #f5f6fa;
   --accent-primary-fg: #111318;
   --focus-ring: #72b7ff;
@@ -286,6 +286,11 @@ body {
 }
 
 /* Reduced motion mode */
+.reduced-motion,
+.reduced-motion * {
+  scroll-behavior: auto !important;
+}
+
 .reduced-motion *,
 .reduced-motion *::before,
 .reduced-motion *::after {
@@ -560,6 +565,12 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html,
+  body,
+  * {
+    scroll-behavior: auto !important;
+  }
+  .glass-select-popover,
   .ob-reveal-forward,
   .ob-reveal-backward,
   .ob-art-enter-forward,
@@ -585,6 +596,11 @@ body {
   }
 }
 
+.reduced-motion .glass-select-popover,
+.reduced-motion .ob-reveal-forward,
+.reduced-motion .ob-reveal-backward,
+.reduced-motion .ob-art-enter-forward,
+.reduced-motion .ob-art-enter-backward,
 .reduced-motion .ob-float,
 .reduced-motion .ob-parallax,
 .reduced-motion .jk-reveal path,

@@ -447,7 +447,7 @@ export function QueueView({
                     onClick={() => onCancelJob(job.id)}
                     aria-label={`Cancel ${job.title}`}
                     title="Cancel"
-                    className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[9px] text-[var(--text-muted)] opacity-70 transition-all hover:bg-[var(--bg-elevated)] hover:text-rose-600 group-hover:opacity-100 dark:hover:text-rose-400"
+                    className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[9px] text-[var(--text-muted)] opacity-70 transition-all hover:bg-[var(--bg-elevated)] hover:text-rose-600 focus-visible:opacity-100 group-hover:opacity-100 dark:hover:text-rose-400"
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -564,7 +564,7 @@ export function QueueView({
                         type="text"
                         value={folderDraft}
                         onChange={(e) => setFolderDraft(e.target.value)}
-                        className="min-w-[200px] flex-1 rounded-[9px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-1.5 text-[13px] text-[var(--text-primary)] focus:outline-none"
+                        className="min-w-[200px] flex-1 rounded-[9px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-1.5 text-[13px] text-[var(--text-primary)]"
                       />
                       <button
                         type="button"

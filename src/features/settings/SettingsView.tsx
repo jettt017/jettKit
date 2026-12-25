@@ -466,7 +466,7 @@ export function SettingsView({
                     onUpdateSettings({ defaultOutputDir: e.target.value });
                   }}
                   onBlur={() => void handleValidateManualFolder()}
-                  className="h-10 min-w-0 flex-1 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-[14px] text-[var(--text-primary)] focus:border-[var(--border-strong)] focus:outline-none"
+                  className="h-10 min-w-0 flex-1 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-[14px] text-[var(--text-primary)] focus:border-[var(--border-strong)]"
                 />
                 <button
                   type="button"
