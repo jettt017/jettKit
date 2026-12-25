@@ -9,10 +9,11 @@ use tokio::sync::mpsc;
 
 use crate::engines::audio::{process_audio, AudioEngineError, AudioJobOptions};
 use crate::engines::downloader::{
-    cleanup_job_download_temp, download_media, DownloadMediaOptions, DownloadMediaResult,
-    DownloadStage, DownloaderError,
+    cleanup_job_download_temp, download_media, execute_download_with_binaries, get_yt_dlp_binary,
+    DownloadMediaOptions, DownloadMediaResult, DownloadStage, DownloaderError, SupportedPlatform,
+    ValidatedUrl,
 };
-use crate::engines::ffmpeg::{ActiveProcessRegistry, HardwareAccelMode};
+use crate::engines::ffmpeg::{get_ffmpeg_binaries, ActiveProcessRegistry, HardwareAccelMode};
 use crate::engines::image::{convert_image, ImageConvertOptions, ImageEngineError};
 use crate::engines::pdf::{process_pdf_job, PdfEngineError, PdfJobOptions};
 use crate::engines::video::{process_video, VideoEngineError, VideoJobOptions};
@@ -77,6 +78,21 @@ pub struct JobManager {
 
 impl JobManager {
     pub fn start(storage: Arc<Storage>, sink: Arc<dyn JobEventSink>) -> Self {
+        Self::start_internal(storage, sink, false)
+    }
+
+    /// Test-only constructor that allows `http://127.0.0.1:` loopback URLs for deterministic
+    /// end-to-end Downloader Queue + Retry integration tests without weakening production URL checks.
+    #[doc(hidden)]
+    pub fn start_for_loopback_test(storage: Arc<Storage>, sink: Arc<dyn JobEventSink>) -> Self {
+        Self::start_internal(storage, sink, true)
+    }
+
+    fn start_internal(
+        storage: Arc<Storage>,
+        sink: Arc<dyn JobEventSink>,
+        allow_loopback_downloads: bool,
+    ) -> Self {
         let (tx, mut rx) = mpsc::unbounded_channel::<WorkerSignal>();
         let cancel_flags: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>> =
             Arc::new(Mutex::new(HashMap::new()));
@@ -124,6 +140,7 @@ impl JobManager {
                             &job_processes,
                             &job_sink,
                             &claimed,
+                            allow_loopback_downloads,
                         )
                         .await;
                         job_active.fetch_sub(1, Ordering::SeqCst);
@@ -325,6 +342,7 @@ async fn process_single_job(
     active_processes: &ActiveProcessRegistry,
     sink: &Arc<dyn JobEventSink>,
     job_id: &str,
+    allow_loopback_downloads: bool,
 ) {
     let job = match storage.get_job(job_id) {
         Ok(Some(j)) => j,
@@ -635,35 +653,56 @@ async fn process_single_job(
                 let registry_clone = active_processes.clone();
 
                 tokio::task::spawn_blocking(move || {
-                    download_media(
-                        &job_id_owned,
-                        &opts,
-                        &flag_clone,
-                        Some(&registry_clone),
-                        |update| {
-                            let status = match update.stage {
-                                DownloadStage::Validating => "validating",
-                                _ => "running",
-                            };
-                            let _ = storage_clone.update_job_state(
-                                &job_id_owned,
-                                status,
-                                &update.stage_label,
-                                update.progress,
-                                update.eta_sec,
-                                None,
-                                None,
-                            );
-                            sink_clone.emit_progress(JobProgressEvent {
-                                id: job_id_owned.clone(),
-                                status: status.to_string(),
-                                stage_label: update.stage_label,
-                                progress: update.progress,
-                                eta_sec: update.eta_sec,
-                                speed_bytes_per_sec: update.speed_bytes_per_sec,
-                            });
-                        },
-                    )
+                    let mut progress_cb = |update: crate::engines::downloader::DownloadProgressUpdate| {
+                        let status = match update.stage {
+                            DownloadStage::Validating => "validating",
+                            _ => "running",
+                        };
+                        let _ = storage_clone.update_job_state(
+                            &job_id_owned,
+                            status,
+                            &update.stage_label,
+                            update.progress,
+                            update.eta_sec,
+                            None,
+                            None,
+                        );
+                        sink_clone.emit_progress(JobProgressEvent {
+                            id: job_id_owned.clone(),
+                            status: status.to_string(),
+                            stage_label: update.stage_label,
+                            progress: update.progress,
+                            eta_sec: update.eta_sec,
+                            speed_bytes_per_sec: update.speed_bytes_per_sec,
+                        });
+                    };
+
+                    if allow_loopback_downloads && opts.url.starts_with("http://127.0.0.1:") {
+                        let validated = ValidatedUrl {
+                            raw_url: opts.url.clone(),
+                            sanitized_url: opts.url.clone(),
+                            platform: SupportedPlatform::Youtube,
+                            host: "127.0.0.1".to_string(),
+                        };
+                        execute_download_with_binaries(
+                            &job_id_owned,
+                            &validated,
+                            &opts,
+                            get_yt_dlp_binary(),
+                            get_ffmpeg_binaries(),
+                            &flag_clone,
+                            Some(&registry_clone),
+                            &mut progress_cb,
+                        )
+                    } else {
+                        download_media(
+                            &job_id_owned,
+                            &opts,
+                            &flag_clone,
+                            Some(&registry_clone),
+                            &mut progress_cb,
+                        )
+                    }
                 })
                 .await
                 .unwrap_or_else(|e| Err(DownloaderError::ProcessError(e.to_string())))

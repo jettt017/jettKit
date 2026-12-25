@@ -40,7 +40,7 @@ Centang setelah ada bukti. Tambahkan tautan relatif ke catatan sesi untuk setiap
 
 - [x] Lengkapi Settings, riwayat, status interrupted, batas concurrency, reduced motion dan mode transparansi rendah. ([2026-12-25-31](sessions/2026-12-25-31.md))
 - [ ] Profilkan idle, startup, CPU, RAM, GPU dan ukuran paket. Hapus dependensi ganda serta aset contoh.
-- [ ] Uji nama Unicode, path panjang, disk penuh, folder read-only, file hilang, antrean campuran, crash dan pembatalan berulang.
+- [x] Uji nama Unicode, path panjang, disk penuh, folder read-only, file hilang, antrean campuran, crash dan pembatalan berulang. ([2026-12-25-33](sessions/2026-12-25-33.md))
 
 ### Fase 7 · Distribusi Windows v1.0
 
