@@ -86,6 +86,7 @@ FunctionEnd
 
 ; Native Fallback Pages (skipped automatically in /S Hybrid Mode)
 !insertmacro MUI_PAGE_WELCOME
+!define MUI_PAGE_CUSTOMFUNCTION_LEAVE DirectoryPageLeave
 !insertmacro MUI_PAGE_DIRECTORY
 Page custom ShortcutsPageCreate ShortcutsPageLeave
 !insertmacro MUI_PAGE_INSTFILES
@@ -96,6 +97,18 @@ Page custom ShortcutsPageCreate ShortcutsPageLeave
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
+
+Function DirectoryPageLeave
+  ; Validate write permission before installation begins in Native Fallback mode
+  CreateDirectory "$INSTDIR"
+  ClearErrors
+  FileOpen $0 "$INSTDIR\.jettkit-write-test.tmp" w
+  IfErrors 0 +4
+    MessageBox MB_ICONSTOP|MB_OK "Cannot write to '$INSTDIR'.$\r$\n$\r$\nPlease choose a writable folder (such as $LOCALAPPDATA\Programs\JettKit) or run JettKit Setup as Administrator."
+    Abort
+  FileClose $0
+  Delete "$INSTDIR\.jettkit-write-test.tmp"
+FunctionEnd
 
 Function ShortcutsPageCreate
   !insertmacro MUI_HEADER_TEXT "Choose your setup" "Select shortcuts for JettKit."

@@ -3,11 +3,13 @@
   Skrip build & audit Production Hybrid Installer JettKit v1.0 (D009 Pendekatan 3):
   - Meng-embed aset resmi (installer/assets/icon.png & installer/assets/welcome.webp) ke UI offline standalone
   - Memverifikasi CSP ketat, 0 URL remote, 0 placeholder JK, dan 0 simulated progress timer
-  - Menguji & membangun Rust Hybrid Launcher (installer/hybrid/launcher)
-  - Jika makensis tersedia, mengompilasi NSIS Engine + menghasilkan payload.sha256
+  - Membangun frontend (npm run build) & jettkit.exe release dengan --features custom-protocol (100% offline bundle dist/)
+  - Menguji & membangun Rust Hybrid Launcher (installer/hybrid/launcher) dengan WebView2 UI + UAC elevation + NSIS fallback
+  - Mengompilasi NSIS Engine (JettKit-Engine.exe) & menggabungkan ke single-file JettKit-Setup-1.0.0-x64.exe + payload.sha256
 #>
 
 param(
+  [switch]$SkipAppBuild,
   [switch]$SkipRustBuild
 )
 
@@ -22,6 +24,18 @@ $outDir = Join-Path $root 'installer\hybrid\dist'
 
 foreach ($req in @($uiSrc, $iconPng, $welcomeWebp, $iconIco)) {
   if (-not (Test-Path $req)) { throw "Aset wajib tidak ditemukan: $req" }
+}
+
+function Get-FileSha256Hex([string]$Path) {
+  $sha256 = [System.Security.Cryptography.SHA256]::Create()
+  $fs = [System.IO.File]::OpenRead($Path)
+  try {
+    $hashBytes = $sha256.ComputeHash($fs)
+  } finally {
+    $fs.Dispose()
+    $sha256.Dispose()
+  }
+  return ([BitConverter]::ToString($hashBytes)).Replace('-', '').ToLowerInvariant()
 }
 
 Write-Host "=== JettKit Production Hybrid Installer Build & Security Audit ==="
@@ -52,16 +66,40 @@ if ($hasJkPlaceholder) { throw "[AUDIT GAGAL] Masih ditemukan placeholder JK!" }
 Write-Host "  [OK] Offline UI standalone dibuat: $standaloneHtml ($([math]::Round((Get-Item $standaloneHtml).Length / 1KB, 1)) KB)"
 Write-Host "  [OK] Security Audit: 0 URL remote, CSP ketat aktif, 0 simulated timer, aset resmi tersemat."
 
-# 3. Build & Test Rust Hybrid Launcher
+# 3. Build frontend dist/ and jettkit.exe release WITH custom-protocol (100% offline bundle, NO localhost:1420)
+if (-not $SkipAppBuild) {
+  Write-Host "`nMembangun frontend produksi (npm run build)..."
+  Push-Location $root
+  try {
+    npm run build
+    if ($LASTEXITCODE -ne 0) { throw "npm run build gagal." }
+  } finally {
+    Pop-Location
+  }
+
+  $appManifest = Join-Path $root 'src-tauri\Cargo.toml'
+  Write-Host "`nMembangun jettkit.exe release dengan --features custom-protocol..."
+  cargo build --manifest-path $appManifest --release --features custom-protocol
+  if ($LASTEXITCODE -ne 0) { throw "cargo build --release --features custom-protocol gagal." }
+  Write-Host "  [OK] jettkit.exe release (custom-protocol / offline dist/) selesai."
+}
+
+# 4. Build & Test Rust Hybrid Launcher (embeds jettkit-setup-offline.html)
+$launcherManifest = Join-Path $root 'installer\hybrid\launcher\Cargo.toml'
+$launcherExe = Join-Path $root 'installer\hybrid\launcher\target\release\jettkit-setup-launcher.exe'
 if (-not $SkipRustBuild) {
-  $launcherManifest = Join-Path $root 'installer\hybrid\launcher\Cargo.toml'
   Write-Host "`nMenjalankan unit test Rust Hybrid Launcher..."
   cargo test --manifest-path $launcherManifest
   if ($LASTEXITCODE -ne 0) { throw "cargo test pada jettkit-setup-launcher gagal." }
   Write-Host "  [OK] Semua unit test jettkit-setup-launcher lulus."
+
+  Write-Host "`nMembangun Rust Hybrid Launcher release..."
+  cargo build --manifest-path $launcherManifest --release
+  if ($LASTEXITCODE -ne 0) { throw "cargo build --release pada jettkit-setup-launcher gagal." }
+  Write-Host "  [OK] jettkit-setup-launcher.exe selesai ($([math]::Round((Get-Item $launcherExe).Length / 1MB, 2)) MiB)."
 }
 
-# 4. Check NSIS makensis availability & compile JettKit-Setup-1.0.0-x64.exe
+# 5. Check NSIS makensis availability, compile JettKit-Engine.exe & bundle into single-file JettKit-Setup-1.0.0-x64.exe
 $makensisCmd = Get-Command makensis -ErrorAction SilentlyContinue
 $makensisPath = $null
 if ($makensisCmd) {
@@ -78,16 +116,20 @@ if ($makensisPath) {
   $releaseDir = Join-Path $root 'src-tauri\target\release'
   $sidecarDir = Join-Path $root 'src-tauri\resources\sidecars'
   $licensePath = Join-Path $root 'docs\THIRD_PARTY_LICENSES.md'
+  $engineExe = Join-Path $outDir 'JettKit-Engine.exe'
   $installerExe = Join-Path $outDir 'JettKit-Setup-1.0.0-x64.exe'
 
   if (-not (Test-Path (Join-Path $releaseDir 'jettkit.exe'))) {
-    throw "Release binary tidak ditemukan di $releaseDir\jettkit.exe. Jalankan cargo build --release terlebih dahulu."
+    throw "Release binary tidak ditemukan di $releaseDir\jettkit.exe."
+  }
+  if (-not (Test-Path $launcherExe)) {
+    throw "Hybrid Launcher binary tidak ditemukan di $launcherExe."
   }
 
-  Write-Host "Mengompilasi installer NSIS: $installerExe ..."
+  Write-Host "Mengompilasi NSIS Engine: $engineExe ..."
   & $makensisPath `
     "/DAPP_VERSION=1.0.0" `
-    "/DOUT_FILE=$installerExe" `
+    "/DOUT_FILE=$engineExe" `
     "/DSOURCE_DIR=$releaseDir" `
     "/DSIDECAR_DIR=$sidecarDir" `
     "/DICON_PATH=$iconIco" `
@@ -95,20 +137,37 @@ if ($makensisPath) {
     $nsiScript
   if ($LASTEXITCODE -ne 0) { throw "makensis gagal dengan exit code $LASTEXITCODE." }
 
-  $sha256 = [System.Security.Cryptography.SHA256]::Create()
-  $fs = [System.IO.File]::OpenRead($installerExe)
+  # Bundle single-file Hybrid Setup: [launcher.exe] + [engine.exe] + [8B len LE + 64B engine sha256 + 16B magic]
+  Write-Host "Menggabungkan Hybrid WebView2 Launcher + NSIS Engine ke $installerExe ..."
+  $engineSha = Get-FileSha256Hex $engineExe
+  $engineLen = (Get-Item $engineExe).Length
+  $lenBytes = [BitConverter]::GetBytes([UInt64]$engineLen)
+  $shaBytes = [System.Text.Encoding]::ASCII.GetBytes($engineSha)
+  $magicBytes = [System.Text.Encoding]::ASCII.GetBytes("JETTKIT_HYBRID1`0")
+
+  $outStream = [System.IO.File]::Create($installerExe)
   try {
-    $hashBytes = $sha256.ComputeHash($fs)
+    foreach ($part in @($launcherExe, $engineExe)) {
+      $inStream = [System.IO.File]::OpenRead($part)
+      try { $inStream.CopyTo($outStream) } finally { $inStream.Dispose() }
+    }
+    $outStream.Write($lenBytes, 0, $lenBytes.Length)
+    $outStream.Write($shaBytes, 0, $shaBytes.Length)
+    $outStream.Write($magicBytes, 0, $magicBytes.Length)
   } finally {
-    $fs.Dispose()
-    $sha256.Dispose()
+    $outStream.Dispose()
   }
-  $hash = ([BitConverter]::ToString($hashBytes)).Replace('-', '').ToLowerInvariant()
+
+  # Remove intermediate engine binary so dist/ stays clean
+  Remove-Item $engineExe -Force -ErrorAction SilentlyContinue
+
+  $hash = Get-FileSha256Hex $installerExe
   $shaFile = Join-Path $outDir 'payload.sha256'
   [System.IO.File]::WriteAllText($shaFile, "$hash  JettKit-Setup-1.0.0-x64.exe`n", [System.Text.UTF8Encoding]::new($false))
   $sizeMb = [math]::Round((Get-Item $installerExe).Length / 1MB, 2)
-  Write-Host "  [OK] Installer selesai: $installerExe ($sizeMb MiB)"
-  Write-Host "  [OK] SHA-256: $hash"
+  Write-Host "  [OK] Single-file Hybrid Installer selesai: $installerExe ($sizeMb MiB)"
+  Write-Host "  [OK] Engine SHA-256 (tertanam): $engineSha"
+  Write-Host "  [OK] Installer SHA-256: $hash"
 } else {
   Write-Warning "makensis (NSIS) belum terpasang di PATH atau D:\tools\nsis. Skrip NSIS siap di installer/hybrid/nsis/jettkit-installer.nsi untuk tahap kompilasi .exe."
 }
