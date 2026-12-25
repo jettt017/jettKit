@@ -279,6 +279,47 @@ impl Storage {
         Ok(id)
     }
 
+    /// Atomically claims the oldest queued job and transitions it to `running`
+    /// so concurrent workers (max_concurrency = 2) can never pick the same job.
+    pub fn claim_next_queued_job(&self) -> Result<Option<String>, StorageError> {
+        let conn = self.conn.lock().map_err(|_| StorageError::LockPoisoned)?;
+        let id: Option<String> = conn
+            .query_row(
+                "SELECT id FROM jobs WHERE status = 'queued' ORDER BY created_at ASC LIMIT 1",
+                [],
+                |row| row.get(0),
+            )
+            .optional()?;
+
+        if let Some(ref job_id) = id {
+            let now = Utc::now().to_rfc3339();
+            let affected = conn.execute(
+                "UPDATE jobs
+                 SET status = 'running',
+                     stage_label = 'Starting...',
+                     progress = 5,
+                     updated_at = ?2
+                 WHERE id = ?1 AND status = 'queued'",
+                params![job_id, now],
+            )?;
+            if affected == 0 {
+                return Ok(None);
+            }
+        }
+        Ok(id)
+    }
+
+    /// Counts jobs currently in an active execution state (`running`, `validating`, `cancelling`).
+    pub fn count_active_jobs(&self) -> Result<usize, StorageError> {
+        let conn = self.conn.lock().map_err(|_| StorageError::LockPoisoned)?;
+        let count: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM jobs WHERE status IN ('running', 'validating', 'cancelling')",
+            [],
+            |row| row.get(0),
+        )?;
+        Ok(count.max(0) as usize)
+    }
+
     pub fn update_job_state(
         &self,
         job_id: &str,

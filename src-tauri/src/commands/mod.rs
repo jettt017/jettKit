@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -24,6 +25,7 @@ use crate::storage::{HistoryRecord, JobRecord, NewJob, NewJobInput, Storage};
 pub struct AppState {
     pub storage: Arc<Storage>,
     pub jobs: Arc<JobManager>,
+    pub allow_force_close: Arc<AtomicBool>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -124,6 +126,10 @@ pub struct PdfThumbnailResponseDto {
     pub cache_hit: bool,
 }
 
+fn default_transparency_mode() -> String {
+    "system".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettingsDto {
@@ -131,8 +137,45 @@ pub struct AppSettingsDto {
     pub default_output_dir: String,
     pub max_concurrency: u8,
     pub reduced_motion: bool,
+    #[serde(default)]
     pub reduced_transparency: bool,
+    #[serde(default = "default_transparency_mode")]
+    pub transparency_mode: String,
     pub hardware_acceleration: String,
+}
+
+impl AppSettingsDto {
+    /// Normalizes settings values to safe bounds and maintains backward compatibility
+    /// between legacy `reducedTransparency` boolean and `transparencyMode` (`system`/`full`/`reduced`).
+    pub fn normalize(mut self, legacy_missing_mode: bool) -> Self {
+        if !matches!(self.theme.as_str(), "system" | "light" | "dark") {
+            self.theme = "light".to_string();
+        }
+        if self.default_output_dir.trim().is_empty() {
+            self.default_output_dir = default_output_dir().display().to_string();
+        }
+        self.max_concurrency = self.max_concurrency.clamp(1, 2);
+
+        if legacy_missing_mode {
+            self.transparency_mode = if self.reduced_transparency {
+                "reduced".to_string()
+            } else {
+                "system".to_string()
+            };
+        } else if !matches!(self.transparency_mode.as_str(), "system" | "full" | "reduced") {
+            self.transparency_mode = if self.reduced_transparency {
+                "reduced".to_string()
+            } else {
+                "system".to_string()
+            };
+        }
+        self.reduced_transparency = self.transparency_mode == "reduced";
+
+        if !matches!(self.hardware_acceleration.as_str(), "auto" | "cpu_only") {
+            self.hardware_acceleration = "auto".to_string();
+        }
+        self
+    }
 }
 
 impl Default for AppSettingsDto {
@@ -143,6 +186,7 @@ impl Default for AppSettingsDto {
             max_concurrency: 1,
             reduced_motion: false,
             reduced_transparency: false,
+            transparency_mode: "system".to_string(),
             hardware_acceleration: "auto".to_string(),
         }
     }
@@ -970,8 +1014,12 @@ pub fn get_settings(state: State<'_, AppState>) -> Result<AppSettingsDto, String
         .get_setting("app_settings")
         .map_err(|e| e.to_string())?
     {
+        let legacy_missing_mode = serde_json::from_str::<serde_json::Value>(&raw)
+            .ok()
+            .map(|v| v.get("transparencyMode").is_none())
+            .unwrap_or(false);
         if let Ok(parsed) = serde_json::from_str::<AppSettingsDto>(&raw) {
-            return Ok(parsed);
+            return Ok(parsed.normalize(legacy_missing_mode));
         }
     }
     Ok(AppSettingsDto::default())
@@ -982,10 +1030,33 @@ pub fn save_settings(
     state: State<'_, AppState>,
     settings: AppSettingsDto,
 ) -> Result<AppSettingsDto, String> {
-    let raw = serde_json::to_string(&settings).map_err(|e| e.to_string())?;
+    let normalized = settings.normalize(false);
+
+    // Validate write permissions for the chosen default output folder before persisting.
+    validate_output_dir(&PathBuf::from(&normalized.default_output_dir))
+        .map_err(|e| format!("Folder output tidak dapat ditulis: {}", e))?;
+
+    let raw = serde_json::to_string(&normalized).map_err(|e| e.to_string())?;
     state
         .storage
         .set_setting("app_settings", &raw)
         .map_err(|e| e.to_string())?;
-    Ok(settings)
+
+    // Apply concurrency limit immediately to the active JobManager (clamped 1..=2).
+    state
+        .jobs
+        .set_max_concurrency(normalized.max_concurrency as usize);
+
+    Ok(normalized)
+}
+
+#[tauri::command]
+pub fn confirm_force_close_app(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    state.jobs.cancel_all_active();
+    state.allow_force_close.store(true, Ordering::SeqCst);
+    app.exit(0);
+    Ok(())
 }

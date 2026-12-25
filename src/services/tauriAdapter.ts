@@ -314,6 +314,22 @@ export const tauriAdapter: JettKitService = {
     return invoke<AppSettings>("save_settings", { settings });
   },
 
+  async confirmForceCloseApp(): Promise<void> {
+    return invoke<void>("confirm_force_close_app");
+  },
+
+  async subscribeCloseGuard(
+    onRequested: (activeCount: number) => void
+  ): Promise<() => void> {
+    const unlisten = await listen<number>(
+      "app_close_requested_with_active_jobs",
+      (event) => onRequested(typeof event.payload === "number" ? event.payload : 1)
+    );
+    return () => {
+      unlisten();
+    };
+  },
+
   async subscribeJobEvents(handlers: {
     onProgress: (event: JobProgressEvent) => void;
     onUpdated: (job: JobItem) => void;

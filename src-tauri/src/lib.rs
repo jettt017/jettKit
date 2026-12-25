@@ -4,9 +4,10 @@ pub mod files;
 pub mod jobs;
 pub mod storage;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use tauri::{Emitter, Manager};
+use tauri::{Emitter, Manager, WindowEvent};
 
 use crate::commands::AppState;
 use crate::jobs::{JobEventSink, JobManager, JobProgressEvent};
@@ -45,8 +46,22 @@ pub fn run() {
             });
             let jobs = Arc::new(JobManager::start(Arc::clone(&storage), sink));
 
-            app.manage(AppState { storage, jobs });
+            app.manage(AppState {
+                storage,
+                jobs,
+                allow_force_close: Arc::new(AtomicBool::new(false)),
+            });
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let state = window.state::<AppState>();
+                if !state.allow_force_close.load(Ordering::SeqCst) && state.jobs.has_active_jobs() {
+                    api.prevent_close();
+                    let active_count = state.storage.count_active_jobs().unwrap_or(1).max(1);
+                    let _ = window.emit("app_close_requested_with_active_jobs", active_count);
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_capabilities,
@@ -69,6 +84,7 @@ pub fn run() {
             commands::validate_output_folder,
             commands::get_settings,
             commands::save_settings,
+            commands::confirm_force_close_app,
         ])
         .run(tauri::generate_context!())
         .expect("error while running JettKit Tauri application");

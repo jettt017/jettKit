@@ -148,6 +148,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   maxConcurrency: 1,
   reducedMotion: false,
   reducedTransparency: false,
+  transparencyMode: "system",
   hardwareAcceleration: "auto",
 };
 
@@ -172,9 +173,21 @@ function loadInitialSettings(): AppSettings {
     }
   }
 
+  const resolvedTransparencyMode =
+    saved.transparencyMode === "system" ||
+    saved.transparencyMode === "full" ||
+    saved.transparencyMode === "reduced"
+      ? saved.transparencyMode
+      : saved.reducedTransparency
+        ? "reduced"
+        : "system";
+
   const merged: AppSettings = {
     ...DEFAULT_SETTINGS,
     ...saved,
+    maxConcurrency: Math.min(2, Math.max(1, saved.maxConcurrency ?? 1)),
+    transparencyMode: resolvedTransparencyMode,
+    reducedTransparency: resolvedTransparencyMode === "reduced",
   };
 
   if (paramTheme === "dark" || paramTheme === "light" || paramTheme === "system") {
@@ -263,6 +276,15 @@ export function App() {
       ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
       : false
   );
+  const [osReducedTransparency, setOsReducedTransparency] = useState<boolean>(() =>
+    typeof window !== "undefined"
+      ? window.matchMedia("(prefers-reduced-transparency: reduce)").matches
+      : false
+  );
+  const [closeGuardActiveCount, setCloseGuardActiveCount] = useState<number | null>(
+    null
+  );
+  const toastTimerRef = useRef<number | null>(null);
 
   // Single-mount splash state: never re-triggered by theme, route, or onboarding replay
   const [showSplash, setShowSplash] = useState<boolean>(() => {
@@ -283,6 +305,12 @@ export function App() {
   }, []);
 
   const effectiveReducedMotion = settings.reducedMotion || osReducedMotion;
+  const effectiveReducedTransparency =
+    settings.transparencyMode === "reduced"
+      ? true
+      : settings.transparencyMode === "full"
+        ? false
+        : osReducedTransparency;
 
   const resolvedTheme: "light" | "dark" =
     settings.theme === "system"
@@ -300,22 +328,67 @@ export function App() {
     const rmListener = (e: MediaQueryListEvent) => setOsReducedMotion(e.matches);
     rmq.addEventListener("change", rmListener);
 
+    const rtq = window.matchMedia("(prefers-reduced-transparency: reduce)");
+    const rtListener = (e: MediaQueryListEvent) =>
+      setOsReducedTransparency(e.matches);
+    rtq.addEventListener("change", rtListener);
+
     return () => {
       mq.removeEventListener("change", listener);
       rmq.removeEventListener("change", rmListener);
+      rtq.removeEventListener("change", rtListener);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isNative || !service.subscribeCloseGuard) return;
+    let active = true;
+    let unlisten: (() => void) | null = null;
+    void service
+      .subscribeCloseGuard((count) => {
+        if (active) setCloseGuardActiveCount(count);
+      })
+      .then((fn) => {
+        if (active) {
+          unlisten = fn;
+        } else {
+          fn();
+        }
+      });
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [isNative, service]);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
     };
   }, []);
 
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle("dark", resolvedTheme === "dark");
-    root.classList.toggle("reduced-motion", settings.reducedMotion);
-    root.classList.toggle("reduced-transparency", settings.reducedTransparency);
-  }, [resolvedTheme, settings.reducedMotion, settings.reducedTransparency]);
+    root.classList.toggle("reduced-motion", effectiveReducedMotion);
+    root.classList.toggle("reduced-transparency", effectiveReducedTransparency);
+    root.dataset.transparencyMode = settings.transparencyMode;
+  }, [
+    resolvedTheme,
+    effectiveReducedMotion,
+    effectiveReducedTransparency,
+    settings.transparencyMode,
+  ]);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
-    window.setTimeout(() => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      toastTimerRef.current = null;
       setToast((current) => (current === msg ? null : current));
     }, 3200);
   }, []);
@@ -324,7 +397,23 @@ export function App() {
     (patch: Partial<AppSettings>): boolean => {
       let savedOk = true;
       setSettings((prev) => {
-        const next = { ...prev, ...patch };
+        const nextTransparencyMode =
+          patch.transparencyMode ??
+          (patch.reducedTransparency !== undefined
+            ? patch.reducedTransparency
+              ? "reduced"
+              : "full"
+            : prev.transparencyMode);
+        const next: AppSettings = {
+          ...prev,
+          ...patch,
+          maxConcurrency: Math.min(
+            2,
+            Math.max(1, patch.maxConcurrency ?? prev.maxConcurrency)
+          ),
+          transparencyMode: nextTransparencyMode,
+          reducedTransparency: nextTransparencyMode === "reduced",
+        };
         try {
           window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
         } catch {
@@ -332,8 +421,14 @@ export function App() {
           showToast("Failed to save preferences to local storage.");
         }
         if (isNative) {
-          void service.saveSettings?.(next).catch(() => {
-            showToast("Failed to persist settings to SQLite.");
+          void service.saveSettings?.(next).catch((err) => {
+            const detail =
+              err instanceof Error
+                ? err.message
+                : typeof err === "string"
+                  ? err
+                  : "Failed to persist settings to SQLite.";
+            showToast(detail);
           });
         }
         return next;
@@ -1316,7 +1411,7 @@ export function App() {
           isAppReady={isAppReady}
           targetBrand="sidebar"
           reducedMotion={effectiveReducedMotion}
-          reducedTransparency={settings.reducedTransparency}
+          reducedTransparency={effectiveReducedTransparency}
           onComplete={handleSplashComplete}
         />
       )}
@@ -1324,9 +1419,52 @@ export function App() {
       {showOnboardingComplete && (
         <OnboardingCompleteOverlay
           reducedMotion={effectiveReducedMotion}
-          reducedTransparency={settings.reducedTransparency}
+          reducedTransparency={effectiveReducedTransparency}
           onComplete={handleOnboardingCompleteDone}
         />
+      )}
+
+      {/* Close guard dialog when active jobs are still running */}
+      {closeGuardActiveCount !== null && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="close-guard-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+        >
+          <div className="solid-panel w-full max-w-md rounded-[20px] p-6 shadow-2xl">
+            <h3
+              id="close-guard-title"
+              className="text-[18px] font-bold text-[var(--text-primary)]"
+            >
+              Active tasks are still running
+            </h3>
+            <p className="mt-2 text-[14px] leading-relaxed text-[var(--text-secondary)]">
+              {closeGuardActiveCount === 1
+                ? "1 task is currently processing. Exiting now will cancel the active task and clean up temporary files."
+                : `${closeGuardActiveCount} tasks are currently processing. Exiting now will cancel all active tasks and clean up temporary files.`}
+            </p>
+            <div className="mt-6 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setCloseGuardActiveCount(null)}
+                className="inline-flex h-10 cursor-pointer items-center rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-[14px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
+              >
+                Return to app
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCloseGuardActiveCount(null);
+                  void service.confirmForceCloseApp?.();
+                }}
+                className="inline-flex h-10 cursor-pointer items-center rounded-[10px] bg-rose-600 px-4 text-[14px] font-semibold text-white transition-colors hover:bg-rose-700"
+              >
+                Cancel tasks & exit
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       <SuccessFeedback

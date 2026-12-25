@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -16,6 +16,7 @@ use crate::engines::ffmpeg::{ActiveProcessRegistry, HardwareAccelMode};
 use crate::engines::image::{convert_image, ImageConvertOptions, ImageEngineError};
 use crate::engines::pdf::{process_pdf_job, PdfEngineError, PdfJobOptions};
 use crate::engines::video::{process_video, VideoEngineError, VideoJobOptions};
+use crate::files::validate_output_dir;
 use crate::storage::{JobRecord, NewJob, Storage, StorageError};
 
 #[derive(Debug, Clone, Serialize)]
@@ -46,11 +47,31 @@ enum WorkerSignal {
     Wake,
 }
 
+pub const DEFAULT_MAX_CONCURRENCY: usize = 1;
+pub const MAX_ALLOWED_CONCURRENCY: usize = 2;
+
+pub fn clamp_concurrency(val: usize) -> usize {
+    val.clamp(DEFAULT_MAX_CONCURRENCY, MAX_ALLOWED_CONCURRENCY)
+}
+
+fn read_max_concurrency(storage: &Storage) -> usize {
+    if let Ok(Some(raw)) = storage.get_setting("app_settings") {
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+            if let Some(n) = val.get("maxConcurrency").and_then(|v| v.as_u64()) {
+                return clamp_concurrency(n as usize);
+            }
+        }
+    }
+    DEFAULT_MAX_CONCURRENCY
+}
+
 pub struct JobManager {
     storage: Arc<Storage>,
     tx: mpsc::UnboundedSender<WorkerSignal>,
     cancel_flags: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
     active_processes: ActiveProcessRegistry,
+    max_concurrency: Arc<AtomicUsize>,
+    active_workers: Arc<AtomicUsize>,
     sink: Arc<dyn JobEventSink>,
 }
 
@@ -60,25 +81,60 @@ impl JobManager {
         let cancel_flags: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>> =
             Arc::new(Mutex::new(HashMap::new()));
         let active_processes = ActiveProcessRegistry::new();
+        let initial_concurrency = read_max_concurrency(&storage);
+        let max_concurrency = Arc::new(AtomicUsize::new(initial_concurrency));
+        let active_workers = Arc::new(AtomicUsize::new(0));
 
         let worker_storage = Arc::clone(&storage);
         let worker_flags = Arc::clone(&cancel_flags);
         let worker_processes = active_processes.clone();
         let worker_sink = Arc::clone(&sink);
+        let worker_max = Arc::clone(&max_concurrency);
+        let worker_active = Arc::clone(&active_workers);
+        let worker_tx = tx.clone();
 
-        // Single-worker queue loop (default maxConcurrency = 1 for heavy jobs)
+        // Bounded heavy-job queue dispatcher (default max_concurrency = 1, max = 2).
+        // Sleeps completely on rx.recv().await when idle (0% CPU, no background polling).
         let worker_loop = async move {
             loop {
-                // Drain all queued jobs sequentially before waiting for next wake signal
-                while let Ok(Some(job_id)) = worker_storage.next_queued_job_id() {
-                    process_single_job(
-                        &worker_storage,
-                        &worker_flags,
-                        &worker_processes,
-                        &worker_sink,
-                        &job_id,
-                    )
-                    .await;
+                loop {
+                    let limit = clamp_concurrency(worker_max.load(Ordering::SeqCst));
+                    let current = worker_active.load(Ordering::SeqCst);
+                    if current >= limit {
+                        break;
+                    }
+
+                    let claimed = match worker_storage.claim_next_queued_job() {
+                        Ok(Some(id)) => id,
+                        _ => break,
+                    };
+
+                    worker_active.fetch_add(1, Ordering::SeqCst);
+                    let job_storage = Arc::clone(&worker_storage);
+                    let job_flags = Arc::clone(&worker_flags);
+                    let job_processes = worker_processes.clone();
+                    let job_sink = Arc::clone(&worker_sink);
+                    let job_active = Arc::clone(&worker_active);
+                    let job_tx = worker_tx.clone();
+
+                    let task = async move {
+                        process_single_job(
+                            &job_storage,
+                            &job_flags,
+                            &job_processes,
+                            &job_sink,
+                            &claimed,
+                        )
+                        .await;
+                        job_active.fetch_sub(1, Ordering::SeqCst);
+                        let _ = job_tx.send(WorkerSignal::Wake);
+                    };
+
+                    if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                        handle.spawn(task);
+                    } else {
+                        tauri::async_runtime::spawn(task);
+                    }
                 }
 
                 if rx.recv().await.is_none() {
@@ -98,10 +154,56 @@ impl JobManager {
             tx,
             cancel_flags,
             active_processes,
+            max_concurrency,
+            active_workers,
             sink,
         };
         let _ = manager.tx.send(WorkerSignal::Wake);
         manager
+    }
+
+    pub fn max_concurrency(&self) -> usize {
+        clamp_concurrency(self.max_concurrency.load(Ordering::SeqCst))
+    }
+
+    pub fn set_max_concurrency(&self, max: usize) -> usize {
+        let clamped = clamp_concurrency(max);
+        self.max_concurrency.store(clamped, Ordering::SeqCst);
+        let _ = self.tx.send(WorkerSignal::Wake);
+        clamped
+    }
+
+    pub fn active_worker_count(&self) -> usize {
+        self.active_workers.load(Ordering::SeqCst)
+    }
+
+    pub fn has_active_jobs(&self) -> bool {
+        if self.active_workers.load(Ordering::SeqCst) > 0 {
+            return true;
+        }
+        self.storage.count_active_jobs().unwrap_or(0) > 0
+    }
+
+    /// Cleanly cancels all currently running/validating jobs and terminates their child process trees.
+    pub fn cancel_all_active(&self) -> usize {
+        let mut cancelled = 0usize;
+        if let Ok(flags) = self.cancel_flags.lock() {
+            for (job_id, flag) in flags.iter() {
+                flag.store(true, Ordering::SeqCst);
+                self.active_processes.terminate_job(job_id);
+                let _ = self.storage.update_job_state(
+                    job_id,
+                    "cancelled",
+                    "Cancelled on exit",
+                    None,
+                    None,
+                    None,
+                    None,
+                );
+                cancelled += 1;
+            }
+        }
+        cancelled
     }
 
     pub fn active_processes(&self) -> ActiveProcessRegistry {
@@ -229,7 +331,7 @@ async fn process_single_job(
         _ => return,
     };
 
-    if job.status != "queued" {
+    if job.status != "queued" && job.status != "running" {
         return;
     }
 
@@ -241,6 +343,30 @@ async fn process_single_job(
     let _ = storage.update_job_state(job_id, "running", "Starting...", Some(5), None, None, None);
     if let Ok(Some(updated)) = storage.get_job(job_id) {
         sink.emit_job_updated(updated);
+    }
+
+    // Pre-flight output directory write permission check before invoking any heavy engine.
+    if let Err(err) = validate_output_dir(&PathBuf::from(&job.output_dir)) {
+        let msg = format!(
+            "Folder output tidak dapat ditulis ({}): {}",
+            job.output_dir, err
+        );
+        let _ = storage.update_job_state(
+            job_id,
+            "failed",
+            "Output folder unavailable",
+            None,
+            None,
+            Some(&msg),
+            Some("output_folder_unavailable"),
+        );
+        if let Ok(mut map) = cancel_flags.lock() {
+            map.remove(job_id);
+        }
+        if let Ok(Some(updated)) = storage.get_job(job_id) {
+            sink.emit_job_updated(updated);
+        }
+        return;
     }
 
     let result = if job.operation == "image_convert" {

@@ -11,6 +11,8 @@ export type NavRoute =
 
 export type ThemeMode = "system" | "light" | "dark";
 
+export type TransparencyMode = "system" | "full" | "reduced";
+
 export type OnboardingStatus = "pending" | "completed" | "skipped";
 
 export interface OnboardingState {
@@ -299,6 +301,7 @@ export interface AppSettings {
   maxConcurrency: number;
   reducedMotion: boolean;
   reducedTransparency: boolean;
+  transparencyMode: TransparencyMode;
   hardwareAcceleration: "auto" | "cpu_only";
 }
 
@@ -350,6 +353,10 @@ export interface JettKitService {
   validateOutputFolder?(dir: string): Promise<void>;
   getSettings?(): Promise<AppSettings>;
   saveSettings?(settings: AppSettings): Promise<AppSettings>;
+  confirmForceCloseApp?(): Promise<void>;
+  subscribeCloseGuard?(
+    onRequested: (activeCount: number) => void
+  ): Promise<() => void>;
   subscribeJobEvents?(handlers: {
     onProgress: (event: JobProgressEvent) => void;
     onUpdated: (job: JobItem) => void;

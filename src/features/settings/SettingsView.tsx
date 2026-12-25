@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import {
+  AlertTriangle,
   Check,
+  Cpu,
   FileText,
   Film,
   FolderOpen,
@@ -18,6 +20,7 @@ import type {
   AppSettings,
   EngineCapability,
   ThemeMode,
+  TransparencyMode,
 } from "../../services/types";
 
 interface SettingsViewProps {
@@ -198,9 +201,18 @@ export function SettingsView({
 }: SettingsViewProps) {
   const [capabilities, setCapabilities] = useState<EngineCapability[]>([]);
   const [folderHint, setFolderHint] = useState<string | null>(null);
+  const [folderError, setFolderError] = useState<string | null>(null);
 
   useEffect(() => {
-    void getJettKitService().getCapabilities().then(setCapabilities);
+    let active = true;
+    void getJettKitService()
+      .getCapabilities()
+      .then((caps) => {
+        if (active) setCapabilities(caps);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleThemeKeyDown = (
@@ -219,7 +231,8 @@ export function SettingsView({
     }
   };
 
-  const handleBrowseFolder = () => {
+  const handleBrowseFolder = async () => {
+    setFolderError(null);
     if (isDemoMode) {
       const msg =
         "Browser preview cannot open a native Windows folder picker. Edit the path directly or run the desktop app.";
@@ -227,7 +240,45 @@ export function SettingsView({
       onShowNotice(msg);
       return;
     }
-    onShowNotice("Opening native folder picker...");
+    const service = getJettKitService();
+    try {
+      const picked = await service.pickOutputFolder?.(settings.defaultOutputDir);
+      if (!picked) return;
+      if (service.validateOutputFolder) {
+        await service.validateOutputFolder(picked);
+      }
+      setFolderHint(null);
+      setFolderError(null);
+      onUpdateSettings({ defaultOutputDir: picked });
+      onShowNotice("Default output folder updated.");
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : typeof err === "string"
+            ? err
+            : "Selected folder is not writable.";
+      setFolderError(msg);
+      onShowNotice(msg);
+    }
+  };
+
+  const handleValidateManualFolder = async () => {
+    if (isDemoMode || !settings.defaultOutputDir.trim()) return;
+    const service = getJettKitService();
+    if (!service.validateOutputFolder) return;
+    try {
+      await service.validateOutputFolder(settings.defaultOutputDir);
+      setFolderError(null);
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : typeof err === "string"
+            ? err
+            : "Folder is not writable.";
+      setFolderError(msg);
+    }
   };
 
   return (
@@ -316,30 +367,40 @@ export function SettingsView({
             />
           </div>
 
-          <div className="flex items-center justify-between gap-4 py-4">
+          <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-center gap-3.5">
               <Layers
                 className="h-5 w-5 shrink-0 text-[var(--text-secondary)]"
                 aria-hidden="true"
               />
               <div className="min-w-0">
-                <label
-                  htmlFor="toggle-reduce-transparency"
-                  className="block cursor-pointer text-[15px] font-semibold text-[var(--text-primary)]"
-                >
-                  Reduce transparency
-                </label>
+                <p className="text-[15px] font-semibold text-[var(--text-primary)]">
+                  Transparency mode
+                </p>
                 <p className="text-[13px] text-[var(--text-secondary)]">
-                  Use solid backgrounds instead of translucent effects.
+                  Follow Windows settings, keep full glass blur, or reduce blur to lower WebView2 GPU load.
                 </p>
               </div>
             </div>
-            <ToggleSwitch
-              id="toggle-reduce-transparency"
-              checked={settings.reducedTransparency}
-              onChange={(val) => onUpdateSettings({ reducedTransparency: val })}
-              ariaLabel="Reduce transparency"
-            />
+            <div className="w-56 shrink-0">
+              <GlassSelect<TransparencyMode>
+                ariaLabel="Transparency mode"
+                value={settings.transparencyMode}
+                onChange={(val) =>
+                  onUpdateSettings({
+                    transparencyMode: val,
+                    reducedTransparency: val === "reduced",
+                  })
+                }
+                size="sm"
+                align="right"
+                options={[
+                  { value: "system", label: "System (default)" },
+                  { value: "full", label: "Full Transparency" },
+                  { value: "reduced", label: "Reduced Transparency" },
+                ]}
+              />
+            </div>
           </div>
 
           <div className="flex items-center justify-between gap-4 py-4">
@@ -401,20 +462,31 @@ export function SettingsView({
                   value={settings.defaultOutputDir}
                   onChange={(e) => {
                     setFolderHint(null);
+                    setFolderError(null);
                     onUpdateSettings({ defaultOutputDir: e.target.value });
                   }}
+                  onBlur={() => void handleValidateManualFolder()}
                   className="h-10 min-w-0 flex-1 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-[14px] text-[var(--text-primary)] focus:border-[var(--border-strong)] focus:outline-none"
                 />
                 <button
                   type="button"
-                  onClick={handleBrowseFolder}
+                  onClick={() => void handleBrowseFolder()}
                   className="inline-flex h-10 shrink-0 cursor-pointer items-center rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-[14px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
                 >
                   Browse
                 </button>
               </div>
             </div>
-            {folderHint && (
+            {folderError && (
+              <p
+                role="alert"
+                className="flex items-center gap-1.5 text-[12px] font-medium text-rose-600 dark:text-rose-400 sm:pl-9"
+              >
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{folderError}</span>
+              </p>
+            )}
+            {folderHint && !folderError && (
               <p className="text-[12px] text-[var(--text-secondary)] sm:pl-9">
                 {folderHint}
               </p>
@@ -422,33 +494,74 @@ export function SettingsView({
           </div>
 
           {/* Parallel tasks */}
+          <div className="space-y-2 py-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex min-w-0 items-center gap-3.5">
+                <Rocket
+                  className="h-5 w-5 shrink-0 text-[var(--text-secondary)]"
+                  aria-hidden="true"
+                />
+                <div className="min-w-0">
+                  <p className="text-[15px] font-semibold text-[var(--text-primary)]">
+                    Parallel heavy tasks
+                  </p>
+                  <p className="text-[13px] text-[var(--text-secondary)]">
+                    Maximum number of heavy media jobs running at the same time (1 default, max 2).
+                  </p>
+                </div>
+              </div>
+
+              <div className="w-56 shrink-0">
+                <GlassSelect<number>
+                  ariaLabel="Parallel heavy tasks"
+                  value={Math.min(2, Math.max(1, settings.maxConcurrency))}
+                  onChange={(val) => onUpdateSettings({ maxConcurrency: val })}
+                  size="sm"
+                  align="right"
+                  options={[
+                    { value: 1, label: "1 (recommended)" },
+                    { value: 2, label: "2 (higher RAM/CPU)" },
+                  ]}
+                />
+              </div>
+            </div>
+            {settings.maxConcurrency >= 2 && (
+              <p className="flex items-center gap-1.5 text-[12px] text-amber-700 dark:text-amber-300 sm:pl-9">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  Running 2 heavy jobs concurrently increases RAM and CPU usage on laptops.
+                </span>
+              </p>
+            )}
+          </div>
+
+          {/* Hardware acceleration */}
           <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-center gap-3.5">
-              <Rocket
+              <Cpu
                 className="h-5 w-5 shrink-0 text-[var(--text-secondary)]"
                 aria-hidden="true"
               />
               <div className="min-w-0">
                 <p className="text-[15px] font-semibold text-[var(--text-primary)]">
-                  Parallel tasks
+                  Hardware acceleration
                 </p>
                 <p className="text-[13px] text-[var(--text-secondary)]">
-                  Number of tasks to run at the same time.
+                  Use GPU encoding when available with automatic CPU fallback.
                 </p>
               </div>
             </div>
 
-            <div className="w-52 shrink-0">
-              <GlassSelect<number>
-                ariaLabel="Parallel tasks"
-                value={settings.maxConcurrency}
-                onChange={(val) => onUpdateSettings({ maxConcurrency: val })}
+            <div className="w-56 shrink-0">
+              <GlassSelect<"auto" | "cpu_only">
+                ariaLabel="Hardware acceleration"
+                value={settings.hardwareAcceleration}
+                onChange={(val) => onUpdateSettings({ hardwareAcceleration: val })}
                 size="sm"
                 align="right"
                 options={[
-                  { value: 1, label: "1 (recommended)" },
-                  { value: 2, label: "2" },
-                  { value: 3, label: "3" },
+                  { value: "auto", label: "Auto (GPU + fallback)" },
+                  { value: "cpu_only", label: "CPU only" },
                 ]}
               />
             </div>
@@ -483,6 +596,11 @@ export function SettingsView({
                       <span className="ml-2 text-[13px] text-[var(--text-muted)]">
                         {cap.version}
                       </span>
+                    )}
+                    {cap.notes && (
+                      <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
+                        {cap.notes}
+                      </p>
                     )}
                   </div>
                 </div>
