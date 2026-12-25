@@ -12,6 +12,8 @@ import type {
   JettKitService,
   JobItem,
   JobProgressEvent,
+  PdfJobOptions,
+  PdfThumbnailResponse,
   VideoJobOptions,
   VideoMergeCompatibility,
 } from "./types";
@@ -126,6 +128,47 @@ export const tauriAdapter: JettKitService = {
     return [];
   },
 
+  async pickPdfFile(): Promise<string | null> {
+    const selected = await open({
+      multiple: false,
+      directory: false,
+      filters: [{ name: "PDF Documents", extensions: ["pdf"] }],
+    });
+    if (typeof selected === "string") return selected;
+    return null;
+  },
+
+  async pickPdfFiles(): Promise<string[]> {
+    const selected = await open({
+      multiple: true,
+      directory: false,
+      filters: [{ name: "PDF Documents", extensions: ["pdf"] }],
+    });
+    if (Array.isArray(selected)) {
+      return selected.filter((item): item is string => typeof item === "string");
+    }
+    if (typeof selected === "string") return [selected];
+    return [];
+  },
+
+  async pickImageFiles(): Promise<string[]> {
+    const selected = await open({
+      multiple: true,
+      directory: false,
+      filters: [
+        {
+          name: "Images (PNG, JPEG, WebP)",
+          extensions: ["png", "jpg", "jpeg", "webp"],
+        },
+      ],
+    });
+    if (Array.isArray(selected)) {
+      return selected.filter((item): item is string => typeof item === "string");
+    }
+    if (typeof selected === "string") return [selected];
+    return [];
+  },
+
   async pickOutputFolder(defaultDir?: string): Promise<string | null> {
     const selected = await open({
       multiple: false,
@@ -186,6 +229,30 @@ export const tauriAdapter: JettKitService = {
           outputDir: options.outputDir,
         },
       },
+    });
+  },
+
+  async enqueuePdfJob(
+    sourcePath: string,
+    options: PdfJobOptions
+  ): Promise<JobItem> {
+    return invoke<JobItem>("enqueue_pdf_job", {
+      request: {
+        sourcePath,
+        options,
+      },
+    });
+  },
+
+  async renderPdfThumbnail(
+    path: string,
+    page: number,
+    maxWidth = 280
+  ): Promise<PdfThumbnailResponse> {
+    return invoke<PdfThumbnailResponse>("render_pdf_page_thumbnail", {
+      path,
+      page,
+      maxWidth,
     });
   },
 

@@ -263,6 +263,15 @@ export const demoAdapter: JettKitService = {
       };
     }
 
+    if (kind === "pdf") {
+      return {
+        ...base,
+        pageCount: 6,
+        isEncrypted: false,
+        hasSignature: false,
+      };
+    }
+
     return base;
   },
 

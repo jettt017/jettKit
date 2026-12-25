@@ -41,6 +41,12 @@ export type JobOperation =
   | "audio_trim"
   | "audio_merge"
   | "pdf_merge"
+  | "pdf_split"
+  | "pdf_reorder"
+  | "pdf_rotate"
+  | "pdf_images_to_pdf"
+  | "pdf_to_images"
+  | "pdf_compress"
   | "media_download";
 
 export interface InspectedInput {
@@ -116,6 +122,43 @@ export interface AudioJobOptions {
   outputDir: string;
 }
 
+export type PdfOperationMode =
+  | "merge"
+  | "split"
+  | "reorder"
+  | "rotate"
+  | "images_to_pdf"
+  | "pdf_to_images"
+  | "compress";
+
+export interface PdfJobOptions {
+  mode: PdfOperationMode;
+  outputDir: string;
+  outputName?: string;
+  outputPrefix?: string;
+  mergePaths?: string[];
+  splitMode?: "range" | "per_page";
+  pageRanges?: string;
+  pageOrder?: number[];
+  rotateAngle?: 90 | 180 | 270;
+  pageSize?: "auto" | "a4" | "letter";
+  orientation?: "auto" | "portrait" | "landscape";
+  marginPt?: number;
+  imageFormat?: "png" | "jpeg" | "webp";
+  dpi?: number;
+  quality?: number;
+  compressionPreset?: "low" | "balanced" | "high";
+  keepSourceIfLarger?: boolean;
+}
+
+export interface PdfThumbnailResponse {
+  page: number;
+  widthPx: number;
+  heightPx: number;
+  dataUrl: string;
+  cacheHit: boolean;
+}
+
 export interface JobItem {
   id: string;
   title: string;
@@ -132,7 +175,12 @@ export interface JobItem {
   outputBytes?: number;
   createdAt: string;
   errorMessage?: string;
-  errorCode?: "output_folder_unavailable" | "decode_error" | "unknown";
+  errorCode?:
+    | "output_folder_unavailable"
+    | "decode_error"
+    | "pdf_encrypted"
+    | "pdfium_unavailable"
+    | "unknown";
   isDemo: boolean;
 }
 
@@ -208,10 +256,19 @@ export interface JettKitService {
   checkMergeCompatibility?(paths: string[]): Promise<VideoMergeCompatibility>;
   pickAudioFile?(): Promise<string | null>;
   pickAudioFiles?(): Promise<string[]>;
+  pickPdfFile?(): Promise<string | null>;
+  pickPdfFiles?(): Promise<string[]>;
+  pickImageFiles?(): Promise<string[]>;
   pickOutputFolder?(defaultDir?: string): Promise<string | null>;
   enqueueImageJob?(sourcePath: string, options: ImageJobOptions): Promise<JobItem>;
   enqueueVideoJob?(sourcePath: string, options: VideoJobOptions): Promise<JobItem>;
   enqueueAudioJob?(sourcePath: string, options: AudioJobOptions): Promise<JobItem>;
+  enqueuePdfJob?(sourcePath: string, options: PdfJobOptions): Promise<JobItem>;
+  renderPdfThumbnail?(
+    path: string,
+    page: number,
+    maxWidth?: number
+  ): Promise<PdfThumbnailResponse>;
   listJobs?(): Promise<JobItem[]>;
   cancelJob?(jobId: string): Promise<JobItem>;
   retryJob?(jobId: string, newOutputDir?: string): Promise<JobItem>;

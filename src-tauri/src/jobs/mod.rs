@@ -10,6 +10,7 @@ use tokio::sync::mpsc;
 use crate::engines::audio::{process_audio, AudioEngineError, AudioJobOptions};
 use crate::engines::ffmpeg::{ActiveProcessRegistry, HardwareAccelMode};
 use crate::engines::image::{convert_image, ImageConvertOptions, ImageEngineError};
+use crate::engines::pdf::{process_pdf_job, PdfEngineError, PdfJobOptions};
 use crate::engines::video::{process_video, VideoEngineError, VideoJobOptions};
 use crate::storage::{JobRecord, NewJob, Storage, StorageError};
 
@@ -186,6 +187,7 @@ enum UnifiedJobResult {
     Image(Result<crate::engines::image::ImageConvertOutput, ImageEngineError>),
     Video(Result<crate::engines::video::VideoProcessOutput, VideoEngineError>),
     Audio(Result<crate::engines::audio::AudioProcessOutput, AudioEngineError>),
+    Pdf(Result<crate::engines::pdf::PdfJobOutput, PdfEngineError>),
 }
 
 fn read_hw_accel_mode(storage: &Storage) -> HardwareAccelMode {
@@ -410,6 +412,70 @@ async fn process_single_job(
             ))),
         };
         UnifiedJobResult::Audio(aud_res)
+    } else if matches!(
+        job.operation.as_str(),
+        "pdf_merge"
+            | "pdf_split"
+            | "pdf_reorder"
+            | "pdf_rotate"
+            | "pdf_images_to_pdf"
+            | "pdf_to_images"
+            | "pdf_compress"
+    ) {
+        let parsed_options: Result<PdfJobOptions, _> = serde_json::from_str(&job.options_json);
+        let pdf_res = match parsed_options {
+            Ok(mut opts) => {
+                opts.output_dir = job.output_dir.clone();
+                let source_path = PathBuf::from(&job.source_path);
+                let job_id_owned = job_id.to_string();
+                let flag_clone = Arc::clone(&cancel_flag);
+                let storage_clone = Arc::clone(storage);
+                let sink_clone = Arc::clone(sink);
+
+                tokio::task::spawn_blocking(move || {
+                    let mut last_emit = Instant::now() - Duration::from_secs(1);
+                    process_pdf_job(
+                        &job_id_owned,
+                        &source_path,
+                        &opts,
+                        &flag_clone,
+                        |stage, progress| {
+                            let status = if stage.starts_with("Validating") {
+                                "validating"
+                            } else {
+                                "running"
+                            };
+                            let _ = storage_clone.update_job_state(
+                                &job_id_owned,
+                                status,
+                                stage,
+                                Some(progress),
+                                None,
+                                None,
+                                None,
+                            );
+                            if last_emit.elapsed() >= Duration::from_millis(100) || progress >= 95 {
+                                last_emit = Instant::now();
+                                sink_clone.emit_progress(JobProgressEvent {
+                                    id: job_id_owned.clone(),
+                                    status: status.to_string(),
+                                    stage_label: stage.to_string(),
+                                    progress: Some(progress),
+                                    eta_sec: None,
+                                });
+                            }
+                        },
+                    )
+                })
+                .await
+                .unwrap_or_else(|e| Err(PdfEngineError::Validation(e.to_string())))
+            }
+            Err(e) => Err(PdfEngineError::InvalidInput(format!(
+                "Invalid PDF job options: {}",
+                e
+            ))),
+        };
+        UnifiedJobResult::Pdf(pdf_res)
     } else {
         UnifiedJobResult::Image(Err(ImageEngineError::UnsupportedFormat(
             job.operation.clone(),
@@ -445,7 +511,8 @@ async fn process_single_job(
         }
         UnifiedJobResult::Image(Err(ImageEngineError::Cancelled))
         | UnifiedJobResult::Video(Err(VideoEngineError::Cancelled))
-        | UnifiedJobResult::Audio(Err(AudioEngineError::Cancelled)) => {
+        | UnifiedJobResult::Audio(Err(AudioEngineError::Cancelled))
+        | UnifiedJobResult::Pdf(Err(PdfEngineError::Cancelled)) => {
             let _ = storage.update_job_state(
                 job_id,
                 "cancelled",
@@ -543,6 +610,45 @@ async fn process_single_job(
             let error_code = match &err {
                 AudioEngineError::OutputDir(_) => "output_folder_unavailable",
                 AudioEngineError::InvalidOptions(_) => "decode_error",
+                _ => "unknown",
+            };
+            let _ = storage.update_job_state(
+                job_id,
+                "failed",
+                "Failed",
+                None,
+                None,
+                Some(&err.to_string()),
+                Some(error_code),
+            );
+        }
+        UnifiedJobResult::Pdf(Ok(out)) => {
+            let output_id = format!("out-{}", uuid::Uuid::new_v4());
+            let _ = storage.record_output(
+                &output_id,
+                job_id,
+                &out.output_name,
+                &out.output_path.display().to_string(),
+                &job.output_dir,
+                out.output_bytes,
+                out.detail.as_deref(),
+            );
+            let _ = storage.update_job_state(
+                job_id,
+                "completed",
+                &out.stage_label,
+                Some(100),
+                Some(0),
+                None,
+                None,
+            );
+        }
+        UnifiedJobResult::Pdf(Err(err)) => {
+            let error_code = match &err {
+                PdfEngineError::OutputDir(_) => "output_folder_unavailable",
+                PdfEngineError::Decode(_) => "decode_error",
+                PdfEngineError::Encrypted(_) => "pdf_encrypted",
+                PdfEngineError::PdfiumUnavailable(_) => "pdfium_unavailable",
                 _ => "unknown",
             };
             let _ = storage.update_job_state(

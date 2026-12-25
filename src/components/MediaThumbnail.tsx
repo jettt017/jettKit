@@ -114,6 +114,60 @@ export const OPERATION_META: Record<
     selectedRowClass:
       "bg-rose-500/10 dark:bg-rose-400/12",
   },
+  pdf_split: {
+    label: "PDF Studio",
+    iconSrc: pdfGlass,
+    bannerClass: "studio-banner-pdf",
+    thumbGradient:
+      "from-rose-400/35 via-pink-400/25 to-violet-400/25 dark:from-rose-500/28 dark:via-pink-500/20 dark:to-violet-500/20",
+    selectedRowClass:
+      "bg-rose-500/10 dark:bg-rose-400/12",
+  },
+  pdf_reorder: {
+    label: "PDF Studio",
+    iconSrc: pdfGlass,
+    bannerClass: "studio-banner-pdf",
+    thumbGradient:
+      "from-rose-400/35 via-pink-400/25 to-violet-400/25 dark:from-rose-500/28 dark:via-pink-500/20 dark:to-violet-500/20",
+    selectedRowClass:
+      "bg-rose-500/10 dark:bg-rose-400/12",
+  },
+  pdf_rotate: {
+    label: "PDF Studio",
+    iconSrc: pdfGlass,
+    bannerClass: "studio-banner-pdf",
+    thumbGradient:
+      "from-rose-400/35 via-pink-400/25 to-violet-400/25 dark:from-rose-500/28 dark:via-pink-500/20 dark:to-violet-500/20",
+    selectedRowClass:
+      "bg-rose-500/10 dark:bg-rose-400/12",
+  },
+  pdf_images_to_pdf: {
+    label: "PDF Studio",
+    iconSrc: pdfGlass,
+    bannerClass: "studio-banner-pdf",
+    thumbGradient:
+      "from-rose-400/35 via-pink-400/25 to-violet-400/25 dark:from-rose-500/28 dark:via-pink-500/20 dark:to-violet-500/20",
+    selectedRowClass:
+      "bg-rose-500/10 dark:bg-rose-400/12",
+  },
+  pdf_to_images: {
+    label: "PDF Studio",
+    iconSrc: pdfGlass,
+    bannerClass: "studio-banner-pdf",
+    thumbGradient:
+      "from-rose-400/35 via-pink-400/25 to-violet-400/25 dark:from-rose-500/28 dark:via-pink-500/20 dark:to-violet-500/20",
+    selectedRowClass:
+      "bg-rose-500/10 dark:bg-rose-400/12",
+  },
+  pdf_compress: {
+    label: "PDF Studio",
+    iconSrc: pdfGlass,
+    bannerClass: "studio-banner-pdf",
+    thumbGradient:
+      "from-rose-400/35 via-pink-400/25 to-violet-400/25 dark:from-rose-500/28 dark:via-pink-500/20 dark:to-violet-500/20",
+    selectedRowClass:
+      "bg-rose-500/10 dark:bg-rose-400/12",
+  },
   media_download: {
     label: "Downloader",
     iconSrc: downloadGlass,

@@ -2510,3 +2510,272 @@ fn obj_to_u32(obj: &Object) -> Option<u32> {
         _ => None,
     }
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PdfJobOptions {
+    pub mode: String,
+    pub output_dir: String,
+    pub output_name: Option<String>,
+    pub output_prefix: Option<String>,
+    pub merge_paths: Option<Vec<String>>,
+    pub split_mode: Option<PdfSplitMode>,
+    pub page_ranges: Option<String>,
+    pub page_order: Option<Vec<u32>>,
+    pub rotate_angle: Option<i32>,
+    pub page_size: Option<PdfPageSize>,
+    pub orientation: Option<PdfPageOrientation>,
+    pub margin_pt: Option<f64>,
+    pub image_format: Option<PdfImageFormat>,
+    pub dpi: Option<u32>,
+    pub quality: Option<u8>,
+    pub compression_preset: Option<PdfCompressionPreset>,
+    pub keep_source_if_larger: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PdfJobOutput {
+    pub output_name: String,
+    pub output_path: PathBuf,
+    pub output_bytes: u64,
+    pub detail: Option<String>,
+    pub stage_label: String,
+    pub warnings: Vec<String>,
+}
+
+/// Unified dispatcher for all native PDF job operations executed inside the background worker.
+pub fn process_pdf_job<F>(
+    job_id: &str,
+    source_path: &Path,
+    options: &PdfJobOptions,
+    cancel_flag: &AtomicBool,
+    mut on_progress: F,
+) -> Result<PdfJobOutput, PdfEngineError>
+where
+    F: FnMut(&str, u8),
+{
+    let mode = options.mode.trim().to_ascii_lowercase();
+    match mode.as_str() {
+        "merge" => {
+            let paths: Vec<PathBuf> = options
+                .merge_paths
+                .as_ref()
+                .map(|list| list.iter().map(PathBuf::from).collect())
+                .unwrap_or_else(|| vec![source_path.to_path_buf()]);
+            let merge_opts = PdfMergeOptions {
+                output_dir: options.output_dir.clone(),
+                output_name: options.output_name.clone(),
+            };
+            let out = merge_pdfs(&paths, &merge_opts, job_id, cancel_flag, |done, total| {
+                let pct = ((done as f64 / total.max(1) as f64) * 85.0).round() as u8 + 5;
+                let stage = format!("Merging document {} of {}", done, total);
+                on_progress(&stage, pct.min(95));
+            })?;
+            on_progress("Validating output...", 96);
+            Ok(PdfJobOutput {
+                output_name: out.output_name,
+                output_path: out.output_path,
+                output_bytes: out.output_bytes,
+                detail: Some(format!("{} pages", out.page_count)),
+                stage_label: format!("Completed · {} pages", out.page_count),
+                warnings: out.warnings,
+            })
+        }
+        "split" => {
+            let split_opts = PdfSplitOptions {
+                mode: options.split_mode.clone().unwrap_or(PdfSplitMode::Range),
+                page_ranges: options.page_ranges.clone(),
+                output_dir: options.output_dir.clone(),
+                output_prefix: options.output_prefix.clone().or_else(|| options.output_name.clone()),
+            };
+            let out = split_pdf(source_path, &split_opts, job_id, cancel_flag, |done, total| {
+                let pct = ((done as f64 / total.max(1) as f64) * 85.0).round() as u8 + 5;
+                let stage = format!("Splitting page {} of {}", done, total);
+                on_progress(&stage, pct.min(95));
+            })?;
+            on_progress("Validating output...", 96);
+            let first = out.outputs.first().ok_or_else(|| {
+                PdfEngineError::Validation("Split produced no output files".to_string())
+            })?;
+            let count = out.outputs.len();
+            let detail = if count == 1 {
+                format!("{} pages", first.page_count)
+            } else {
+                format!("{} files", count)
+            };
+            Ok(PdfJobOutput {
+                output_name: first.output_name.clone(),
+                output_path: first.output_path.clone(),
+                output_bytes: out.total_bytes,
+                detail: Some(detail.clone()),
+                stage_label: format!("Completed · {}", detail),
+                warnings: out.warnings,
+            })
+        }
+        "reorder" => {
+            let page_order = options.page_order.clone().unwrap_or_default();
+            let reorder_opts = PdfReorderOptions {
+                page_order,
+                output_dir: options.output_dir.clone(),
+                output_name: options.output_name.clone(),
+            };
+            let out = reorder_pdf(source_path, &reorder_opts, job_id, cancel_flag, |done, total| {
+                let pct = ((done as f64 / total.max(1) as f64) * 85.0).round() as u8 + 5;
+                let stage = format!("Reordering page {} of {}", done, total);
+                on_progress(&stage, pct.min(95));
+            })?;
+            on_progress("Validating output...", 96);
+            Ok(PdfJobOutput {
+                output_name: out.output_name,
+                output_path: out.output_path,
+                output_bytes: out.output_bytes,
+                detail: Some(format!("{} pages", out.page_count)),
+                stage_label: format!("Completed · {} pages", out.page_count),
+                warnings: out.warnings,
+            })
+        }
+        "rotate" => {
+            let rotate_opts = PdfRotateOptions {
+                angle: options.rotate_angle.unwrap_or(90),
+                page_ranges: options.page_ranges.clone(),
+                output_dir: options.output_dir.clone(),
+                output_name: options.output_name.clone(),
+            };
+            let out = rotate_pdf(source_path, &rotate_opts, job_id, cancel_flag, |done, total| {
+                let pct = ((done as f64 / total.max(1) as f64) * 85.0).round() as u8 + 5;
+                let stage = format!("Rotating page {} of {}", done, total);
+                on_progress(&stage, pct.min(95));
+            })?;
+            on_progress("Validating output...", 96);
+            Ok(PdfJobOutput {
+                output_name: out.output_name,
+                output_path: out.output_path,
+                output_bytes: out.output_bytes,
+                detail: Some(format!("{} pages · {}°", out.page_count, rotate_opts.angle)),
+                stage_label: format!("Completed · Rotated {}°", rotate_opts.angle),
+                warnings: out.warnings,
+            })
+        }
+        "images_to_pdf" => {
+            let paths: Vec<PathBuf> = options
+                .merge_paths
+                .as_ref()
+                .map(|list| list.iter().map(PathBuf::from).collect())
+                .unwrap_or_else(|| vec![source_path.to_path_buf()]);
+            let img_opts = ImagesToPdfOptions {
+                page_size: options.page_size.unwrap_or_default(),
+                orientation: options.orientation.unwrap_or_default(),
+                margin_pt: options.margin_pt.unwrap_or(0.0),
+                output_dir: options.output_dir.clone(),
+                output_name: options.output_name.clone(),
+            };
+            let out = images_to_pdf(&paths, &img_opts, job_id, cancel_flag, |done, total| {
+                let pct = ((done as f64 / total.max(1) as f64) * 85.0).round() as u8 + 5;
+                let stage = format!("Adding image {} of {}", done, total);
+                on_progress(&stage, pct.min(95));
+            })?;
+            on_progress("Validating output...", 96);
+            Ok(PdfJobOutput {
+                output_name: out.output_name,
+                output_path: out.output_path,
+                output_bytes: out.output_bytes,
+                detail: Some(format!("{} pages", out.page_count)),
+                stage_label: format!("Completed · {} pages", out.page_count),
+                warnings: out.warnings,
+            })
+        }
+        "pdf_to_images" => {
+            let exp_opts = PdfToImagesOptions {
+                format: options.image_format.unwrap_or(PdfImageFormat::Png),
+                dpi: options.dpi.unwrap_or(150),
+                quality: options.quality.unwrap_or(85),
+                page_ranges: options.page_ranges.clone(),
+                output_dir: options.output_dir.clone(),
+                output_prefix: options.output_prefix.clone().or_else(|| options.output_name.clone()),
+            };
+            let out = pdf_to_images(source_path, &exp_opts, job_id, cancel_flag, |done, total| {
+                let pct = ((done as f64 / total.max(1) as f64) * 85.0).round() as u8 + 5;
+                let stage = format!("Rendering page {} of {}", done, total);
+                on_progress(&stage, pct.min(95));
+            })?;
+            on_progress("Validating output...", 96);
+            let first = out.outputs.first().ok_or_else(|| {
+                PdfEngineError::Validation("PDF to Images produced no output files".to_string())
+            })?;
+            let count = out.outputs.len();
+            let detail = format!("{} images ({} DPI)", count, exp_opts.dpi);
+            Ok(PdfJobOutput {
+                output_name: first.output_name.clone(),
+                output_path: first.output_path.clone(),
+                output_bytes: out.total_bytes,
+                detail: Some(detail.clone()),
+                stage_label: format!("Completed · {}", detail),
+                warnings: out.warnings,
+            })
+        }
+        "compress" => {
+            let comp_opts = PdfCompressOptions {
+                preset: options.compression_preset.unwrap_or_default(),
+                output_dir: options.output_dir.clone(),
+                output_name: options.output_name.clone(),
+                keep_source_if_larger: options.keep_source_if_larger.unwrap_or(true),
+            };
+            let out = compress_pdf(source_path, &comp_opts, job_id, cancel_flag, |done, total| {
+                let pct = ((done as f64 / total.max(1) as f64) * 85.0).round() as u8 + 5;
+                let stage = format!("Compressing PDF ({}/{})", done, total);
+                on_progress(&stage, pct.min(95));
+            })?;
+            on_progress("Validating output...", 96);
+            let stage_label = if out.kept_source_copy {
+                "Completed · Already optimal (kept source)".to_string()
+            } else if out.savings_percent > 0.0 {
+                format!("Completed · Saved {:.1}%", out.savings_percent)
+            } else {
+                "Completed".to_string()
+            };
+            let detail = if out.kept_source_copy {
+                format!("{} pages · Kept source (0% saved)", out.page_count)
+            } else {
+                format!("{} pages · Saved {:.1}%", out.page_count, out.savings_percent)
+            };
+            Ok(PdfJobOutput {
+                output_name: out.output_name,
+                output_path: out.output_path,
+                output_bytes: out.output_bytes,
+                detail: Some(detail),
+                stage_label,
+                warnings: out.warnings,
+            })
+        }
+        other => Err(PdfEngineError::InvalidInput(format!(
+            "Unsupported PDF mode: {}",
+            other
+        ))),
+    }
+}
+
+/// Pure-Rust standard Base64 encoder (used for lazy PDF thumbnail data URLs without extra crate deps).
+pub fn encode_base64(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(((bytes.len() + 2) / 3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((triple >> 18) & 0x3F) as usize] as char);
+        out.push(TABLE[((triple >> 12) & 0x3F) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[((triple >> 6) & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[(triple & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
+}

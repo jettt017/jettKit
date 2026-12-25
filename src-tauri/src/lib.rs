@@ -55,6 +55,8 @@ pub fn run() {
             commands::enqueue_video_job,
             commands::check_merge_compatibility,
             commands::enqueue_audio_job,
+            commands::enqueue_pdf_job,
+            commands::render_pdf_page_thumbnail,
             commands::list_jobs,
             commands::cancel_job,
             commands::retry_job,

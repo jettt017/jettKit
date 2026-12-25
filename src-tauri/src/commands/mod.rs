@@ -7,7 +7,9 @@ use tauri::State;
 use crate::engines::audio::AudioJobOptions;
 use crate::engines::ffmpeg::{get_ffmpeg_binaries, probe_media};
 use crate::engines::image::{inspect_image, ImageConvertOptions};
-use crate::engines::pdf::{get_pdf_capabilities, inspect_pdf};
+use crate::engines::pdf::{
+    encode_base64, get_pdf_capabilities, inspect_pdf, render_pdf_thumbnail, PdfJobOptions,
+};
 use crate::engines::video::{
     check_video_merge_compatibility, VideoJobOptions, VideoMergeCompatibility,
 };
@@ -77,6 +79,23 @@ pub struct EnqueueVideoJobRequest {
 pub struct EnqueueAudioJobRequest {
     pub source_path: String,
     pub options: AudioJobOptions,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EnqueuePdfJobRequest {
+    pub source_path: String,
+    pub options: PdfJobOptions,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PdfThumbnailResponseDto {
+    pub page: u32,
+    pub width_px: u32,
+    pub height_px: u32,
+    pub data_url: String,
+    pub cache_hit: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -609,6 +628,148 @@ pub fn enqueue_audio_job(
     };
 
     state.jobs.enqueue(&new_job).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn enqueue_pdf_job(
+    state: State<'_, AppState>,
+    request: EnqueuePdfJobRequest,
+) -> Result<JobRecord, String> {
+    let mode = request.options.mode.trim().to_ascii_lowercase();
+    let (operation, operation_label) = match mode.as_str() {
+        "merge" => ("pdf_merge", "Merge PDFs"),
+        "split" => ("pdf_split", "Split PDF"),
+        "reorder" => ("pdf_reorder", "Reorder PDF pages"),
+        "rotate" => ("pdf_rotate", "Rotate PDF pages"),
+        "images_to_pdf" => ("pdf_images_to_pdf", "Images to PDF"),
+        "pdf_to_images" => ("pdf_to_images", "Export PDF to images"),
+        "compress" => ("pdf_compress", "Compress PDF"),
+        other => {
+            return Err(format!("Unsupported PDF mode: {}", other));
+        }
+    };
+
+    if mode == "pdf_to_images" && !get_pdf_capabilities().pdfium_available {
+        return Err(
+            "PDFium runtime (pdfium.dll) is not available locally. PDF-to-Images export requires pdfium.dll."
+                .to_string(),
+        );
+    }
+
+    let source_pb = PathBuf::from(&request.source_path);
+    if !source_pb.exists() {
+        return Err(format!("Source file not found: {}", request.source_path));
+    }
+
+    let (source_name, size_bytes, mime_type) = if mode == "images_to_pdf" {
+        let count = request
+            .options
+            .merge_paths
+            .as_ref()
+            .map(|v| v.len())
+            .unwrap_or(1);
+        if count == 0 {
+            return Err("Images to PDF requires at least 1 image file.".to_string());
+        }
+        let name = source_pb
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("images")
+            .to_string();
+        let bytes = std::fs::metadata(&source_pb).map(|m| m.len()).unwrap_or(0);
+        (name, bytes, "image/png".to_string())
+    } else {
+        if mode == "merge" {
+            let count = request
+                .options
+                .merge_paths
+                .as_ref()
+                .map(|v| v.len())
+                .unwrap_or(0);
+            if count < 2 {
+                return Err("PDF merge requires at least 2 PDF files.".to_string());
+            }
+            if let Some(paths) = &request.options.merge_paths {
+                for p in paths {
+                    let info = inspect_pdf(&PathBuf::from(p)).map_err(|e| e.to_string())?;
+                    if info.is_encrypted {
+                        return Err(format!(
+                            "PDF \"{}\" is encrypted/password-protected and cannot be modified.",
+                            info.name
+                        ));
+                    }
+                }
+            }
+        }
+        let inspected = inspect_pdf(&source_pb).map_err(|e| e.to_string())?;
+        if inspected.is_encrypted {
+            return Err(format!(
+                "PDF \"{}\" is encrypted/password-protected and cannot be modified.",
+                inspected.name
+            ));
+        }
+        (
+            inspected.name,
+            inspected.size_bytes,
+            "application/pdf".to_string(),
+        )
+    };
+
+    let output_dir = if request.options.output_dir.trim().is_empty() {
+        default_output_dir().display().to_string()
+    } else {
+        request.options.output_dir.clone()
+    };
+
+    let mut normalized_options = request.options.clone();
+    normalized_options.mode = mode;
+    normalized_options.output_dir = output_dir.clone();
+    let options_json = serde_json::to_string(&normalized_options).map_err(|e| e.to_string())?;
+
+    let job_id = format!("job-{}", uuid::Uuid::new_v4());
+    let new_job = NewJob {
+        id: job_id,
+        title: source_name.clone(),
+        operation: operation.to_string(),
+        operation_label: operation_label.to_string(),
+        output_dir,
+        options_json,
+        input: NewJobInput {
+            id: format!("in-{}", uuid::Uuid::new_v4()),
+            source_name,
+            source_path: request.source_path,
+            size_bytes,
+            mime_type,
+            width: None,
+            height: None,
+            has_alpha: None,
+        },
+    };
+
+    state.jobs.enqueue(&new_job).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn render_pdf_page_thumbnail(
+    path: String,
+    page: u32,
+    max_width: Option<u32>,
+) -> Result<PdfThumbnailResponseDto, String> {
+    let width = max_width.unwrap_or(280).clamp(64, 1200);
+    tokio::task::spawn_blocking(move || {
+        let pb = PathBuf::from(&path);
+        let thumb = render_pdf_thumbnail(&pb, page, width).map_err(|e| e.to_string())?;
+        let b64 = encode_base64(&thumb.bytes);
+        Ok(PdfThumbnailResponseDto {
+            page: thumb.page,
+            width_px: thumb.width_px,
+            height_px: thumb.height_px,
+            data_url: format!("data:{};base64,{}", thumb.mime_type, b64),
+            cache_hit: thumb.cache_hit,
+        })
+    })
+    .await
+    .map_err(|e| format!("Thumbnail render task failed: {}", e))?
 }
 
 #[tauri::command]

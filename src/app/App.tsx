@@ -12,7 +12,7 @@ import {
 } from "../components/motion/SuccessFeedback";
 import { ViewErrorBoundary } from "../components/motion/ViewErrorBoundary";
 import type { AudioJobOptions } from "../features/audio/AudioStudioView";
-import type { PdfJobOptions } from "../features/pdf/PDFStudioView";
+import type { PdfStudioSubmitPayload } from "../features/pdf/PDFStudioView";
 
 const ImageStudioView = lazy(() =>
   import("../features/image/ImageStudioView").then((m) => ({
@@ -871,30 +871,47 @@ export function App() {
     showToast("Audio task added to Queue.");
   };
 
-  const handleEnqueuePdfDemo = (options: PdfJobOptions) => {
-    if (isNative) {
-      showToast("PDF Studio native processing is scheduled for Phase 4.");
+  const handleEnqueuePdf = async (payload: PdfStudioSubmitPayload) => {
+    if (isNative && service.enqueuePdfJob) {
+      try {
+        const record = await service.enqueuePdfJob(payload.sourcePath, payload.options);
+        setJobs((prev) => [record, ...prev.filter((j) => j.id !== record.id)]);
+        setActiveRoute("queue");
+        showToast(`PDF job queued: ${record.operationLabel ?? record.title}`);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : String(err));
+      }
       return;
     }
-    const totalBytes = options.docs.reduce((sum, d) => sum + d.sizeBytes, 0);
+
+    const opMap: Record<string, JobItem["operation"]> = {
+      merge: "pdf_merge",
+      split: "pdf_split",
+      reorder: "pdf_reorder",
+      rotate: "pdf_rotate",
+      images_to_pdf: "pdf_images_to_pdf",
+      pdf_to_images: "pdf_to_images",
+      compress: "pdf_compress",
+    };
+
     enqueueJob({
       id: `job-${Date.now()}`,
-      title: options.outputName,
-      sourceName: options.docs[0]?.name ?? "document.pdf",
-      outputName: options.outputName,
-      outputDir: options.outputDir,
-      operation: "pdf_merge",
-      operationLabel: `PDF ${options.mode} (${options.docs.length} files)`,
+      title: payload.summary.title,
+      sourceName: payload.summary.sourceName,
+      outputName: payload.summary.outputName,
+      outputDir: payload.options.outputDir,
+      operation: opMap[payload.options.mode] ?? "pdf_merge",
+      operationLabel: `PDF ${payload.options.mode} (${payload.summary.fileCount} files)`,
       status: "queued",
       stageLabel: "Waiting",
       progress: 0,
-      inputBytes: totalBytes,
-      outputBytes: Math.round(totalBytes * 0.85),
+      inputBytes: payload.summary.totalBytes,
+      outputBytes: Math.round(payload.summary.totalBytes * 0.72),
       createdAt: formatCurrentTime(),
       isDemo: true,
     });
     setActiveRoute("queue");
-    showToast("PDF task added to Queue.");
+    showToast("PDF task added to Queue (Demo).");
   };
 
   const handlePauseJob = (id: string) => {
@@ -1128,6 +1145,7 @@ export function App() {
               {activeRoute === "pdf" && (
                 <PDFStudioView
                   defaultOutputDir={settings.defaultOutputDir}
+                  recentPdfJobs={jobs.filter((j) => j.operation.startsWith("pdf_"))}
                   initialDocs={
                     wantsSample
                       ? [
@@ -1135,20 +1153,20 @@ export function App() {
                             id: "pdf-sample-1",
                             name: "Indonesia Highlights.pdf",
                             sizeBytes: 4_820_000,
-                            pageCount: 3,
-                            accent: "from-sky-500/25 via-indigo-500/20 to-amber-500/25",
+                            pageCount: 6,
+                            accent: "from-sky-500/20 via-indigo-500/15 to-amber-500/20",
                           },
                           {
                             id: "pdf-sample-2",
                             name: "Indonesia Islands Guide.pdf",
                             sizeBytes: 3_640_000,
-                            pageCount: 3,
-                            accent: "from-rose-500/25 via-violet-500/20 to-emerald-500/25",
+                            pageCount: 4,
+                            accent: "from-rose-500/20 via-violet-500/15 to-emerald-500/20",
                           },
                         ]
                       : undefined
                   }
-                  onEnqueuePdfDemo={handleEnqueuePdfDemo}
+                  onEnqueuePdf={handleEnqueuePdf}
                 />
               )}
 
