@@ -286,7 +286,7 @@ async fn process_single_job(
         UnifiedJobResult::Image(img_res)
     } else if matches!(
         job.operation.as_str(),
-        "video_compress" | "video_convert" | "video_trim" | "video_extract_audio"
+        "video_compress" | "video_convert" | "video_trim" | "video_merge" | "video_extract_audio"
     ) {
         let parsed_options: Result<VideoJobOptions, _> = serde_json::from_str(&job.options_json);
         let vid_res = match parsed_options {

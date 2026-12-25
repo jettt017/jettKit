@@ -751,23 +751,41 @@ export function App() {
         });
       return;
     }
-    const outputName = input.name.replace(
-      /\.[^.]+$/,
-      ` (${options.targetMb}MB).mp4`
-    );
+    const isMerge = options.mode === "merge";
+    const outputName = isMerge
+      ? input.name.replace(/\.[^.]+$/, " (merged).mp4")
+      : input.name.replace(/\.[^.]+$/, ` (${options.targetMb}MB).mp4`);
     enqueueJob({
       id: `job-${Date.now()}`,
       title: input.name,
       sourceName: input.name,
       outputName,
       outputDir: options.outputDir,
-      operation: "video_compress",
-      operationLabel: "Compress video",
+      operation: isMerge
+        ? "video_merge"
+        : options.mode === "convert"
+          ? "video_convert"
+          : options.mode === "trim"
+            ? "video_trim"
+            : options.mode === "extract_audio"
+              ? "video_extract_audio"
+              : "video_compress",
+      operationLabel: isMerge
+        ? `Merge ${options.mergePaths?.length ?? 2} videos`
+        : options.mode === "convert"
+          ? "Convert video"
+          : options.mode === "trim"
+            ? "Trim video"
+            : options.mode === "extract_audio"
+              ? "Extract audio"
+              : "Compress video",
       status: "queued",
       stageLabel: "Waiting",
       progress: 0,
       inputBytes: input.sizeBytes,
-      outputBytes: Math.round(options.targetMb * 960_000),
+      outputBytes: isMerge
+        ? Math.round(input.sizeBytes * 1.6)
+        : Math.round(options.targetMb * 960_000),
       createdAt: formatCurrentTime(),
       isDemo: true,
     });

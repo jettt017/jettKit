@@ -34,6 +34,7 @@ export type JobOperation =
   | "video_compress"
   | "video_convert"
   | "video_trim"
+  | "video_merge"
   | "video_extract_audio"
   | "audio_convert"
   | "audio_compress"
@@ -71,8 +72,21 @@ export interface ImageJobOptions {
   outputDir: string;
 }
 
+export interface VideoMergeCompatibility {
+  compatible: boolean;
+  recommendedStrategy: "stream_copy" | "reencode";
+  reasons: string[];
+  totalDurationSec: number;
+  totalSizeBytes: number;
+  hasAnyAudio: boolean;
+  allHaveAudio: boolean;
+  targetWidth?: number;
+  targetHeight?: number;
+  targetFps?: number;
+}
+
 export interface VideoJobOptions {
-  mode: "compress" | "convert" | "trim" | "extract_audio";
+  mode: "compress" | "convert" | "trim" | "merge" | "extract_audio";
   targetMb: number;
   codec: "h264_aac" | "h265_aac" | "webm_vp9";
   resolution?: "original" | "1080p" | "720p";
@@ -80,6 +94,8 @@ export interface VideoJobOptions {
   audioBitrateKbps: number;
   trimStartSec?: number;
   trimEndSec?: number;
+  mergePaths?: string[];
+  mergeStrategy?: "auto" | "stream_copy" | "reencode";
   outputDir: string;
 }
 
@@ -184,6 +200,8 @@ export interface JettKitService {
   inspectPath?(path: string): Promise<InspectedInput>;
   pickImageFile?(): Promise<string | null>;
   pickVideoFile?(): Promise<string | null>;
+  pickVideoFiles?(): Promise<string[]>;
+  checkMergeCompatibility?(paths: string[]): Promise<VideoMergeCompatibility>;
   pickAudioFile?(): Promise<string | null>;
   pickAudioFiles?(): Promise<string[]>;
   pickOutputFolder?(defaultDir?: string): Promise<string | null>;

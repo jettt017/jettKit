@@ -266,6 +266,21 @@ export const demoAdapter: JettKitService = {
     return base;
   },
 
+  async checkMergeCompatibility(paths: string[]) {
+    return {
+      compatible: paths.length >= 2,
+      recommendedStrategy: "stream_copy" as const,
+      reasons: [],
+      totalDurationSec: paths.length * 120,
+      totalSizeBytes: paths.length * 48_000_000,
+      hasAnyAudio: true,
+      allHaveAudio: true,
+      targetWidth: 1920,
+      targetHeight: 1080,
+      targetFps: 30,
+    };
+  },
+
   createDemoInput(kind): InspectedInput {
     if (kind === "image") {
       return {

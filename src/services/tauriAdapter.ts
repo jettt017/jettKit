@@ -13,6 +13,7 @@ import type {
   JobItem,
   JobProgressEvent,
   VideoJobOptions,
+  VideoMergeCompatibility,
 } from "./types";
 
 /**
@@ -68,6 +69,28 @@ export const tauriAdapter: JettKitService = {
     });
     if (typeof selected === "string") return selected;
     return null;
+  },
+
+  async pickVideoFiles(): Promise<string[]> {
+    const selected = await open({
+      multiple: true,
+      directory: false,
+      filters: [
+        {
+          name: "Videos (MP4, MOV, MKV, WebM)",
+          extensions: ["mp4", "mov", "mkv", "webm", "avi", "m4v"],
+        },
+      ],
+    });
+    if (Array.isArray(selected)) {
+      return selected.filter((item): item is string => typeof item === "string");
+    }
+    if (typeof selected === "string") return [selected];
+    return [];
+  },
+
+  async checkMergeCompatibility(paths: string[]): Promise<VideoMergeCompatibility> {
+    return invoke<VideoMergeCompatibility>("check_merge_compatibility", { paths });
   },
 
   async pickAudioFile(): Promise<string | null> {

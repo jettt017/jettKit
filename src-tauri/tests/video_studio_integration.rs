@@ -75,6 +75,8 @@ fn video_compress_target_size_accuracy() {
         audio_bitrate_kbps: 96,
         trim_start_sec: None,
         trim_end_sec: None,
+        merge_paths: None,
+        merge_strategy: None,
         output_dir: tmp_dir.display().to_string(),
     };
 
@@ -144,6 +146,8 @@ fn video_convert_trim_and_extract_audio() {
         audio_bitrate_kbps: 128,
         trim_start_sec: Some(0.5),
         trim_end_sec: Some(2.5),
+        merge_paths: None,
+        merge_strategy: None,
         output_dir: tmp_dir.display().to_string(),
     };
     let trimmed = process_video(
@@ -175,6 +179,8 @@ fn video_convert_trim_and_extract_audio() {
         audio_bitrate_kbps: 128,
         trim_start_sec: None,
         trim_end_sec: None,
+        merge_paths: None,
+        merge_strategy: None,
         output_dir: tmp_dir.display().to_string(),
     };
     let extracted = process_video(
@@ -230,6 +236,8 @@ fn video_cancel_leaves_no_temp_files() {
         audio_bitrate_kbps: 128,
         trim_start_sec: None,
         trim_end_sec: None,
+        merge_paths: None,
+        merge_strategy: None,
         output_dir: tmp_dir.display().to_string(),
     };
 

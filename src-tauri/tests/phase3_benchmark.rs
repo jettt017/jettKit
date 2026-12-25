@@ -156,6 +156,8 @@ fn benchmark_phase3_media_engines() {
             audio_bitrate_kbps: 96,
             trim_start_sec: None,
             trim_end_sec: None,
+            merge_paths: None,
+            merge_strategy: None,
             output_dir: out_dir.display().to_string(),
         };
         let t0 = Instant::now();
@@ -199,6 +201,8 @@ fn benchmark_phase3_media_engines() {
             audio_bitrate_kbps: 96,
             trim_start_sec: None,
             trim_end_sec: None,
+            merge_paths: None,
+            merge_strategy: None,
             output_dir: out_dir.display().to_string(),
         };
         let t0 = Instant::now();
@@ -233,6 +237,8 @@ fn benchmark_phase3_media_engines() {
             audio_bitrate_kbps: 128,
             trim_start_sec: Some(2.0),
             trim_end_sec: Some(6.0),
+            merge_paths: None,
+            merge_strategy: None,
             output_dir: out_dir.display().to_string(),
         };
         let t0 = Instant::now();
@@ -268,6 +274,8 @@ fn benchmark_phase3_media_engines() {
             audio_bitrate_kbps: 192,
             trim_start_sec: None,
             trim_end_sec: None,
+            merge_paths: None,
+            merge_strategy: None,
             output_dir: out_dir.display().to_string(),
         };
         let t0 = Instant::now();

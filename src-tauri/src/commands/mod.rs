@@ -7,7 +7,9 @@ use tauri::State;
 use crate::engines::audio::AudioJobOptions;
 use crate::engines::ffmpeg::{get_ffmpeg_binaries, probe_media};
 use crate::engines::image::{inspect_image, ImageConvertOptions};
-use crate::engines::video::VideoJobOptions;
+use crate::engines::video::{
+    check_video_merge_compatibility, VideoJobOptions, VideoMergeCompatibility,
+};
 use crate::files::{default_output_dir, open_in_explorer, validate_output_dir};
 use crate::jobs::JobManager;
 use crate::storage::{HistoryRecord, JobRecord, NewJob, NewJobInput, Storage};
@@ -426,11 +428,24 @@ pub fn enqueue_video_job(
         "compress" => ("video_compress", "Compress video"),
         "convert" => ("video_convert", "Convert video"),
         "trim" => ("video_trim", "Trim video"),
+        "merge" => ("video_merge", "Merge videos"),
         "extract_audio" => ("video_extract_audio", "Extract audio"),
         other => {
             return Err(format!("Unsupported video mode: {}", other));
         }
     };
+
+    if mode == "merge" {
+        let count = request
+            .options
+            .merge_paths
+            .as_ref()
+            .map(|list| list.len())
+            .unwrap_or(0);
+        if count < 2 {
+            return Err("Video merge requires at least 2 video files.".to_string());
+        }
+    }
 
     let output_dir = if request.options.output_dir.trim().is_empty() {
         default_output_dir().display().to_string()
@@ -464,6 +479,19 @@ pub fn enqueue_video_job(
     };
 
     state.jobs.enqueue(&new_job).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn check_merge_compatibility(paths: Vec<String>) -> Result<VideoMergeCompatibility, String> {
+    if get_ffmpeg_binaries().is_none() {
+        return Err(
+            "FFmpeg/FFprobe not found in Windows PATH. Please install FFmpeg to check merge compatibility."
+                .to_string(),
+        );
+    }
+    let path_bufs: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+    let (compat, _) = check_video_merge_compatibility(&path_bufs).map_err(|e| e.to_string())?;
+    Ok(compat)
 }
 
 #[tauri::command]

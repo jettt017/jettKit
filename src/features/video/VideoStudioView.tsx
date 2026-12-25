@@ -1,17 +1,23 @@
 import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
   AudioLines,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Combine,
   Film,
   FolderOpen,
+  GripVertical,
   Layers,
   Leaf,
   Maximize2,
   Monitor,
   Pause,
   Play,
+  Plus,
   RefreshCw,
   RotateCcw,
   RotateCw,
@@ -24,11 +30,16 @@ import {
   Upload,
   Volume2,
   VolumeX,
+  X,
 } from "lucide-react";
 import videoGlassIcon from "../../assets/icons/video-glass.webp";
 import { GlassSelect } from "../../components/GlassSelect";
 import { formatBytes, getJettKitService } from "../../services";
-import type { InspectedInput, VideoJobOptions } from "../../services/types";
+import type {
+  InspectedInput,
+  VideoJobOptions,
+  VideoMergeCompatibility,
+} from "../../services/types";
 
 interface VideoStudioViewProps {
   activeInput: InspectedInput | null;
@@ -53,6 +64,7 @@ export function VideoStudioView({
   const service = getJettKitService();
   const isNative = service.mode === "native";
   const fileRef = useRef<HTMLInputElement>(null);
+  const mergeFileRef = useRef<HTMLInputElement>(null);
   const videoElRef = useRef<HTMLVideoElement>(null);
 
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
@@ -66,6 +78,13 @@ export function VideoStudioView({
   const [outputDir, setOutputDir] = useState(defaultOutputDir);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
+
+  // Merge state
+  const [mergeClips, setMergeClips] = useState<InspectedInput[]>([]);
+  const [mergeStrategy, setMergeStrategy] = useState<"auto" | "stream_copy" | "reencode">("auto");
+  const [mergeCompat, setMergeCompat] = useState<VideoMergeCompatibility | null>(null);
+  const [checkingCompat, setCheckingCompat] = useState(false);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
 
   // Playback & timeline state
   const durationSec = activeInput?.durationSec ?? 156;
@@ -81,7 +100,48 @@ export function VideoStudioView({
     setTrimStart(0);
     setTrimEnd(activeInput?.durationSec ?? 156);
     setValidationError(null);
-  }, [activeInput?.id, activeInput?.durationSec]);
+    if (activeInput) {
+      setMergeClips((prev) => {
+        if (prev.length === 0) return [activeInput];
+        if (prev.some((c) => c.path === activeInput.path)) return prev;
+        return [activeInput, ...prev.slice(1)];
+      });
+    } else {
+      setMergeClips([]);
+      setMergeCompat(null);
+    }
+  }, [activeInput?.id, activeInput?.durationSec, activeInput]);
+
+  useEffect(() => {
+    if (mode !== "merge" || mergeClips.length < 2 || !service.checkMergeCompatibility) {
+      setMergeCompat(null);
+      return;
+    }
+    let cancelled = false;
+    setCheckingCompat(true);
+    void service
+      .checkMergeCompatibility(mergeClips.map((c) => c.path))
+      .then((res) => {
+        if (!cancelled) {
+          setMergeCompat(res);
+          setValidationError(null);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setMergeCompat(null);
+          setValidationError(
+            err instanceof Error ? err.message : "Failed to check clip compatibility."
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setCheckingCompat(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, mergeClips, service]);
 
   useEffect(() => {
     return () => {
@@ -216,6 +276,62 @@ export function VideoStudioView({
 
   const trimValid = trimStart >= 0 && trimStart < trimEnd && trimEnd <= durationSec;
 
+  const handleAddMergeVideos = async () => {
+    if (isNative && service.pickVideoFiles && service.inspectPath) {
+      try {
+        const selectedPaths = await service.pickVideoFiles();
+        if (selectedPaths.length === 0) return;
+        const inspectedList: InspectedInput[] = [];
+        for (const p of selectedPaths) {
+          const info = await service.inspectPath(p);
+          if (info.kind === "video") {
+            inspectedList.push(info);
+          }
+        }
+        if (inspectedList.length === 0) {
+          setValidationError("No valid video files were selected.");
+          return;
+        }
+        setMergeClips((prev) => [...prev, ...inspectedList]);
+        setValidationError(null);
+      } catch (err) {
+        setValidationError(
+          err instanceof Error ? err.message : "Failed to inspect selected videos."
+        );
+      }
+      return;
+    }
+    mergeFileRef.current?.click();
+  };
+
+  const handleMergeFilesPicked = async (files: FileList) => {
+    const inspectedList: InspectedInput[] = [];
+    for (const f of Array.from(files)) {
+      const info = await service.inspectFile(f);
+      if (info.kind === "video") {
+        inspectedList.push(info);
+      }
+    }
+    if (inspectedList.length > 0) {
+      setMergeClips((prev) => [...prev, ...inspectedList]);
+      setValidationError(null);
+    }
+  };
+
+  const handleReorderMergeClip = (fromIdx: number, toIdx: number) => {
+    if (fromIdx === toIdx || toIdx < 0 || toIdx >= mergeClips.length) return;
+    setMergeClips((prev) => {
+      const next = [...prev];
+      const [moved] = next.splice(fromIdx, 1);
+      if (moved) next.splice(toIdx, 0, moved);
+      return next;
+    });
+  };
+
+  const handleRemoveMergeClip = (idx: number) => {
+    setMergeClips((prev) => prev.filter((_, i) => i !== idx));
+  };
+
   const handleSubmit = () => {
     if (!activeInput) return;
     if (!outputDir.trim()) {
@@ -230,12 +346,25 @@ export function VideoStudioView({
       setValidationError("Trim start time must be less than end time.");
       return;
     }
+    if (mode === "merge") {
+      if (mergeClips.length < 2) {
+        setValidationError("Add at least 2 video clips to merge.");
+        return;
+      }
+      if (mergeStrategy === "stream_copy" && mergeCompat && !mergeCompat.compatible) {
+        setValidationError(
+          "Selected clips are not compatible for Stream Copy. Switch to Auto or Re-encode."
+        );
+        return;
+      }
+    }
     if (mode === "extract_audio" && activeInput.hasAudio === false) {
       setValidationError("This video does not contain an audio track to extract.");
       return;
     }
     setValidationError(null);
-    onEnqueueVideoDemo(activeInput, {
+    const primaryInput = mode === "merge" && mergeClips[0] ? mergeClips[0] : activeInput;
+    onEnqueueVideoDemo(primaryInput, {
       mode,
       targetMb,
       codec,
@@ -244,6 +373,8 @@ export function VideoStudioView({
       audioBitrateKbps,
       trimStartSec: mode === "trim" ? trimStart : undefined,
       trimEndSec: mode === "trim" ? trimEnd : undefined,
+      mergePaths: mode === "merge" ? mergeClips.map((c) => c.path) : undefined,
+      mergeStrategy: mode === "merge" ? mergeStrategy : undefined,
       outputDir,
     });
   };
@@ -255,7 +386,9 @@ export function VideoStudioView({
         ? "Convert video"
         : mode === "trim"
           ? "Trim video"
-          : "Extract audio";
+          : mode === "merge"
+            ? `Merge ${mergeClips.length} videos`
+            : "Extract audio";
 
   return (
     <div className="space-y-4">
@@ -267,6 +400,19 @@ export function VideoStudioView({
         onChange={(e) => {
           const f = e.target.files?.[0];
           if (f) void handleFilePicked(f);
+          e.target.value = "";
+        }}
+      />
+      <input
+        ref={mergeFileRef}
+        type="file"
+        multiple
+        accept="video/*,.mp4,.mov,.mkv,.webm"
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files && e.target.files.length > 0) {
+            void handleMergeFilesPicked(e.target.files);
+          }
           e.target.value = "";
         }}
       />
@@ -385,13 +531,14 @@ export function VideoStudioView({
           <div
             role="tablist"
             aria-label="Video operations"
-            className="studio-card grid grid-cols-2 gap-1.5 rounded-[16px] p-1.5 sm:grid-cols-4"
+            className="studio-card grid grid-cols-2 gap-1.5 rounded-[16px] p-1.5 sm:grid-cols-5"
           >
             {(
               [
                 ["compress", "Compress", Layers],
                 ["convert", "Convert", RefreshCw],
                 ["trim", "Trim", Scissors],
+                ["merge", "Merge", Combine],
                 ["extract_audio", "Extract audio", AudioLines],
               ] as const
             ).map(([id, label, Icon]) => {
@@ -418,7 +565,139 @@ export function VideoStudioView({
 
           {/* 3. Main Workspace: Flexible Preview + 360px Output Panel */}
           <div className="grid grid-cols-1 gap-4 min-[880px]:grid-cols-[minmax(0,1fr)_360px]">
-            {/* Left: 16:9 Player + Controls + Timeline */}
+            {/* Left: Merge Clip Queue OR 16:9 Player + Controls + Timeline */}
+            {mode === "merge" ? (
+              <div className="studio-card flex flex-col gap-4 rounded-[20px] p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-[16px] font-semibold text-[var(--text-primary)]">
+                      Clip sequence ({mergeClips.length})
+                    </h3>
+                    <p className="text-[12px] text-[var(--text-secondary)]">
+                      Drag clips or use arrows to set the merge order.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleAddMergeVideos()}
+                    className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[10px] bg-[var(--accent-primary)] px-3.5 text-[13px] font-semibold text-[var(--accent-primary-fg)] transition-opacity hover:opacity-90"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    <span>Add videos</span>
+                  </button>
+                </div>
+
+                {/* Compatibility Banner */}
+                {mergeClips.length >= 2 && (
+                  <div
+                    className={`rounded-[12px] border px-3.5 py-2.5 text-[12px] ${
+                      checkingCompat
+                        ? "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]"
+                        : mergeCompat?.compatible
+                          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200"
+                          : "border-amber-500/35 bg-amber-500/10 text-amber-900 dark:text-amber-200"
+                    }`}
+                  >
+                    {checkingCompat ? (
+                      <span>Inspecting clip compatibility via FFprobe...</span>
+                    ) : mergeCompat?.compatible ? (
+                      <div className="flex items-center gap-2">
+                        <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>
+                          All clips match codec, resolution, FPS, and audio. Fast{" "}
+                          <strong>Stream Copy</strong> is available.
+                        </span>
+                      </div>
+                    ) : mergeCompat ? (
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2 font-semibold">
+                          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span>Re-encode recommended for clean A/V sync</span>
+                        </div>
+                        <ul className="list-disc pl-5 text-[11px] opacity-90">
+                          {mergeCompat.reasons.map((reason) => (
+                            <li key={reason}>{reason}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+                  </div>
+                )}
+
+                {/* Draggable Clip List */}
+                <div className="space-y-2">
+                  {mergeClips.map((clip, idx) => (
+                    <div
+                      key={`${clip.id}-${idx}`}
+                      draggable
+                      onDragStart={() => setDragIndex(idx)}
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={() => {
+                        if (dragIndex !== null) {
+                          handleReorderMergeClip(dragIndex, idx);
+                        }
+                        setDragIndex(null);
+                      }}
+                      onDragEnd={() => setDragIndex(null)}
+                      className={`flex items-center justify-between gap-3 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-3 py-2.5 transition-colors ${
+                        dragIndex === idx ? "opacity-50 ring-2 ring-violet-500" : ""
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <GripVertical
+                          className="h-4 w-4 shrink-0 cursor-grab text-[var(--text-muted)]"
+                          aria-hidden="true"
+                        />
+                        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-violet-500/15 text-[12px] font-bold text-violet-700 dark:text-violet-300">
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
+                            {clip.name}
+                          </p>
+                          <p className="text-[11px] text-[var(--text-secondary)]">
+                            {formatBytes(clip.sizeBytes)} ·{" "}
+                            {clip.videoCodec?.toUpperCase() ?? "VIDEO"} ·{" "}
+                            {clip.width ?? "?"}×{clip.height ?? "?"} ·{" "}
+                            {clip.fps ? `${Math.round(clip.fps)} fps` : "? fps"} ·{" "}
+                            {formatTime(clip.durationSec ?? 0)}
+                            {clip.hasAudio === false ? " · Silent" : ""}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => handleReorderMergeClip(idx, idx - 1)}
+                          aria-label={`Move ${clip.name} up`}
+                          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] disabled:opacity-30"
+                        >
+                          <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === mergeClips.length - 1}
+                          onClick={() => handleReorderMergeClip(idx, idx + 1)}
+                          aria-label={`Move ${clip.name} down`}
+                          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] disabled:opacity-30"
+                        >
+                          <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveMergeClip(idx)}
+                          aria-label={`Remove ${clip.name}`}
+                          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-[var(--text-secondary)] hover:bg-rose-500/10 hover:text-rose-600"
+                        >
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
             <div className="space-y-3">
               {/* 16:9 Video Viewport */}
               <div className="relative aspect-video w-full overflow-hidden rounded-[20px] border border-[var(--border-subtle)] bg-[#0f1118]">
@@ -581,11 +860,34 @@ export function VideoStudioView({
                 </div>
               </div>
             </div>
+            )}
 
             {/* Right: Output Panel (360px) */}
             <aside className="studio-card flex flex-col justify-between gap-5 rounded-[20px] p-5">
               <div className="space-y-4">
                 {/* Target size (Compress mode) */}
+                {mode === "merge" && (
+                  <div className="flex items-center justify-between gap-3">
+                    <label htmlFor="vid-merge-strategy" className="flex items-center gap-2 text-[14px] font-medium text-[var(--text-secondary)]">
+                      <Combine className="h-4 w-4" aria-hidden="true" />
+                      <span>Merge mode</span>
+                    </label>
+                    <GlassSelect
+                      id="vid-merge-strategy"
+                      ariaLabel="Merge strategy"
+                      value={mergeStrategy}
+                      onChange={(val) => setMergeStrategy(val)}
+                      className="w-44"
+                      align="right"
+                      options={[
+                        { value: "auto", label: "Auto (recommended)" },
+                        { value: "stream_copy", label: "Stream copy (fast)" },
+                        { value: "reencode", label: "Re-encode (safe)" },
+                      ]}
+                    />
+                  </div>
+                )}
+
                 {mode === "compress" && (
                   <div className="flex items-center justify-between gap-3 rounded-[14px] bg-violet-500/10 px-4 py-3">
                     <div className="flex items-center gap-2.5">
@@ -842,7 +1144,11 @@ export function VideoStudioView({
 
               <button
                 type="button"
-                disabled={(mode === "compress" && !calc.feasible) || (mode === "trim" && !trimValid)}
+                disabled={
+                  (mode === "compress" && !calc.feasible) ||
+                  (mode === "trim" && !trimValid) ||
+                  (mode === "merge" && mergeClips.length < 2)
+                }
                 onClick={handleSubmit}
                 className="inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-[var(--accent-primary)] px-4 text-[14px] font-semibold text-[var(--accent-primary-fg)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
               >
