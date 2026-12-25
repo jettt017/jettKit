@@ -22,9 +22,9 @@ Centang setelah ada bukti. Tambahkan tautan relatif ke catatan sesi untuk setiap
 
 ### Fase 3 · Video, audio dan gambar
 
-- [ ] Lengkapi Image Studio. Integrasikan FFprobe, FFmpeg, progres, estimasi target MB dan pembatalan.
-- [ ] Tambahkan convert, trim, merge, extract audio serta preset. Periksa kompatibilitas sebelum menggabungkan file.
-- [ ] Uji fallback CPU dan pengaturan beban. Ukur ukuran hasil, durasi, sinkronisasi audio serta pemakaian RAM.
+- [x] Lengkapi Image Studio. Integrasikan FFprobe, FFmpeg, progres, estimasi target MB dan pembatalan. ([2026-12-25-13](sessions/2026-12-25-13.md), [2026-12-25-14](sessions/2026-12-25-14.md), [2026-12-25-17](sessions/2026-12-25-17.md))
+- [x] Tambahkan convert, trim, merge, extract audio serta preset. Periksa kompatibilitas sebelum menggabungkan file. ([2026-12-25-15](sessions/2026-12-25-15.md), [2026-12-25-16](sessions/2026-12-25-16.md), [2026-12-25-17](sessions/2026-12-25-17.md))
+- [x] Uji fallback CPU dan pengaturan beban. Ukur ukuran hasil, durasi, sinkronisasi audio serta pemakaian RAM. ([2026-12-25-17](sessions/2026-12-25-17.md))
 
 ### Fase 4 · PDF Studio
 
