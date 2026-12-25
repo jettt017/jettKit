@@ -1,0 +1,145 @@
+export type NavRoute =
+  | "home"
+  | "downloader"
+  | "video"
+  | "audio"
+  | "image"
+  | "pdf"
+  | "queue"
+  | "history"
+  | "settings";
+
+export type ThemeMode = "system" | "light" | "dark";
+
+export type JobStatus =
+  | "queued"
+  | "running"
+  | "validating"
+  | "completed"
+  | "cancelled"
+  | "failed"
+  | "interrupted";
+
+export type JobOperation =
+  | "image_convert"
+  | "video_compress"
+  | "audio_convert"
+  | "pdf_merge"
+  | "media_download";
+
+export interface InspectedInput {
+  id: string;
+  name: string;
+  path: string;
+  sizeBytes: number;
+  kind: "image" | "video" | "audio" | "pdf" | "unknown";
+  mimeType: string;
+  width?: number;
+  height?: number;
+  hasAlpha?: boolean;
+  durationSec?: number;
+  audioBitrateKbps?: number;
+}
+
+export interface ImageJobOptions {
+  targetFormat: "webp" | "jpeg" | "png";
+  quality: number;
+  resizeEnabled: boolean;
+  width?: number;
+  height?: number;
+  lockAspectRatio: boolean;
+  jpegBackground: string;
+  outputDir: string;
+}
+
+export interface VideoJobOptions {
+  mode: "compress" | "convert" | "trim" | "extract_audio";
+  targetMb: number;
+  codec: "h264_aac" | "h265_aac" | "webm_vp9";
+  audioBitrateKbps: number;
+  outputDir: string;
+}
+
+export interface JobItem {
+  id: string;
+  title: string;
+  sourceName: string;
+  outputName: string;
+  outputDir: string;
+  operation: JobOperation;
+  status: JobStatus;
+  stageLabel: string;
+  progress: number | null;
+  etaSec?: number;
+  inputBytes: number;
+  outputBytes?: number;
+  createdAt: string;
+  errorMessage?: string;
+  isDemo: boolean;
+}
+
+export interface HistoryItem {
+  id: string;
+  sourceName: string;
+  outputName: string;
+  outputDir: string;
+  operationLabel: string;
+  completedAt: string;
+  inputBytes: number;
+  outputBytes: number;
+  status: "completed" | "failed" | "cancelled";
+  fileExists: boolean;
+  isDemo: boolean;
+}
+
+export interface DownloaderFormat {
+  id: string;
+  label: string;
+  container: string;
+  estimatedSizeLabel: string;
+  hasAudio: boolean;
+}
+
+export interface DownloaderMetadata {
+  url: string;
+  platform: "YouTube" | "TikTok" | "Instagram";
+  title: string;
+  channel: string;
+  durationLabel: string;
+  formats: DownloaderFormat[];
+  isDemo: boolean;
+}
+
+export interface EngineCapability {
+  id: string;
+  name: string;
+  version: string;
+  status: "ready" | "pending_msvc" | "demo_only";
+  notes: string;
+}
+
+export interface AppSettings {
+  theme: ThemeMode;
+  defaultOutputDir: string;
+  maxConcurrency: number;
+  reducedMotion: boolean;
+  reducedTransparency: boolean;
+  hardwareAcceleration: "auto" | "cpu_only";
+}
+
+export interface JettKitService {
+  readonly mode: "demo" | "native";
+  getCapabilities(): Promise<EngineCapability[]>;
+  inspectFile(file: File): Promise<InspectedInput>;
+  createDemoInput(kind: "image" | "video" | "audio" | "pdf"): InspectedInput;
+  analyzeUrl(
+    url: string,
+    scenario?: "ok" | "invalid" | "offline" | "private" | "restricted"
+  ): Promise<DownloaderMetadata>;
+  estimateImageOutputBytes(input: InspectedInput, options: ImageJobOptions): number;
+  calculateVideoBitrateKbps(
+    targetMb: number,
+    durationSec: number,
+    audioBitrateKbps: number
+  ): { videoBitrateKbps: number; feasible: boolean; warning?: string };
+}

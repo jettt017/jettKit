@@ -1,0 +1,49 @@
+# Perkembangan per fase
+
+Centang setelah ada bukti. Tambahkan tautan relatif ke catatan sesi untuk setiap kelompok pekerjaan. Kriteria kelulusan mengikuti bagian 5 project plan.
+
+### Fase 0 · Validasi teknis dan referensi
+
+- [x] Petakan enam gambar ke keputusan desain. Buat dua sketsa Home untuk tema terang dan gelap. ([2026-12-25-02](sessions/2026-12-25-02.md))
+- [ ] *(Pending MSVC · D007)* Siapkan toolchain Windows, Node.js, Rust, build tools C++ dan WebView2. Jalankan aplikasi Tauri minimal dan ukur baseline release.
+- [ ] *(Pending MSVC · D007)* Uji satu operasi nyata untuk FFmpeg, gambar, PDF dan downloader. Catat ukuran binary, dependensi, lisensi, serta fitur yang belum teruji. (FFmpeg, gambar awal, dan `yt-dlp` sudah teruji; PDF Engine menunggu MSVC).
+
+### Fase 1 · Prototype React dan review UX
+
+- [x] Implementasikan token visual, sidebar, title bar, Home, Image Studio, Queue dan History dengan data contoh berlabel Demo. ([2026-12-25-03](sessions/2026-12-25-03.md))
+- [x] Buat alur drag and drop, Ctrl+K, tema, status kosong, validasi, sukses, gagal dan batal. Tambahkan contoh layar pengaturan video dan URL. ([2026-12-25-03](sessions/2026-12-25-03.md))
+- [ ] Review kedua tema pada ukuran laptop. Cek apakah pengguna bisa menemukan cara kompres dan lokasi output tanpa petunjuk lisan.
+
+### Fase 2 · Fondasi native dan hasil pertama
+
+- [ ] Hubungkan React ke Rust melalui adapter Tauri, buat migrasi SQLite dan satu worker antrean.
+- [ ] Implementasikan PNG ke WebP, lokasi output, penanganan nama bentrok, pembatalan, retry, dan history persisten.
+- [ ] Pisahkan mode demo dari build desktop. Nonaktifkan aksi yang belum didukung.
+
+### Fase 3 · Video, audio dan gambar
+
+- [ ] Lengkapi Image Studio. Integrasikan FFprobe, FFmpeg, progres, estimasi target MB dan pembatalan.
+- [ ] Tambahkan convert, trim, merge, extract audio serta preset. Periksa kompatibilitas sebelum menggabungkan file.
+- [ ] Uji fallback CPU dan pengaturan beban. Ukur ukuran hasil, durasi, sinkronisasi audio serta pemakaian RAM.
+
+### Fase 4 · PDF Studio
+
+- [ ] Pilih mesin berdasarkan hasil fase 0. Implementasikan thumbnail, pengurutan, merge, split dan ekspor dua arah dengan gambar.
+- [ ] Tambahkan preset kompresi. Tangani PDF rusak, terenkripsi, dan halaman sangat besar.
+
+### Fase 5 · Downloader
+
+- [ ] Integrasikan analisis URL, metadata, pemilihan stream, pengunduhan berizin, penggabungan dan pembatalan.
+- [ ] Uji per platform dengan jaringan lambat, terputus, tautan salah, akses terbatas, dan mesin belum tersedia.
+
+### Fase 6 · Beta, performa dan aksesibilitas
+
+- [ ] Lengkapi Settings, riwayat, status interrupted, batas concurrency, reduced motion dan mode transparansi rendah.
+- [ ] Profilkan idle, startup, CPU, RAM, GPU dan ukuran paket. Hapus dependensi ganda serta aset contoh.
+- [ ] Uji nama Unicode, path panjang, disk penuh, folder read-only, file hilang, antrean campuran, crash dan pembatalan berulang.
+
+### Fase 7 · Distribusi Windows v1.0
+
+- [ ] Buat installer NSIS .exe. MSI opsional. Periksa versi, checksum, izin distribusi, pemberitahuan lisensi dan kebutuhan penandatanganan sebelum rilis publik.
+- [ ] Uji instalasi bersih di Windows 10 dan 11 x64 tanpa Node.js atau Rust, kondisi WebView2 tersedia dan belum tersedia, upgrade serta uninstall.
+- [ ] Jalankan semua alur lokal tanpa internet setelah dependensi terpasang. Buat README, daftar keterbatasan, changelog dan prosedur rollback.
