@@ -39,7 +39,7 @@ Centang setelah ada bukti. Tambahkan tautan relatif ke catatan sesi untuk setiap
 ### Fase 6 · Beta, performa dan aksesibilitas
 
 - [x] Lengkapi Settings, riwayat, status interrupted, batas concurrency, reduced motion dan mode transparansi rendah. ([2026-12-25-31](sessions/2026-12-25-31.md))
-- [ ] Profilkan idle, startup, CPU, RAM, GPU dan ukuran paket. Hapus dependensi ganda serta aset contoh.
+- [x] Profilkan idle, startup, CPU, RAM, GPU dan ukuran paket. Hapus dependensi ganda serta aset contoh. ([2026-12-25-34](sessions/2026-12-25-34.md))
 - [x] Uji nama Unicode, path panjang, disk penuh, folder read-only, file hilang, antrean campuran, crash dan pembatalan berulang. ([2026-12-25-33](sessions/2026-12-25-33.md))
 
 ### Fase 7 · Distribusi Windows v1.0
