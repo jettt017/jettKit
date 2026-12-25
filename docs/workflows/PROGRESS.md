@@ -34,7 +34,7 @@ Centang setelah ada bukti. Tambahkan tautan relatif ke catatan sesi untuk setiap
 ### Fase 5 · Downloader
 
 - [x] Integrasikan analisis URL, metadata, pemilihan stream, pengunduhan berizin, penggabungan dan pembatalan. ([2026-12-25-25](sessions/2026-12-25-25.md), [2026-12-25-26](sessions/2026-12-25-26.md), [2026-12-25-27](sessions/2026-12-25-27.md))
-- [ ] Uji per platform dengan jaringan lambat, terputus, tautan salah, akses terbatas, dan mesin belum tersedia.
+- [x] Uji per platform dengan jaringan lambat, terputus, tautan salah, akses terbatas, dan mesin belum tersedia. ([2026-12-25-28](sessions/2026-12-25-28.md))
 
 ### Fase 6 · Beta, performa dan aksesibilitas
 

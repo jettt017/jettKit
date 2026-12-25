@@ -271,7 +271,7 @@ fn probe_yt_dlp_version(path: &Path) -> Option<String> {
     cmd.args(["--ignore-config", "--version"])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null());
+        .stderr(Stdio::piped());
     configure_no_window(&mut cmd);
 
     let mut child = cmd.spawn().ok()?;
@@ -283,8 +283,11 @@ fn probe_yt_dlp_version(path: &Path) -> Option<String> {
                 if !status.success() {
                     return None;
                 }
-                let output = child.wait_with_output().ok()?;
-                let version = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                let mut stdout_buf = String::new();
+                if let Some(mut out) = child.stdout.take() {
+                    let _ = std::io::Read::read_to_string(&mut out, &mut stdout_buf);
+                }
+                let version = stdout_buf.trim().to_string();
                 if version.is_empty() {
                     return None;
                 }
@@ -1066,12 +1069,30 @@ pub fn analyze_url_with_binary(
         DownloaderError::EngineUnavailable(format!("Failed to launch yt-dlp: {}", e))
     })?;
 
+    // Drain stdout and stderr concurrently to avoid OS pipe-buffer deadlock
+    // (YouTube --dump-single-json easily exceeds the 4 KB Windows pipe buffer).
+    let stdout_handle = child.stdout.take().map(|mut out| {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            let _ = std::io::Read::read_to_end(&mut out, &mut buf);
+            buf
+        })
+    });
+    let stderr_handle = child.stderr.take().map(|mut err| {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            let _ = std::io::Read::read_to_end(&mut err, &mut buf);
+            buf
+        })
+    });
+
     let start = Instant::now();
     let timeout = Duration::from_secs(ANALYZE_TIMEOUT_SECS);
 
     loop {
         if let Some(flag) = cancel_flag {
             if flag.load(Ordering::Relaxed) {
+                let _ = terminate_process_tree(child.id());
                 let _ = child.kill();
                 let _ = child.wait();
                 return Err(DownloaderError::Cancelled);
@@ -1080,21 +1101,25 @@ pub fn analyze_url_with_binary(
 
         match child.try_wait() {
             Ok(Some(status)) => {
-                let output = child.wait_with_output().map_err(|e| {
-                    DownloaderError::NetworkError(format!("Failed to read yt-dlp output: {}", e))
-                })?;
+                let stdout_bytes = stdout_handle
+                    .and_then(|h| h.join().ok())
+                    .unwrap_or_default();
+                let stderr_bytes = stderr_handle
+                    .and_then(|h| h.join().ok())
+                    .unwrap_or_default();
 
                 if !status.success() {
-                    let stderr = String::from_utf8_lossy(&output.stderr);
+                    let stderr = String::from_utf8_lossy(&stderr_bytes);
                     return Err(classify_yt_dlp_stderr(&stderr));
                 }
 
-                let stdout = String::from_utf8_lossy(&output.stdout);
+                let stdout = String::from_utf8_lossy(&stdout_bytes);
                 let ffmpeg_merge_available = get_ffmpeg_binaries().is_some();
                 return parse_yt_dlp_metadata(&stdout, &validated, ffmpeg_merge_available);
             }
             Ok(None) => {
                 if start.elapsed() >= timeout {
+                    let _ = terminate_process_tree(child.id());
                     let _ = child.kill();
                     let _ = child.wait();
                     return Err(DownloaderError::Timeout(format!(
@@ -1105,6 +1130,7 @@ pub fn analyze_url_with_binary(
                 std::thread::sleep(Duration::from_millis(50));
             }
             Err(e) => {
+                let _ = terminate_process_tree(child.id());
                 let _ = child.kill();
                 let _ = child.wait();
                 return Err(DownloaderError::NetworkError(format!(
