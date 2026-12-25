@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   AudioLines,
   ChevronRight,
   Clock,
+  Copy,
   Download,
   FileText,
   Film,
@@ -19,6 +21,7 @@ import {
   Sun,
   X,
 } from "lucide-react";
+import { isTauriRuntime } from "../services";
 import type { NavRoute, ThemeMode } from "../services/types";
 
 interface AppShellProps {
@@ -70,10 +73,70 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const [sidebarCompact, setSidebarCompact] = useState(false);
+  const [isMaximized, setIsMaximized] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState("");
   const [paletteActiveIdx, setPaletteActiveIdx] = useState(0);
   const searchTriggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let active = true;
+    let unlisten: (() => void) | undefined;
+
+    const appWindow = getCurrentWindow();
+    const syncMaximized = () => {
+      void appWindow
+        .isMaximized()
+        .then((maximized) => {
+          if (active) setIsMaximized(maximized);
+        })
+        .catch(() => {});
+    };
+
+    syncMaximized();
+    void appWindow
+      .onResized(() => {
+        syncMaximized();
+      })
+      .then((fn) => {
+        if (active) {
+          unlisten = fn;
+        } else {
+          fn();
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+      if (unlisten) unlisten();
+    };
+  }, []);
+
+  const handleMinimize = useCallback(() => {
+    if (!isTauriRuntime()) return;
+    void getCurrentWindow()
+      .minimize()
+      .catch(() => {});
+  }, []);
+
+  const handleToggleMaximize = useCallback(() => {
+    if (!isTauriRuntime()) return;
+    const appWindow = getCurrentWindow();
+    void appWindow
+      .toggleMaximize()
+      .then(() => appWindow.isMaximized())
+      .then(setIsMaximized)
+      .catch(() => {});
+  }, []);
+
+  const handleClose = useCallback(() => {
+    if (!isTauriRuntime()) return;
+    void getCurrentWindow()
+      .close()
+      .catch(() => {});
+  }, []);
 
   const closePalette = useCallback((restoreFocus = true) => {
     setPaletteOpen(false);
@@ -151,6 +214,7 @@ export function AppShell({
         <div className="flex flex-col">
           {/* Brand Header aligned with 60px top toolbar */}
           <div
+            data-tauri-drag-region
             className={`flex h-[60px] shrink-0 items-center ${
               sidebarCompact
                 ? "justify-center px-2"
@@ -279,22 +343,31 @@ export function AppShell({
       {/* Right Column: Top Toolbar + Scrollable Content */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {/* Top Toolbar (60px) */}
-        <header className="flex h-[60px] shrink-0 items-center justify-between px-6 md:px-8">
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-[20px] font-semibold tracking-tight text-[var(--text-primary)]">
+        <header
+          data-tauri-drag-region
+          className="flex h-[60px] shrink-0 select-none items-center justify-between gap-4 px-6 md:px-8"
+        >
+          <div
+            data-tauri-drag-region
+            className="flex min-w-0 flex-1 items-center gap-2.5"
+          >
+            <h1
+              data-tauri-drag-region
+              className="truncate text-[20px] font-semibold tracking-tight text-[var(--text-primary)]"
+            >
               {ROUTE_TITLES[activeRoute]}
             </h1>
             {isDemoMode && (
               <span
                 title="Browser preview using simulated data. No local files are modified."
-                className="inline-flex items-center rounded-md bg-[var(--pill-bg)] px-2 py-0.5 text-[12px] font-medium text-[var(--text-secondary)]"
+                className="inline-flex shrink-0 items-center rounded-md bg-[var(--pill-bg)] px-2 py-0.5 text-[12px] font-medium text-[var(--text-secondary)]"
               >
                 Demo
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-2.5">
             <button
               ref={searchTriggerRef}
               type="button"
@@ -341,20 +414,39 @@ export function AppShell({
               )}
             </button>
 
-            {/* Desktop window controls preview */}
-            <div
-              className="ml-1 hidden items-center gap-1 md:flex"
-              aria-hidden="true"
-            >
-              <span className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--text-secondary)]">
-                <Minus className="h-4 w-4" strokeWidth={1.75} />
-              </span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--text-secondary)]">
-                <Square className="h-3.5 w-3.5" strokeWidth={1.75} />
-              </span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--text-secondary)]">
-                <X className="h-4 w-4" strokeWidth={1.75} />
-              </span>
+            {/* Desktop window controls */}
+            <div className="ml-1 flex items-center gap-1">
+              <button
+                type="button"
+                onClick={handleMinimize}
+                aria-label="Minimize window"
+                title="Minimize"
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus-visible:outline-2"
+              >
+                <Minus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleMaximize}
+                aria-label={isMaximized ? "Restore window" : "Maximize window"}
+                title={isMaximized ? "Restore" : "Maximize"}
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus-visible:outline-2"
+              >
+                {isMaximized ? (
+                  <Copy className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                ) : (
+                  <Square className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={handleClose}
+                aria-label="Close window"
+                title="Close"
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-[var(--text-secondary)] transition-colors hover:bg-red-500/90 hover:text-white focus-visible:outline-2"
+              >
+                <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              </button>
             </div>
           </div>
         </header>
