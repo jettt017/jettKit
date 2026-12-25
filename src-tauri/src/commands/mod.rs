@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::engines::audio::AudioJobOptions;
+use crate::engines::downloader::get_downloader_capabilities;
 use crate::engines::ffmpeg::{get_ffmpeg_binaries, probe_media};
 use crate::engines::image::{inspect_image, ImageConvertOptions};
 use crate::engines::pdf::{
@@ -160,6 +161,19 @@ pub fn get_capabilities() -> Vec<EngineCapability> {
         notes: Some(pdf_caps.notes.clone()),
     };
 
+    let ytdlp_caps = get_downloader_capabilities();
+    let ytdlp_cap = EngineCapability {
+        id: "ytdlp".to_string(),
+        name: "Downloader (yt-dlp)".to_string(),
+        version: ytdlp_caps.version.clone(),
+        status: if ytdlp_caps.available {
+            "connected".to_string()
+        } else {
+            "unavailable".to_string()
+        },
+        notes: Some(ytdlp_caps.notes.clone()),
+    };
+
     vec![
         EngineCapability {
             id: "image".to_string(),
@@ -170,13 +184,7 @@ pub fn get_capabilities() -> Vec<EngineCapability> {
         },
         ffmpeg_cap,
         pdf_cap,
-        EngineCapability {
-            id: "ytdlp".to_string(),
-            name: "Downloader (yt-dlp)".to_string(),
-            version: None,
-            status: "not_connected".to_string(),
-            notes: Some("Scheduled for Phase 5 (Downloader)".to_string()),
-        },
+        ytdlp_cap,
     ]
 }
 
