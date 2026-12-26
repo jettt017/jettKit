@@ -125,6 +125,12 @@ nav {
   transition: color 0.2s ease;
 }
 
+.links a::before {
+  content: '';
+  position: absolute;
+  inset: -4px -2px;
+}
+
 .links a::after {
   content: '';
   position: absolute;
@@ -187,9 +193,24 @@ nav {
   transform: translateY(-1px);
 }
 
+/* Scroll progress line */
+.progressLine {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #ffa3ae, #a78bfa, #5a89ff, #30d3bf);
+  transform-origin: left;
+  transform: scaleX(0);
+  z-index: 50;
+  pointer-events: none;
+}
+
 /* Header & Hero */
 header {
   padding-top: 90px;
+  overflow: hidden;
   background:
     radial-gradient(ellipse at 84% 67%, #caf5ff80, transparent 37%),
     radial-gradient(ellipse at 62% 87%, #ffdbea85, transparent 33%),
@@ -208,20 +229,112 @@ header {
   z-index: 1;
 }
 
-.hero-art-wrap {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+/* 5-Card Fanned Interactive Glassmorphism Hero Artwork */
+.stage {
+  position: relative;
+  aspect-ratio: 1.12;
+  perspective: 1150px;
+  margin: 5% 0 0;
 }
 
-.hero-art {
+.fan {
+  position: absolute;
+  inset: 0 5%;
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.35s ease-out;
+}
+
+.tile {
+  position: absolute;
+  top: 21%;
+  width: 33%;
+  left: calc(33.5% + var(--k) * 11.5%);
+  aspect-ratio: 0.68;
+  border-radius: 14%;
+  padding: 0;
+  transform: rotate(calc(var(--k) * 10deg)) translateY(var(--lift, 0%));
+  transform-origin: 50% 91%;
+  transition:
+    transform 0.52s cubic-bezier(0.2, 0.86, 0.2, 1.26),
+    box-shadow 0.35s;
+  box-shadow:
+    inset 2px 3px 5px #fffffffa,
+    inset -3px -3px 6px #ffffffb3,
+    0 0 0 1px var(--edge),
+    0 22px 42px -14px var(--edge);
+  background:
+    linear-gradient(133deg, #fff9, transparent 30%, #ffffff40 50%, transparent 52%),
+    radial-gradient(ellipse at 15% 90%, var(--glow), transparent 65%),
+    linear-gradient(155deg, var(--edge), var(--glow) 82%, #fff9);
+  backdrop-filter: blur(9px);
+  -webkit-backdrop-filter: blur(9px);
+  border: 1px solid #fff9;
+}
+
+.tile::after {
+  content: '';
+  position: absolute;
+  inset: 2%;
+  border-radius: inherit;
+  border: 1px solid #ffffff90;
+  background: radial-gradient(
+    circle at var(--x, 10%) var(--y, 10%),
+    #ffffffa0,
+    transparent 48%
+  );
+  pointer-events: none;
+}
+
+.tile img {
+  position: absolute;
+  width: 23%;
+  left: 13%;
+  top: 10%;
+  opacity: 0.77;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.tile:last-child img {
+  width: 40%;
+  top: 36%;
+  left: 30%;
+  filter: invert(1) drop-shadow(1px 3px 6px #3442bc70);
+  opacity: 1;
+}
+
+.tile:is(:hover, :focus-visible) {
+  --lift: -15%;
+  outline-offset: 6px;
+}
+
+.tile:focus-visible {
+  outline: 2px solid #634be4;
+}
+
+#hint {
+  position: absolute;
+  bottom: 2%;
   width: 100%;
-  max-height: 590px;
-  object-fit: contain;
-  filter: drop-shadow(0 25px 20px #905bd11f);
-  transform: translate3d(var(--px, 0px), var(--py, 0px), 0) scale(1.04);
-  transition: transform 0.38s var(--ease-out-expo);
-  will-change: transform;
+  text-align: center;
+  left: 0;
+  font-size: 14px;
+  color: #515161;
+}
+
+@keyframes unfold {
+  from {
+    opacity: 0;
+    transform: rotate(0) translateY(14%);
+    left: 33.5%;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tile {
+    animation: unfold 0.86s cubic-bezier(0.19, 1, 0.22, 1) backwards;
+    animation-delay: calc(0.07s * (var(--k) + 2));
+  }
 }
 
 /* Hero Staggered Entrance */
@@ -335,7 +448,7 @@ h2 {
   font-size: clamp(44px, 4.7vw, 72px);
 }
 
-.between span,
+.between > span,
 small {
   color: #666673;
   font-size: 14px;
@@ -386,7 +499,9 @@ small {
 }
 
 .choices button {
+  --tone: #3bbf98;
   position: relative;
+  isolation: isolate;
   z-index: 1;
   display: flex;
   align-items: center;
@@ -396,13 +511,49 @@ small {
   border-radius: 14px;
   font-size: 17px;
   transition:
-    background-color 0.18s ease,
+    background-color 0.22s ease,
     color 0.18s ease,
-    transform 0.18s var(--ease-out-expo);
+    box-shadow 0.24s ease,
+    transform 0.22s var(--ease-out-expo);
 }
 
-.choices button:hover {
-  background: rgba(233, 233, 237, 0.72);
+.choices button:nth-of-type(2) {
+  --tone: #9171ff;
+}
+
+.choices button:nth-of-type(3) {
+  --tone: #f49146;
+}
+
+.choices button:nth-of-type(4) {
+  --tone: #f56f95;
+}
+
+.choices button:nth-of-type(5) {
+  --tone: #4d9cf9;
+}
+
+.choices button::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  z-index: -1;
+  opacity: 0;
+  background:
+    radial-gradient(
+      ellipse 75% 150% at var(--spot, 18%) 60%,
+      color-mix(in srgb, var(--tone) 22%, transparent),
+      transparent
+    ),
+    #ffffffa8;
+  transition: opacity 0.24s ease;
+}
+
+.choices button:focus-visible,
+.faq-trigger:focus-visible {
+  outline: 2px solid #634be4;
+  outline-offset: 3px;
 }
 
 .choices button[aria-pressed='true'] {
@@ -420,11 +571,21 @@ small {
   stroke-width: 1.6;
   stroke-linecap: round;
   stroke-linejoin: round;
-  transition: transform 0.24s var(--ease-spring);
+  transition: transform 0.32s cubic-bezier(0.22, 1.5, 0.46, 1);
 }
 
 .choices button[aria-pressed='true'] img {
   transform: scale(1.08);
+}
+
+#art,
+.privacy > img {
+  transition:
+    transform 0.4s,
+    translate 0.4s,
+    rotate 0.38s,
+    scale 0.4s,
+    filter 0.35s;
 }
 
 .panel {
@@ -535,6 +696,7 @@ input[type='range']:active::-webkit-slider-thumb {
 
 /* Privacy Section */
 .privacy {
+  position: relative;
   border-top: 1px solid #eee;
   display: grid;
   grid-template-columns: 44% 1fr;
@@ -548,6 +710,51 @@ input[type='range']:active::-webkit-slider-thumb {
   width: 80%;
   justify-self: center;
   max-width: 370px;
+  filter: drop-shadow(0 15px 24px #7766ff14);
+}
+
+.privacy p {
+  margin: 16px 0;
+}
+
+.switcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  border-radius: 100px;
+  background: #f5f5f7;
+  padding: 5px;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.switcher button {
+  border: none;
+  background: transparent;
+  padding: 11px 17px;
+  border-radius: 30px;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: background 0.25s ease, color 0.25s ease, transform 0.25s ease;
+}
+
+.switcher button[aria-pressed='true'] {
+  background: #17171c;
+  color: #ffffff;
+}
+
+.switcher button:focus-visible {
+  outline: 2px solid #634be4;
+  outline-offset: 3px;
+}
+
+.routeNote {
+  font-size: 14px;
+  display: block;
+  color: #565564;
+  margin: 16px 0;
 }
 
 /* FAQ Accordion */
@@ -566,34 +773,122 @@ input[type='range']:active::-webkit-slider-thumb {
 .faq-trigger {
   width: 100%;
   padding: 24px 0;
+  border-radius: 12px;
   text-align: left;
   font-size: 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  transition: color 0.2s ease;
-}
-
-.faq-trigger:hover {
-  color: #54508f;
+  transition:
+    color 0.22s ease,
+    background 0.25s ease,
+    padding-inline 0.26s var(--ease-out-expo),
+    box-shadow 0.26s ease;
 }
 
 .faq-chevron {
   flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  padding: 5px;
+  border-radius: 50%;
   color: #585860;
   transition:
-    transform 0.32s var(--ease-out-expo),
-    color 0.2s ease;
+    transform 0.33s var(--ease-out-expo),
+    background-color 0.25s ease,
+    color 0.25s ease;
 }
 
-.faq-trigger:hover .faq-chevron,
 .faq-item.is-open .faq-chevron {
   color: #54508f;
+  transform: rotate(180deg);
 }
 
-.faq-item.is-open .faq-chevron {
-  transform: rotate(180deg);
+@media (hover: hover) and (pointer: fine) {
+  .choices button[aria-pressed='false']:hover,
+  .choices button[aria-pressed='false']:focus-visible {
+    background: #ffffff;
+    box-shadow: 0 6px 16px #22223b0a;
+  }
+
+  .choices button:hover::before,
+  .choices button:focus-visible::before {
+    opacity: 1;
+  }
+
+  .choices button[aria-pressed='true']:hover {
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--tone) 45%, transparent),
+      0 5px 20px #2526420b;
+  }
+
+  #art:hover,
+  .privacy > img:hover {
+    filter: drop-shadow(0 16px 19px #735ef039) saturate(1.12) brightness(1.035);
+  }
+
+  .switcher button[aria-pressed='false']:hover {
+    background: linear-gradient(110deg, #e8f6ff, #efe8ff 62%, #ffe9f2);
+    color: #302547;
+  }
+
+  .switcher button[aria-pressed='true']:hover {
+    background: #353248;
+  }
+
+  #faq .faq-trigger:hover {
+    color: #48356e;
+    background: linear-gradient(95deg, #f5f0ff, #effaff);
+  }
+
+  #faq .faq-trigger:hover .faq-chevron {
+    background-color: #252134;
+    color: #ffffff;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .choices button:hover img {
+    transform: scale(1.16) rotate(-7deg);
+  }
+
+  .choices button:nth-of-type(even):hover img {
+    transform: scale(1.16) rotate(7deg);
+  }
+
+  #art:hover,
+  .privacy > img:hover {
+    translate: var(--dx, 0px) var(--dy, -7px);
+    scale: 1.075;
+    rotate: var(--angle, -3deg);
+  }
+
+  .switcher button:hover {
+    transform: translateY(-2px);
+  }
+
+  #faq .faq-trigger:hover {
+    padding-inline: 14px;
+    box-shadow: 0 0 0 9px #f7f5ff;
+  }
+
+  @media (min-width: 701px) {
+    .choices button[aria-pressed='false']:hover {
+      transform: translateX(5px);
+    }
+  }
+}
+
+@media (pointer: coarse) {
+  .choices button:active::before {
+    opacity: 1;
+  }
+
+  #art:active,
+  .privacy > img:active {
+    filter: saturate(1.22);
+  }
 }
 
 .faq-content {
@@ -812,7 +1107,7 @@ dialog .pill {
 
 @media (max-width: 700px) {
   .links,
-  .between span {
+  .between > span {
     display: none;
   }
   header {
@@ -839,10 +1134,22 @@ dialog .pill {
   .hero p {
     margin: 22px auto;
   }
-  .hero-art {
-    width: 90%;
-    margin: 22px auto 0;
-    max-width: 390px;
+  .stage {
+    max-width: 410px;
+    margin: 20px auto 0;
+    aspect-ratio: 1.2;
+  }
+  .fan {
+    inset: 0 8%;
+  }
+  .tile {
+    top: 19%;
+  }
+  #hint {
+    bottom: 4%;
+  }
+  .switcher button {
+    padding: 10px 14px;
   }
   .cta,
   .meta {
@@ -921,8 +1228,5 @@ dialog .pill {
     opacity: 1 !important;
     transform: none !important;
     filter: none !important;
-  }
-  .hero-art {
-    transform: scale(1.04) !important;
   }
 }

@@ -1,4 +1,5 @@
 import { useState, type CSSProperties } from 'react';
+import { TitleInk } from './TitleInk';
 import { FAQ_ITEMS } from '../data/content';
 import { useReveal } from '../hooks/useMotion';
 
@@ -24,9 +25,9 @@ export function FaqSection() {
         className="reveal"
         style={{ '--reveal-delay': '0ms' } as CSSProperties}
       >
-        Common
+        <TitleInk kind="wave">Common</TitleInk>
         <br />
-        <em>questions.</em>
+        <em><TitleInk kind="line">questions.</TitleInk></em>
       </h2>
       <div>
         {FAQ_ITEMS.map((item, index) => {

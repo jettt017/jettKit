@@ -1,16 +1,37 @@
-import { useCallback, useEffect, useRef, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
+import { TitleInk } from './TitleInk';
+import { TOOLS_DEMO } from '../data/content';
 import { RELEASE_METADATA } from '../data/release';
 import { usePrefersReducedMotion } from '../hooks/useMotion';
 
 interface HeroProps {
   onOpenRelease: () => void;
+  onSelectStudio: (index: number) => void;
 }
 
-export function Hero({ onOpenRelease }: HeroProps) {
-  const heroRef = useRef<HTMLElement>(null);
-  const artRef = useRef<HTMLImageElement>(null);
+const DEFAULT_HINT = 'Choose a glass panel to explore';
+
+const TILE_PALETTES: readonly [string, string][] = [
+  ['#ff9572d9', '#ffc7a899'],
+  ['#fa7ebacb', '#ffbbceab'],
+  ['#be8affed', '#ecbaf9ad'],
+  ['#6889ffda', '#99cbffaf'],
+  ['#40ead5db', '#58b3ffdb'],
+];
+
+export function Hero({ onOpenRelease, onSelectStudio }: HeroProps) {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const fanRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef<number | null>(null);
   const reducedMotion = usePrefersReducedMotion();
+  const [activeHint, setActiveHint] = useState(DEFAULT_HINT);
 
   useEffect(() => {
     return () => {
@@ -20,61 +41,57 @@ export function Hero({ onOpenRelease }: HeroProps) {
     };
   }, []);
 
-  const handleMouseMove = useCallback(
-    (event: React.MouseEvent<HTMLElement>) => {
-      if (reducedMotion) return;
-      if (
-        typeof window !== 'undefined' &&
-        !window.matchMedia('(pointer: fine)').matches
-      ) {
-        return;
-      }
+  const handleFanPointerMove = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (reducedMotion || event.pointerType === 'touch') return;
+      const stage = stageRef.current;
+      const fan = fanRef.current;
+      if (!stage || !fan) return;
 
-      const section = heroRef.current;
-      const art = artRef.current;
-      if (!section || !art) return;
-
-      const rect = section.getBoundingClientRect();
-      const normX = ((event.clientX - rect.left) / rect.width - 0.5) * 2;
-      const normY = ((event.clientY - rect.top) / rect.height - 0.5) * 2;
-
-      const tx = Math.max(-1, Math.min(1, normX)) * 12;
-      const ty = Math.max(-1, Math.min(1, normY)) * 8;
+      const clientX = event.clientX;
+      const clientY = event.clientY;
 
       if (rafRef.current !== null) {
         window.cancelAnimationFrame(rafRef.current);
       }
 
       rafRef.current = window.requestAnimationFrame(() => {
-        art.style.setProperty('--px', `${tx.toFixed(2)}px`);
-        art.style.setProperty('--py', `${ty.toFixed(2)}px`);
+        const rect = stage.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const x = (clientX - rect.left) / rect.width;
+        const y = (clientY - rect.top) / rect.height;
+        fan.style.setProperty('--rx', `${((0.5 - y) * 11).toFixed(2)}deg`);
+        fan.style.setProperty('--ry', `${((x - 0.5) * 18).toFixed(2)}deg`);
+        fan.style.setProperty('--x', `${(x * 100).toFixed(2)}%`);
+        fan.style.setProperty('--y', `${(y * 100).toFixed(2)}%`);
+        rafRef.current = null;
       });
     },
     [reducedMotion]
   );
 
-  const handleMouseLeave = useCallback(() => {
-    const art = artRef.current;
-    if (!art) return;
+  const handleFanPointerLeave = useCallback(() => {
+    const fan = fanRef.current;
     if (rafRef.current !== null) {
       window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
     }
-    art.style.setProperty('--px', '0px');
-    art.style.setProperty('--py', '0px');
+    if (fan) {
+      fan.style.removeProperty('--rx');
+      fan.style.removeProperty('--ry');
+      fan.style.removeProperty('--x');
+      fan.style.removeProperty('--y');
+    }
+    setActiveHint(DEFAULT_HINT);
   }, []);
 
   return (
-    <section
-      ref={heroRef}
-      className="hero"
-      onMouseMove={handleMouseMove}
-      onMouseLeave={handleMouseLeave}
-    >
+    <section className="hero">
       <div>
         <h1 className="hero-enter" style={{ '--enter-delay': '0ms' } as CSSProperties}>
-          One app.
+          <TitleInk kind="wave">One app.</TitleInk>
           <br />
-          <em>Every tool.</em>
+          <em><TitleInk kind="ink">Every tool.</TitleInk></em>
         </h1>
         <p className="hero-enter" style={{ '--enter-delay': '85ms' } as CSSProperties}>
           Download videos, compress images, edit audio, and organize PDFs right
@@ -105,16 +122,44 @@ export function Hero({ onOpenRelease }: HeroProps) {
           {RELEASE_METADATA.installerSizeMiB}
         </div>
       </div>
-      <div
-        className="hero-art-wrap hero-enter"
-        style={{ '--enter-delay': '120ms' } as CSSProperties}
-      >
-        <img
-          ref={artRef}
-          className="hero-art"
-          src="assets/illustrations/01-welcome.webp"
-          alt="Seven translucent glass panels in coral, lavender and cyan"
-        />
+
+      <div ref={stageRef} className="stage">
+        <div
+          ref={fanRef}
+          className="fan"
+          onPointerMove={handleFanPointerMove}
+          onPointerLeave={handleFanPointerLeave}
+          onPointerCancel={handleFanPointerLeave}
+        >
+          {TOOLS_DEMO.map((tool, index) => {
+            const [edge, glow] = TILE_PALETTES[index] ?? TILE_PALETTES[0];
+            return (
+              <button
+                key={tool.id}
+                type="button"
+                className="tile"
+                aria-label={`Explore ${tool.name}`}
+                style={
+                  {
+                    '--k': index - 2,
+                    '--edge': edge,
+                    '--glow': glow,
+                  } as CSSProperties
+                }
+                onPointerEnter={() => setActiveHint(tool.name)}
+                onFocus={() => setActiveHint(tool.name)}
+                onPointerLeave={() => setActiveHint(DEFAULT_HINT)}
+                onBlur={() => setActiveHint(DEFAULT_HINT)}
+                onClick={() => onSelectStudio(index)}
+              >
+                <img src={tool.icon} alt="" />
+              </button>
+            );
+          })}
+        </div>
+        <span id="hint" aria-live="polite">
+          {activeHint}
+        </span>
       </div>
     </section>
   );

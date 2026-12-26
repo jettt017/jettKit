@@ -5,9 +5,14 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { TOOLS_DEMO, type ToolDemoItem } from '../data/content';
-import { useReveal } from '../hooks/useMotion';
+import { usePointerTilt, useReveal } from '../hooks/useMotion';
+import { TitleInk } from './TitleInk';
+
+const FINE_MOTION_QUERY =
+  '(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)';
 
 function getInitialSliderValue(tool: ToolDemoItem): number {
   if (tool.discreteValues) {
@@ -25,9 +30,13 @@ interface IndicatorRect {
   ready: boolean;
 }
 
-export function ToolsDemo() {
+interface ToolsDemoProps {
+  activeIndex: number;
+  onSelectIndex: (index: number) => void;
+}
+
+export function ToolsDemo({ activeIndex, onSelectIndex }: ToolsDemoProps) {
   const { ref: sectionRef, visible } = useReveal<HTMLElement>();
-  const [activeIndex, setActiveIndex] = useState(0);
   const [direction, setDirection] = useState<1 | -1>(1);
   const [isCompact, setIsCompact] = useState(() =>
     typeof window !== 'undefined'
@@ -40,6 +49,8 @@ export function ToolsDemo() {
   const [valBump, setValBump] = useState(0);
   const choicesRef = useRef<HTMLDivElement>(null);
   const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const spotFramesRef = useRef<Map<HTMLElement, number>>(new Map());
+  const artTiltHandlers = usePointerTilt<HTMLImageElement>();
   const [indicator, setIndicator] = useState<IndicatorRect>({
     x: 0,
     y: 0,
@@ -82,6 +93,49 @@ export function ToolsDemo() {
     return () => ro.disconnect();
   }, [updateIndicator]);
 
+  useEffect(() => {
+    const frames = spotFramesRef.current;
+    return () => {
+      frames.forEach((id) => window.cancelAnimationFrame(id));
+      frames.clear();
+    };
+  }, []);
+
+  const handleChoicePointerMove = useCallback(
+    (event: ReactPointerEvent<HTMLButtonElement>) => {
+      if (event.pointerType === 'touch') return;
+      if (!window.matchMedia(FINE_MOTION_QUERY).matches) return;
+      const el = event.currentTarget;
+      const clientX = event.clientX;
+      const prev = spotFramesRef.current.get(el);
+      if (prev !== undefined) {
+        window.cancelAnimationFrame(prev);
+      }
+      const next = window.requestAnimationFrame(() => {
+        const box = el.getBoundingClientRect();
+        if (!box.width) return;
+        const pct = ((clientX - box.left) / box.width) * 100;
+        el.style.setProperty('--spot', `${pct.toFixed(2)}%`);
+        spotFramesRef.current.delete(el);
+      });
+      spotFramesRef.current.set(el, next);
+    },
+    []
+  );
+
+  const handleChoicePointerClear = useCallback(
+    (event: ReactPointerEvent<HTMLButtonElement>) => {
+      const el = event.currentTarget;
+      const prev = spotFramesRef.current.get(el);
+      if (prev !== undefined) {
+        window.cancelAnimationFrame(prev);
+        spotFramesRef.current.delete(el);
+      }
+      el.style.removeProperty('--spot');
+    },
+    []
+  );
+
   const activeTool = TOOLS_DEMO[activeIndex];
   const rawValue = sliderValues[activeIndex];
   const displayNumber = activeTool.discreteValues
@@ -92,7 +146,7 @@ export function ToolsDemo() {
   const handleSelectTool = (nextIndex: number) => {
     if (nextIndex === activeIndex) return;
     setDirection(nextIndex > activeIndex ? 1 : -1);
-    setActiveIndex(nextIndex);
+    onSelectIndex(nextIndex);
   };
 
   const handleSliderChange = (nextValue: number) => {
@@ -109,6 +163,17 @@ export function ToolsDemo() {
       ? ((rawValue - activeTool.min) / (activeTool.max - activeTool.min)) * 100
       : 0;
 
+  const demoNote =
+    activeIndex === 0
+      ? `Sample WebP · Quality ${displayNumber}% · 1024 × 1024`
+      : activeIndex === 1
+        ? `60 s sample · ≈ ${((rawValue * 8) / 60).toFixed(2)} Mbps total`
+        : activeIndex === 2
+          ? `3 min sample · ≈ ${((rawValue * 180) / 8000).toFixed(2)} MB`
+          : activeIndex === 3
+            ? `A4 page · ${[595, 1240, 2480][rawValue] ?? 1240} × ${[842, 1754, 3508][rawValue] ?? 1754} px`
+            : `Sample video · ${[640, 854, 1280, 1920][rawValue] ?? 1280} × ${[360, 480, 720, 1080][rawValue] ?? 720} px`;
+
   return (
     <section
       id="tools"
@@ -120,7 +185,7 @@ export function ToolsDemo() {
         style={{ '--reveal-delay': '0ms' } as CSSProperties}
       >
         <h2>
-          Inside <em>JettKit.</em>
+          <TitleInk kind="space">Inside</TitleInk> <em><TitleInk kind="ink">JettKit.</TitleInk></em>
         </h2>
         <span>Interactive preview &middot; Sample settings</span>
       </div>
@@ -151,6 +216,9 @@ export function ToolsDemo() {
               type="button"
               aria-pressed={index === activeIndex}
               onClick={() => handleSelectTool(index)}
+              onPointerMove={handleChoicePointerMove}
+              onPointerLeave={handleChoicePointerClear}
+              onPointerCancel={handleChoicePointerClear}
             >
               <img alt="" src={tool.icon} />
               {isCompact ? tool.shortName : tool.name}
@@ -193,7 +261,7 @@ export function ToolsDemo() {
                 handleSliderChange(Number(event.target.value))
               }
             />
-            <small>Demo only &middot; {activeTool.name}</small>
+            <small>{demoNote}</small>
           </div>
           <img
             key={`${activeTool.id}-art`}
@@ -201,6 +269,7 @@ export function ToolsDemo() {
             id="art"
             className="panel-art-enter"
             src={activeTool.illustration}
+            {...artTiltHandlers}
           />
         </div>
       </div>
