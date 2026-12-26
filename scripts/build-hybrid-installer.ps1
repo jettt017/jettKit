@@ -179,7 +179,9 @@ if ($makensisPath) {
 
   $hash = Get-FileSha256Hex $installerExe
   $shaFile = Join-Path $outDir 'payload.sha256'
+  $installerShaFile = Join-Path $outDir "$installerFileName.sha256"
   [System.IO.File]::WriteAllText($shaFile, "$hash  $installerFileName`n", [System.Text.UTF8Encoding]::new($false))
+  [System.IO.File]::WriteAllText($installerShaFile, "$hash  $installerFileName`n", [System.Text.UTF8Encoding]::new($false))
   $sizeMb = [math]::Round((Get-Item $installerExe).Length / 1MB, 2)
   Write-Host "  [OK] Single-file Hybrid Installer selesai: $installerExe ($sizeMb MiB)"
   Write-Host "  [OK] Engine SHA-256 (tertanam): $engineSha"

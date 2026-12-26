@@ -27,8 +27,8 @@ certutil -hashfile JettKit-Setup-1.0.0-rc.1-x64.exe SHA256
 **Checksum Resmi `v1.0.0-rc.1`:**
 
 - **File:** `JettKit-Setup-1.0.0-rc.1-x64.exe`
-- **Ukuran:** `86.760.138` bytes (`82,74 MiB`)
-- **SHA-256:** `bd59ca3508f79596bdb5a6e25942851aac8f2debd5c7b46a63f914afeb825f6f`
+- **Ukuran:** `86.984.026` bytes (`82,95 MiB`)
+- **SHA-256:** `64c507fbd9832dd45c0bf18f744197851470afb3f6616b1e12a9cf12c4a76aff`
 
 > [!WARNING]
 > Jangan jalankan installer jika checksum tidak cocok.
