@@ -1,7 +1,7 @@
-# Release Readiness Checklist — JettKit v1.0.0-rc.1
+# Release Readiness Checklist — JettKit v1.0.0-rc.2
 
 **Tanggal:** 26 Desember 2026 (WIB)  
-**Status Rilis:** **Internal Release Candidate (`v1.0.0-rc.1`) — Feature Freeze**  
+**Status Rilis:** **Internal Release Candidate (`v1.0.0-rc.2`) — Feature Freeze**  
 **Keputusan Go/No-Go:** **GO untuk Internal RC Testing · NO-GO untuk Public Release `v1.0.0`** (menunggu penutupan item *Blocked* di bawah & Code Signing Authenticode).
 
 ---
@@ -10,11 +10,11 @@
 
 | Atribut | Nilai Aktual Terverifikasi |
 | --- | --- |
-| **Versi RC** | `v1.0.0-rc.1` (Internal Release Candidate, tanpa tag `v1.0.0` & tanpa public GitHub Release) |
-| **Path Installer RC** | `D:\jettKit\installer\hybrid\dist\JettKit-Setup-1.0.0-rc.1-x64.exe` |
-| **Ukuran Installer** | `83,00 MiB` (`87.027.469` bytes, kompresi LZMA 34,7%) |
-| **Installer SHA-256** | `527419080d51d39f7e82caee7d48cfc5b09e4095fdfeb4646879c78072d9802e` |
-| **Embedded NSIS Engine SHA-256** | `e672a0e8c2987bf18e601e3933c4a7b1c38f5db831557483c1242463fcbe52f6` |
+| **Versi RC** | `v1.0.0-rc.2` (Internal Release Candidate, tanpa tag `v1.0.0` & tanpa public GitHub Release) |
+| **Path Installer RC** | `D:\jettKit\installer\hybrid\dist\JettKit-Setup-1.0.0-rc.2-x64.exe` |
+| **Ukuran Installer** | `82,98 MiB` (`87.015.031` bytes, kompresi LZMA 34,7%) |
+| **Installer SHA-256** | `4f6142f9d0e6b6e1a18244eec670e9b6aa479249b744effb57f39ea820a5afb4` |
+| **Embedded NSIS Engine SHA-256** | `32828055e548a33c6c9fdef9f571b59a3ec5750fd00d3089343d07f8826ae0dd` |
 | **Installed Size** | `234,11 MiB` (`16` file termasuk `jettkit.exe`, `Uninstall.exe`, `THIRD_PARTY_LICENSES.md`, `licenses\LICENSE.GPLv3`, `bin\*`) |
 | **Status Code Signing** | Unsigned (Internal RC) |
 | **Binary di Git** | `0` file `.exe`/`.dll` di-commit ke repositori Git |
@@ -39,7 +39,7 @@
 ## 3. Checklist Kualitas, Keamanan & Dokumentasi
 
 ### A. PASSED (Terbukti dengan Eksekusi Nyata)
-- [x] **Single Source of Truth Versioning (`version.json` + `scripts/check-version.ps1`)**: seluruh target tersinkronisasi (`1.0.0-rc.1` / `1.0.0.1`), PE `FileVersionInfo` (`jettkit.exe` & `JettKit-Setup-1.0.0-rc.1-x64.exe`), Registry `DisplayVersion=1.0.0-rc.1`, serta About UI di `SettingsView.tsx` membaca versi dinamis tanpa hardcode.
+- [x] **Single Source of Truth Versioning (`version.json` + `scripts/check-version.ps1`)**: seluruh target tersinkronisasi (`1.0.0-rc.2` / `1.0.0.2`), PE `FileVersionInfo` (`jettkit.exe` & `JettKit-Setup-1.0.0-rc.2-x64.exe`), Registry `DisplayVersion=1.0.0-rc.2`, serta About UI di `SettingsView.tsx` membaca versi dinamis tanpa hardcode.
 - [x] **Bundling Teks Lengkap `licenses/LICENSE.GPLv3`** (`35.147` bytes): terbundel ke `<install_dir>\licenses\LICENSE.GPLv3` dan terhapus bersih saat uninstall.
 - [x] **Full Regression Rust (`cargo test --manifest-path src-tauri/Cargo.toml`)**: `85/85` passed (`0` failed, `1` benchmark opt-in `#[ignore]`).
 - [x] **Hybrid Launcher Tests (`cargo test --manifest-path installer/hybrid/launcher/Cargo.toml`)**: `5/5` passed (`0` failed).

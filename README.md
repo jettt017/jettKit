@@ -5,11 +5,11 @@
 JettKit adalah aplikasi utilitas media dan dokumen lokal untuk **Windows 10/11 (x64)** yang dibangun menggunakan **React, TypeScript, Tauri v2, dan Rust**. Seluruh pemrosesan gambar, video, audio, dan PDF berjalan **100% lokal di perangkat Anda** tanpa unggah cloud, tanpa login wajib, tanpa telemetri, dan tanpa ketergantungan Microsoft Office.
 
 > [!NOTE]
-> Status saat ini: **Internal Release Candidate (`v1.0.0-rc.1`) — Feature Freeze**. Belum dirilis secara publik dan installer belum ditandatangani dengan sertifikat Authenticode (unsigned internal build).
+> Status saat ini: **Internal Release Candidate (`v1.0.0-rc.2`) — Feature Freeze**. Belum dirilis secara publik dan installer belum ditandatangani dengan sertifikat Authenticode (unsigned internal build).
 
 ---
 
-## Fitur Utama (v1.0.0-rc.1)
+## Fitur Utama (v1.0.0-rc.2)
 
 | Modul | Kemampuan Terverifikasi | Mesin Lokal |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ JettKit adalah aplikasi utilitas media dan dokumen lokal untuk **Windows 10/11 (
 - [Daftar Masalah yang Diketahui (Known Issues)](KNOWN_ISSUES.md)
 - [Panduan Pemecahan Masalah (Troubleshooting)](docs/TROUBLESHOOTING.md)
 - [Prosedur Rollback & Pemulihan](docs/ROLLBACK.md)
-- [Checklist Kesiapan Rilis v1.0.0-rc.1](docs/RELEASE_CHECKLIST.md)
+- [Checklist Kesiapan Rilis v1.0.0-rc.2](docs/RELEASE_CHECKLIST.md)
 - [Riwayat Perubahan (CHANGELOG)](CHANGELOG.md)
 
 ---

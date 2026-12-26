@@ -1,4 +1,4 @@
-# Panduan Pemecahan Masalah (Troubleshooting) — JettKit v1.0.0-rc.1
+# Panduan Pemecahan Masalah (Troubleshooting) — JettKit v1.0.0-rc.2
 
 Dokumen ini merangkum gejala umum yang mungkin ditemui pada Windows 10/11 x64 beserta langkah perbaikannya.
 
@@ -6,8 +6,8 @@ Dokumen ini merangkum gejala umum yang mungkin ditemui pada Windows 10/11 x64 be
 
 ## 1. Windows SmartScreen Memblokir Installer
 
-- **Gejala:** Muncul dialog *"Windows protected your PC"* saat menjalankan `JettKit-Setup-1.0.0-rc.1-x64.exe`.
-- **Penyebab:** Build `v1.0.0-rc.1` adalah **Internal Release Candidate** yang belum ditandatangani dengan sertifikat Code Signing Authenticode.
+- **Gejala:** Muncul dialog *"Windows protected your PC"* saat menjalankan `JettKit-Setup-1.0.0-rc.2-x64.exe`.
+- **Penyebab:** Build `v1.0.0-rc.2` adalah **Internal Release Candidate** yang belum ditandatangani dengan sertifikat Code Signing Authenticode.
 - **Solusi:**
   1. Verifikasi SHA-256 file installer sesuai [docs/INSTALLATION.md](INSTALLATION.md).
   2. Jika cocok, klik **More info** → **Run anyway**.

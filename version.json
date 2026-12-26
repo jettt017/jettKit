@@ -1,6 +1,6 @@
 {
-  "semver": "1.0.0-rc.1",
-  "windowsNumeric": "1.0.0.1",
+  "semver": "1.0.0-rc.2",
+  "windowsNumeric": "1.0.0.2",
   "channel": "rc",
-  "releaseName": "JettKit v1.0.0-rc.1 (Internal Release Candidate)"
+  "releaseName": "JettKit v1.0.0-rc.2 (Internal Release Candidate)"
 }

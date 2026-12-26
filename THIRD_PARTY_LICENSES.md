@@ -1,12 +1,12 @@
-# Third-Party Licenses & Distribution Audit (JettKit v1.0.0-rc.1)
+# Third-Party Licenses & Distribution Audit (JettKit v1.0.0-rc.2)
 
-Dokumen ini merupakan audit lisensi, atribusi, kewajiban redistribusi, status penandatanganan kode (*code signing*), dan verifikasi integritas **SHA-256** untuk seluruh sidecar eksternal, pustaka Rust, paket frontend npm, serta runtime sistem yang digunakan atau dibundel dalam **JettKit v1.0.0-rc.1** (Windows x64).
+Dokumen ini merupakan audit lisensi, atribusi, kewajiban redistribusi, status penandatanganan kode (*code signing*), dan verifikasi integritas **SHA-256** untuk seluruh sidecar eksternal, pustaka Rust, paket frontend npm, serta runtime sistem yang digunakan atau dibundel dalam **JettKit v1.0.0-rc.2** (Windows x64).
 
 ---
 
 ## 1. Status Code Signing & Distribusi Internal
 
-| Atribut | Status Aktual (`v1.0.0-rc.1`) |
+| Atribut | Status Aktual (`v1.0.0-rc.2`) |
 | --- | --- |
 | **Tipe Rilis** | **Internal Release Candidate** (bukan rilis publik) |
 | **Status Code Signing** | **Unsigned (Belum Ditandatangani Authenticode)** |
@@ -29,14 +29,14 @@ Seluruh binary di bawah ini ditempatkan di `<install_dir>\bin\` saat instalasi (
 
 ---
 
-## 3. Checksum SHA-256 Sidecar & Artefak RC (`v1.0.0-rc.1`)
+## 3. Checksum SHA-256 Sidecar & Artefak RC (`v1.0.0-rc.2`)
 
-### A. Artefak Installer RC (`v1.0.0-rc.1`)
+### A. Artefak Installer RC (`v1.0.0-rc.2`)
 
 | File | Ukuran | SHA-256 |
 | --- | ---: | --- |
-| `JettKit-Setup-1.0.0-rc.1-x64.exe` | `87.027.469` B (`83,00 MiB`) | `527419080d51d39f7e82caee7d48cfc5b09e4095fdfeb4646879c78072d9802e` |
-| `JettKit-Engine.exe` *(tertanam di dalam installer)* | `85.473.973` B (`81,51 MiB`) | `e672a0e8c2987bf18e601e3933c4a7b1c38f5db831557483c1242463fcbe52f6` |
+| `JettKit-Setup-1.0.0-rc.2-x64.exe` | `87.015.031` B (`82,98 MiB`) | `4f6142f9d0e6b6e1a18244eec670e9b6aa479249b744effb57f39ea820a5afb4` |
+| `JettKit-Engine.exe` *(tertanam di dalam installer)* | `85.473.973` B (`81,51 MiB`) | `32828055e548a33c6c9fdef9f571b59a3ec5750fd00d3089343d07f8826ae0dd` |
 
 ### B. Sidecar Bundled (`src-tauri/resources/sidecars/SHA256SUMS.txt`)
 

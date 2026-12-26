@@ -1,4 +1,4 @@
-# Prosedur Rollback & Pemulihan (JettKit v1.0.0-rc.1)
+# Prosedur Rollback & Pemulihan (JettKit v1.0.0-rc.2)
 
 Dokumen ini menjelaskan langkah aman untuk melakukan **rollback** instalasi aplikasi, pemulihan database SQLite lokal, maupun pembatalan rilis internal jika ditemukan regresi kritis.
 
@@ -29,7 +29,7 @@ Jika versi baru mengubah skema SQLite dan Anda ingin kembali ke cadangan sebelum
 
 ## 2. Rollback untuk Tim Pengembang / Release Manager
 
-1. **Hentikan Distribusi Artefak RC:** Tarik tautan distribusi internal `JettKit-Setup-1.0.0-rc.1-x64.exe` dan beri status *Superseded / Withdrawn*.
+1. **Hentikan Distribusi Artefak RC:** Tarik tautan distribusi internal `JettKit-Setup-1.0.0-rc.2-x64.exe` dan beri status *Superseded / Withdrawn*.
 2. **Jangan Hapus Riwayat Git (`force push` dilarang):** Gunakan `git revert <commit-hash>` pada branch `main` untuk membatalkan commit yang menyebabkan regresi.
 3. **Audit & Verifikasi Ulang:**
    ```powershell

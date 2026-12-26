@@ -18,10 +18,10 @@ Unicode true
 !include "nsDialogs.nsh"
 
 !ifndef APP_VERSION
-  !define APP_VERSION "1.0.0-rc.1"
+  !define APP_VERSION "1.0.0-rc.2"
 !endif
 !ifndef WIN_NUMERIC_VERSION
-  !define WIN_NUMERIC_VERSION "1.0.0.1"
+  !define WIN_NUMERIC_VERSION "1.0.0.2"
 !endif
 !ifndef OUT_FILE
   !define OUT_FILE "..\dist\JettKit-Setup-${APP_VERSION}-x64.exe"

@@ -1,13 +1,13 @@
-# Known Issues & Keterbatasan (JettKit v1.0.0-rc.1)
+# Known Issues & Keterbatasan (JettKit v1.0.0-rc.2)
 
-Dokumen ini mencatat seluruh keterbatasan yang diketahui, pengujian yang masih berstatus *Blocked*, serta perilaku non-blocking pada **JettKit `v1.0.0-rc.1`** secara jujur berdasarkan hasil audit aktual.
+Dokumen ini mencatat seluruh keterbatasan yang diketahui, pengujian yang masih berstatus *Blocked*, serta perilaku non-blocking pada **JettKit `v1.0.0-rc.2`** secara jujur berdasarkan hasil audit aktual.
 
 ---
 
 ## 1. Distribusi & Keamanan Windows
 
 1. **Installer Belum Ditandatangani (Unsigned Internal RC)**
-   - **Dampak:** Windows Defender SmartScreen dapat menampilkan peringatan *"Windows protected your PC"* saat menjalankan `JettKit-Setup-1.0.0-rc.1-x64.exe` di perangkat baru.
+   - **Dampak:** Windows Defender SmartScreen dapat menampilkan peringatan *"Windows protected your PC"* saat menjalankan `JettKit-Setup-1.0.0-rc.2-x64.exe` di perangkat baru.
    - **Rencana:** Terapkan sertifikat Code Signing Authenticode sebelum rilis publik `v1.0.0`.
    - **Workaround Internal:** Verifikasi checksum SHA-256 terlebih dahulu (lihat [docs/INSTALLATION.md](docs/INSTALLATION.md)), lalu klik *More info* → *Run anyway*.
 

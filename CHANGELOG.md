@@ -4,6 +4,23 @@ Seluruh perubahan penting pada **JettKit** dicatat pada dokumen ini mengikuti fo
 
 ---
 
+## [1.0.0-rc.2] - 2026-12-26 (Internal Release Candidate · Bundled-First Engine & Isolated PATH Verification)
+
+> [!NOTE]
+> Ini adalah **Internal Release Candidate (`v1.0.0-rc.2`)** untuk pengujian internal. Belum dipublikasikan sebagai public GitHub Release dan belum memiliki tag final `v1.0.0`.
+
+### Artefak Internal RC & Metrik Terverifikasi
+- **Installer RC:** `installer/hybrid/dist/JettKit-Setup-1.0.0-rc.2-x64.exe` (`82,98 MiB` / `87.015.031` bytes, LZMA 34,7%, unsigned internal)
+- **Installer SHA-256:** `4f6142f9d0e6b6e1a18244eec670e9b6aa479249b744effb57f39ea820a5afb4`
+- **Embedded NSIS Engine SHA-256:** `32828055e548a33c6c9fdef9f571b59a3ec5750fd00d3089343d07f8826ae0dd`
+- **Pengujian Terisolasi Tanpa Global PATH (`PATH=C:\Windows\System32;C:\Windows`):** Silent install ke Drive D, verifikasi `ffmpeg.exe`, `ffprobe.exe`, 8 shared DLL, `yt-dlp.exe`, `pdfium.dll`, `licenses\LICENSE.GPLv3`, uji nyata download video YouTube MP4, audio extraction MP3, compress video H.264+AAC, audio conversion MP3→M4A, validasi `ffprobe`, serta uninstall bersih seluruhnya lulus.
+
+### Diperbaiki
+- **Bundled-First FFmpeg/FFprobe Resolver (`52bf4e5`):** Memprioritaskan binary sidecar terbundel di `<app_dir>\bin\` sebelum global `PATH` sehingga mesin pengguna tanpa FFmpeg/Python/yt-dlp global tetap bekerja penuh.
+- **MP4 Job Naming & Downloader Error Taxonomy (`52bf4e5`):** Penamaan job MP4 lebih akurat serta pemisahan kategori error Downloader lebih tegas.
+
+---
+
 ## [1.0.0-rc.1] - 2026-12-26 (Internal Release Candidate · Feature Freeze)
 
 > [!NOTE]
