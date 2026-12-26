@@ -181,4 +181,32 @@ $checksumLines = foreach ($file in $stagedFiles | Sort-Object) {
 $checksumPath = Join-Path $StagingDir 'SHA256SUMS.txt'
 $checksumLines | Set-Content -Path $checksumPath -Encoding ASCII
 
+# 5. Verifikasi eksekusi terisolasi (tanpa PATH global) untuk memastikan shared DLL lengkap
+Write-Host "`nMemverifikasi eksekusi terisolasi ffmpeg.exe & ffprobe.exe dari $StagingDir (PATH kosong)..."
+foreach ($binName in @('ffmpeg.exe', 'ffprobe.exe')) {
+  $binPath = Join-Path $StagingDir $binName
+  $psi = New-Object System.Diagnostics.ProcessStartInfo
+  $psi.FileName = $binPath
+  $psi.Arguments = '-version'
+  $psi.WorkingDirectory = $StagingDir
+  $psi.UseShellExecute = $false
+  $psi.RedirectStandardOutput = $true
+  $psi.RedirectStandardError = $true
+  $psi.CreateNoWindow = $true
+  $psi.EnvironmentVariables['PATH'] = ''
+  $proc = [System.Diagnostics.Process]::Start($psi)
+  $stdout = $proc.StandardOutput.ReadToEnd()
+  $stderr = $proc.StandardError.ReadToEnd()
+  $proc.WaitForExit(15000) | Out-Null
+  if (-not $proc.HasExited) {
+    $proc.Kill()
+    throw "Verifikasi terisolasi $binName timeout (>15s)."
+  }
+  if ($proc.ExitCode -ne 0) {
+    throw "Verifikasi terisolasi $binName gagal (exit code $($proc.ExitCode), kemungkinan shared DLL kurang): $stderr"
+  }
+  $firstLine = ($stdout -split "`r?`n")[0]
+  Write-Host "  [OK] $binName (isolated): $firstLine"
+}
+
 Write-Host "`n[OK] Staging selesai di $StagingDir ($($stagedFiles.Count) file) + SHA256SUMS.txt dibuat."

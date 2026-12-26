@@ -167,7 +167,11 @@ fn m51_graceful_when_yt_dlp_missing_and_local_engines_remain_active() {
     let ytdlp_cap = caps.iter().find(|c| c.id == "ytdlp").unwrap();
     assert_eq!(image_cap.status, "connected");
     assert_eq!(pdf_cap.status, "connected");
-    assert!(ytdlp_cap.status == "connected" || ytdlp_cap.status == "unavailable");
+    assert!(
+        ytdlp_cap.status == "connected"
+            || ytdlp_cap.status == "unavailable"
+            || ytdlp_cap.status == "error"
+    );
 
     let dl_caps = get_downloader_capabilities();
     assert_eq!(dl_caps.available, ytdlp_cap.status == "connected");

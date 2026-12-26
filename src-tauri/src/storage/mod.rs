@@ -529,15 +529,132 @@ impl Storage {
     }
 }
 
-fn map_job_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<JobRecord> {
-    let source_name: String = row.get(2)?;
-    let raw_output_name: String = row.get(4)?;
-    let output_name = if raw_output_name.is_empty() {
-        let stem = Path::new(&source_name)
+fn derive_pending_output_name(
+    title: &str,
+    source_name: &str,
+    operation: &str,
+    options_json: &str,
+) -> String {
+    let opts = serde_json::from_str::<serde_json::Value>(options_json).ok();
+
+    let stem_from_source = || {
+        Path::new(source_name)
             .file_stem()
             .and_then(|s| s.to_str())
-            .unwrap_or("output");
-        format!("{}.webp", stem)
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or("output")
+            .to_string()
+    };
+
+    let append_ext_if_missing = |stem: &str, ext: &str| -> String {
+        let clean_ext = ext.trim().trim_start_matches('.').to_ascii_lowercase();
+        if clean_ext.is_empty() {
+            return stem.to_string();
+        }
+        let suffix = format!(".{}", clean_ext);
+        if stem.to_ascii_lowercase().ends_with(&suffix) {
+            stem.to_string()
+        } else {
+            format!("{}{}", stem, suffix)
+        }
+    };
+
+    match operation {
+        "media_download" => {
+            let mode = opts
+                .as_ref()
+                .and_then(|v| v.get("mode"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("video");
+            let ext = if mode == "audio_only" {
+                opts.as_ref()
+                    .and_then(|v| v.get("audioFormat"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("mp3")
+            } else {
+                "mp4"
+            };
+            let stem = opts
+                .as_ref()
+                .and_then(|v| v.get("customFilename"))
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .or_else(|| {
+                    let t = title.trim();
+                    if !t.is_empty() {
+                        Some(t)
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or("download");
+            append_ext_if_missing(stem, ext)
+        }
+        "image_convert" => {
+            let target_fmt = opts
+                .as_ref()
+                .and_then(|v| v.get("targetFormat"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("webp");
+            let ext = match target_fmt.to_ascii_lowercase().as_str() {
+                "jpeg" | "jpg" => "jpg",
+                "png" => "png",
+                _ => "webp",
+            };
+            append_ext_if_missing(&stem_from_source(), ext)
+        }
+        "video_extract_audio" => {
+            let ext = opts
+                .as_ref()
+                .and_then(|v| v.get("audioFormat").or_else(|| v.get("format")))
+                .and_then(|v| v.as_str())
+                .unwrap_or("mp3");
+            append_ext_if_missing(&stem_from_source(), ext)
+        }
+        op if op.starts_with("video_") => {
+            let ext = opts
+                .as_ref()
+                .and_then(|v| v.get("targetFormat").or_else(|| v.get("format")))
+                .and_then(|v| v.as_str())
+                .unwrap_or("mp4");
+            append_ext_if_missing(&stem_from_source(), ext)
+        }
+        op if op.starts_with("audio_") => {
+            let ext = opts
+                .as_ref()
+                .and_then(|v| v.get("format"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("mp3");
+            append_ext_if_missing(&stem_from_source(), ext)
+        }
+        "pdf_to_images" => {
+            let ext = opts
+                .as_ref()
+                .and_then(|v| v.get("imageFormat"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("png");
+            append_ext_if_missing(&stem_from_source(), ext)
+        }
+        op if op.starts_with("pdf_") => append_ext_if_missing(&stem_from_source(), "pdf"),
+        _ => {
+            if !title.trim().is_empty() {
+                title.trim().to_string()
+            } else {
+                source_name.to_string()
+            }
+        }
+    }
+}
+
+fn map_job_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<JobRecord> {
+    let title: String = row.get(1)?;
+    let source_name: String = row.get(2)?;
+    let raw_output_name: String = row.get(4)?;
+    let operation: String = row.get(6)?;
+    let options_json: String = row.get(17)?;
+    let output_name = if raw_output_name.is_empty() {
+        derive_pending_output_name(&title, &source_name, &operation, &options_json)
     } else {
         raw_output_name
     };
@@ -545,12 +662,12 @@ fn map_job_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<JobRecord> {
 
     Ok(JobRecord {
         id: row.get(0)?,
-        title: row.get(1)?,
+        title,
         source_name,
         source_path: row.get(3)?,
         output_name,
         output_dir: row.get(5)?,
-        operation: row.get(6)?,
+        operation,
         operation_label: row.get(7)?,
         status: row.get(8)?,
         stage_label: row.get(9)?,
@@ -561,7 +678,7 @@ fn map_job_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<JobRecord> {
         created_at: format_short_time(&created_iso),
         error_message: row.get(15)?,
         error_code: row.get(16)?,
-        options_json: row.get(17)?,
+        options_json,
         is_demo: false,
     })
 }

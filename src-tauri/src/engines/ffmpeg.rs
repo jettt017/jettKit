@@ -19,9 +19,9 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[derive(Debug, Error)]
 pub enum FfmpegError {
-    #[error("FFmpeg binary not found in PATH")]
+    #[error("FFmpeg binary not found in bundled bin/, resources/, or system PATH")]
     FfmpegNotFound,
-    #[error("FFprobe binary not found in PATH")]
+    #[error("FFprobe binary not found in bundled bin/, resources/, or system PATH")]
     FfprobeNotFound,
     #[error("Input file not found: {0}")]
     InputNotFound(String),
@@ -81,12 +81,71 @@ impl VideoCodecFamily {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FfmpegBinarySource {
+    BundledBin,
+    BundledResources,
+    SystemPath,
+}
+
+impl FfmpegBinarySource {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::BundledBin => "bundled_bin",
+            Self::BundledResources => "bundled_resources",
+            Self::SystemPath => "system_path",
+        }
+    }
+
+    pub fn display_label(&self) -> &'static str {
+        match self {
+            Self::BundledBin => "Bundled bin/",
+            Self::BundledResources => "Bundled resources/",
+            Self::SystemPath => "System PATH (dev fallback)",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FfmpegProbeStatus {
+    Ok,
+    FileMissing,
+    DllMissing,
+    ExecutionFailure,
+}
+
+impl FfmpegProbeStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::FileMissing => "file_missing",
+            Self::DllMissing => "dll_missing",
+            Self::ExecutionFailure => "execution_failure",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FfmpegBinaries {
     pub ffmpeg_path: PathBuf,
     pub ffprobe_path: PathBuf,
     pub version: Option<String>,
+    pub source: FfmpegBinarySource,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FfmpegDiscoveryReport {
+    pub binaries: Option<FfmpegBinaries>,
+    pub status: FfmpegProbeStatus,
+    pub source: Option<FfmpegBinarySource>,
+    pub candidate_ffmpeg_path: Option<PathBuf>,
+    pub candidate_ffprobe_path: Option<PathBuf>,
+    pub exit_code: Option<i32>,
+    pub detail: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -187,11 +246,15 @@ impl ActiveProcessRegistry {
 
 /// Lazily initialized media engine state (binary paths + HW encoder probe).
 /// Nothing is spawned at app startup until a media operation or capability check runs.
-static CACHED_BINARIES: OnceLock<Option<FfmpegBinaries>> = OnceLock::new();
+static CACHED_DISCOVERY: OnceLock<FfmpegDiscoveryReport> = OnceLock::new();
 static CACHED_HW_ENCODERS: OnceLock<AvailableHwEncoders> = OnceLock::new();
 
+pub fn get_ffmpeg_discovery_report() -> &'static FfmpegDiscoveryReport {
+    CACHED_DISCOVERY.get_or_init(discover_ffmpeg_report)
+}
+
 pub fn get_ffmpeg_binaries() -> Option<&'static FfmpegBinaries> {
-    CACHED_BINARIES.get_or_init(discover_ffmpeg_binaries).as_ref()
+    get_ffmpeg_discovery_report().binaries.as_ref()
 }
 
 pub fn get_available_hw_encoders() -> &'static AvailableHwEncoders {
@@ -208,8 +271,142 @@ pub fn get_available_hw_encoders() -> &'static AvailableHwEncoders {
     })
 }
 
-/// Resolves `ffmpeg` and `ffprobe` directly from system PATH without invoking a shell.
-pub fn discover_ffmpeg_binaries() -> Option<FfmpegBinaries> {
+/// Windows NTSTATUS codes indicating missing or incompatible shared DLLs.
+const STATUS_DLL_NOT_FOUND_I32: i32 = -1073741515; // 0xC0000135
+const STATUS_ENTRYPOINT_NOT_FOUND_I32: i32 = -1073741511; // 0xC0000139
+const STATUS_INVALID_IMAGE_FORMAT_I32: i32 = -1073741701; // 0xC000007B
+
+pub fn is_dll_missing_exit_code(code: Option<i32>) -> bool {
+    matches!(
+        code,
+        Some(STATUS_DLL_NOT_FOUND_I32)
+            | Some(STATUS_ENTRYPOINT_NOT_FOUND_I32)
+            | Some(STATUS_INVALID_IMAGE_FORMAT_I32)
+    )
+}
+
+fn to_clean_absolute_path(path: &Path) -> PathBuf {
+    let abs = if let Ok(canon) = std::fs::canonicalize(path) {
+        canon
+    } else if path.is_absolute() {
+        path.to_path_buf()
+    } else if let Ok(cwd) = std::env::current_dir() {
+        cwd.join(path)
+    } else {
+        path.to_path_buf()
+    };
+
+    #[cfg(target_os = "windows")]
+    {
+        let s = abs.to_string_lossy();
+        if let Some(stripped) = s.strip_prefix(r"\\?\") {
+            return PathBuf::from(stripped);
+        }
+    }
+    abs
+}
+
+/// Verifies a single binary by running `-version` and distinguishing
+/// `Ok`, `FileMissing`, `DllMissing` (e.g. 0xC0000135), and `ExecutionFailure`.
+pub fn verify_ffmpeg_binary(binary_path: &Path) -> (FfmpegProbeStatus, Option<String>, Option<i32>, String) {
+    if !binary_path.is_file() {
+        return (
+            FfmpegProbeStatus::FileMissing,
+            None,
+            None,
+            format!("Binary file not found: {}", binary_path.display()),
+        );
+    }
+
+    let output = match new_command(binary_path)
+        .arg("-version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+    {
+        Ok(o) => o,
+        Err(e) => {
+            return (
+                FfmpegProbeStatus::ExecutionFailure,
+                None,
+                None,
+                format!("Failed to launch {}: {}", binary_path.display(), e),
+            );
+        }
+    };
+
+    let code = output.status.code();
+    if !output.status.success() {
+        if is_dll_missing_exit_code(code) {
+            return (
+                FfmpegProbeStatus::DllMissing,
+                None,
+                code,
+                format!(
+                    "Required shared DLLs are missing or incompatible for {} (exit code {:?})",
+                    binary_path.display(),
+                    code
+                ),
+            );
+        }
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        let detail = if stderr.is_empty() {
+            format!(
+                "{} exited with status {:?}",
+                binary_path.display(),
+                code
+            )
+        } else {
+            format!("{} failed ({:?}): {}", binary_path.display(), code, stderr)
+        };
+        return (FfmpegProbeStatus::ExecutionFailure, None, code, detail);
+    }
+
+    let first_line = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let parts: Vec<&str> = first_line.split_whitespace().collect();
+    let version = if parts.len() >= 3
+        && (parts[0].eq_ignore_ascii_case("ffmpeg") || parts[0].eq_ignore_ascii_case("ffprobe"))
+        && parts[1] == "version"
+    {
+        Some(parts[2].to_string())
+    } else if !first_line.is_empty() {
+        Some(first_line)
+    } else {
+        None
+    };
+
+    (
+        FfmpegProbeStatus::Ok,
+        version,
+        code,
+        "Verified via -version".to_string(),
+    )
+}
+
+/// Resolves `ffmpeg` and `ffprobe` with strict bundled-first priority:
+/// 1. Bundled application `bin/` directory (`<exe_dir>/bin/`)
+/// 2. Bundled `resources/` directory (`<exe_dir>/resources/bin/` or `<exe_dir>/resources/sidecars/`)
+/// 3. System `PATH` (development fallback only)
+pub fn discover_ffmpeg_report() -> FfmpegDiscoveryReport {
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()));
+    let path_env = std::env::var_os("PATH");
+    discover_ffmpeg_report_with_roots(exe_dir.as_deref(), path_env.as_deref())
+}
+
+/// Testable bundled-first resolver allowing explicit `exe_dir` and `PATH` injection
+/// (e.g. for isolated tests with an empty `PATH`).
+pub fn discover_ffmpeg_report_with_roots(
+    exe_dir: Option<&Path>,
+    path_env: Option<&std::ffi::OsStr>,
+) -> FfmpegDiscoveryReport {
     let ffmpeg_name = if cfg!(target_os = "windows") {
         "ffmpeg.exe"
     } else {
@@ -221,26 +418,136 @@ pub fn discover_ffmpeg_binaries() -> Option<FfmpegBinaries> {
         "ffprobe"
     };
 
-    let ffmpeg_path = find_in_path(ffmpeg_name)?;
-    let ffprobe_path = find_in_path(ffprobe_name)?;
-    let version = read_ffmpeg_version(&ffmpeg_path);
+    let mut candidate_dirs: Vec<(PathBuf, FfmpegBinarySource)> = Vec::new();
 
-    Some(FfmpegBinaries {
-        ffmpeg_path,
-        ffprobe_path,
-        version,
+    if let Some(dir) = exe_dir {
+        // (a) Bundled application bin/ directory next to jettkit.exe
+        candidate_dirs.push((dir.join("bin"), FfmpegBinarySource::BundledBin));
+        // (b) Bundled resources/ directories
+        candidate_dirs.push((
+            dir.join("resources").join("bin"),
+            FfmpegBinarySource::BundledResources,
+        ));
+        candidate_dirs.push((
+            dir.join("resources").join("sidecars"),
+            FfmpegBinarySource::BundledResources,
+        ));
+    }
+
+    // (c) System PATH as development fallback only
+    if let Some(path_var) = path_env {
+        for dir in std::env::split_paths(path_var) {
+            if !dir.as_os_str().is_empty() {
+                candidate_dirs.push((dir, FfmpegBinarySource::SystemPath));
+            }
+        }
+    }
+
+    let mut first_failure: Option<FfmpegDiscoveryReport> = None;
+
+    for (dir, source) in candidate_dirs {
+        let ffmpeg_cand = dir.join(ffmpeg_name);
+        let ffprobe_cand = dir.join(ffprobe_name);
+
+        let has_ffmpeg = ffmpeg_cand.is_file();
+        let has_ffprobe = ffprobe_cand.is_file();
+        if !has_ffmpeg && !has_ffprobe {
+            continue;
+        }
+
+        if !has_ffmpeg || !has_ffprobe {
+            if first_failure.is_none() {
+                let missing_which = if !has_ffmpeg { ffmpeg_name } else { ffprobe_name };
+                first_failure = Some(FfmpegDiscoveryReport {
+                    binaries: None,
+                    status: FfmpegProbeStatus::FileMissing,
+                    source: Some(source),
+                    candidate_ffmpeg_path: has_ffmpeg.then(|| to_clean_absolute_path(&ffmpeg_cand)),
+                    candidate_ffprobe_path: has_ffprobe.then(|| to_clean_absolute_path(&ffprobe_cand)),
+                    exit_code: None,
+                    detail: format!(
+                        "Incomplete FFmpeg bundle in {} ({}): {} is missing.",
+                        dir.display(),
+                        source.display_label(),
+                        missing_which
+                    ),
+                });
+            }
+            continue;
+        }
+
+        let abs_ffmpeg = to_clean_absolute_path(&ffmpeg_cand);
+        let abs_ffprobe = to_clean_absolute_path(&ffprobe_cand);
+
+        let (ffmpeg_status, ffmpeg_ver, ffmpeg_code, ffmpeg_detail) =
+            verify_ffmpeg_binary(&abs_ffmpeg);
+        if ffmpeg_status != FfmpegProbeStatus::Ok {
+            if first_failure.is_none() {
+                first_failure = Some(FfmpegDiscoveryReport {
+                    binaries: None,
+                    status: ffmpeg_status,
+                    source: Some(source),
+                    candidate_ffmpeg_path: Some(abs_ffmpeg),
+                    candidate_ffprobe_path: Some(abs_ffprobe),
+                    exit_code: ffmpeg_code,
+                    detail: ffmpeg_detail,
+                });
+            }
+            continue;
+        }
+
+        let (ffprobe_status, _ffprobe_ver, ffprobe_code, ffprobe_detail) =
+            verify_ffmpeg_binary(&abs_ffprobe);
+        if ffprobe_status != FfmpegProbeStatus::Ok {
+            if first_failure.is_none() {
+                first_failure = Some(FfmpegDiscoveryReport {
+                    binaries: None,
+                    status: ffprobe_status,
+                    source: Some(source),
+                    candidate_ffmpeg_path: Some(abs_ffmpeg),
+                    candidate_ffprobe_path: Some(abs_ffprobe),
+                    exit_code: ffprobe_code,
+                    detail: ffprobe_detail,
+                });
+            }
+            continue;
+        }
+
+        return FfmpegDiscoveryReport {
+            binaries: Some(FfmpegBinaries {
+                ffmpeg_path: abs_ffmpeg.clone(),
+                ffprobe_path: abs_ffprobe.clone(),
+                version: ffmpeg_ver,
+                source,
+            }),
+            status: FfmpegProbeStatus::Ok,
+            source: Some(source),
+            candidate_ffmpeg_path: Some(abs_ffmpeg),
+            candidate_ffprobe_path: Some(abs_ffprobe),
+            exit_code: Some(0),
+            detail: format!(
+                "Verified FFmpeg & FFprobe via {} ({})",
+                source.display_label(),
+                dir.display()
+            ),
+        };
+    }
+
+    first_failure.unwrap_or_else(|| FfmpegDiscoveryReport {
+        binaries: None,
+        status: FfmpegProbeStatus::FileMissing,
+        source: None,
+        candidate_ffmpeg_path: None,
+        candidate_ffprobe_path: None,
+        exit_code: None,
+        detail: "FFmpeg/FFprobe not found in bundled bin/, bundled resources/, or system PATH."
+            .to_string(),
     })
 }
 
-fn find_in_path(binary_name: &str) -> Option<PathBuf> {
-    let path_var = std::env::var_os("PATH")?;
-    for dir in std::env::split_paths(&path_var) {
-        let candidate = dir.join(binary_name);
-        if candidate.is_file() {
-            return Some(candidate);
-        }
-    }
-    None
+/// Resolves `ffmpeg` and `ffprobe` using bundled-first priority without invoking a shell.
+pub fn discover_ffmpeg_binaries() -> Option<FfmpegBinaries> {
+    discover_ffmpeg_report().binaries
 }
 
 fn new_command(program: &Path) -> Command {
@@ -250,33 +557,6 @@ fn new_command(program: &Path) -> Command {
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
     cmd
-}
-
-fn read_ffmpeg_version(ffmpeg_path: &Path) -> Option<String> {
-    let output = new_command(ffmpeg_path)
-        .arg("-version")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let first_line = String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .next()?
-        .trim()
-        .to_string();
-    // Example: "ffmpeg version N-126374-g089a48eb36-20260831 Copyright (c) ..."
-    let parts: Vec<&str> = first_line.split_whitespace().collect();
-    if parts.len() >= 3 && parts[0].eq_ignore_ascii_case("ffmpeg") && parts[1] == "version" {
-        Some(parts[2].to_string())
-    } else if !first_line.is_empty() {
-        Some(first_line)
-    } else {
-        None
-    }
 }
 
 /// Queries `ffmpeg -hide_banner -encoders` to discover which hardware encoders

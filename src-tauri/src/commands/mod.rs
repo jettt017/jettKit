@@ -10,7 +10,9 @@ use crate::engines::downloader::{
     analyze_url, get_downloader_capabilities, validate_and_sanitize_url, AudioOutputFormat,
     DownloadAnalysisResult, DownloadMediaMode, DownloadMediaOptions, QualityPresetId,
 };
-use crate::engines::ffmpeg::{get_ffmpeg_binaries, probe_media};
+use crate::engines::ffmpeg::{
+    get_ffmpeg_binaries, get_ffmpeg_discovery_report, probe_media, FfmpegProbeStatus,
+};
 use crate::engines::image::{
     generate_image_preview, image_preview_cache_dir, inspect_image, ImageConvertOptions,
     ImagePreviewOptions, ImagePreviewResult,
@@ -211,27 +213,44 @@ impl Default for AppSettingsDto {
 
 #[tauri::command]
 pub fn get_capabilities() -> Vec<EngineCapability> {
-    let ffmpeg_cap = match get_ffmpeg_binaries() {
+    let ffmpeg_report = get_ffmpeg_discovery_report();
+    let ffmpeg_cap = match &ffmpeg_report.binaries {
         Some(bins) => EngineCapability {
             id: "ffmpeg".to_string(),
             name: "FFmpeg / FFprobe".to_string(),
             version: bins.version.clone(),
             status: "connected".to_string(),
-            notes: Some(
-                "Local PATH binary detected (Video Studio & Audio Studio native active)"
-                    .to_string(),
-            ),
+            notes: Some(format!(
+                "{} detected (Video Studio & Audio Studio native active)",
+                bins.source.display_label()
+            )),
         },
-        None => EngineCapability {
-            id: "ffmpeg".to_string(),
-            name: "FFmpeg / FFprobe".to_string(),
-            version: None,
-            status: "unavailable".to_string(),
-            notes: Some(
-                "FFmpeg/FFprobe not found in Windows PATH. Image Studio remains available locally."
-                    .to_string(),
-            ),
-        },
+        None => {
+            let (status, notes) = match ffmpeg_report.status {
+                FfmpegProbeStatus::DllMissing => (
+                    "error".to_string(),
+                    format!("[dll_missing] {}", ffmpeg_report.detail),
+                ),
+                FfmpegProbeStatus::ExecutionFailure => (
+                    "error".to_string(),
+                    format!("[execution_failure] {}", ffmpeg_report.detail),
+                ),
+                FfmpegProbeStatus::FileMissing | FfmpegProbeStatus::Ok => (
+                    "unavailable".to_string(),
+                    format!(
+                        "[file_missing] {} Image Studio remains available locally.",
+                        ffmpeg_report.detail
+                    ),
+                ),
+            };
+            EngineCapability {
+                id: "ffmpeg".to_string(),
+                name: "FFmpeg / FFprobe".to_string(),
+                version: None,
+                status,
+                notes: Some(notes),
+            }
+        }
     };
 
     let pdf_caps = get_pdf_capabilities();

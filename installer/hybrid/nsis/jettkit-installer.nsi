@@ -173,13 +173,13 @@ Section "Install"
 
   !insertmacro WRITE_PROGRESS 45 "Installing media tools…"
   SetOutPath "$INSTDIR\bin"
-  File /nonfatal "${SIDECAR_DIR}\ffmpeg.exe"
-  File /nonfatal "${SIDECAR_DIR}\ffprobe.exe"
+  File "${SIDECAR_DIR}\ffmpeg.exe"
+  File "${SIDECAR_DIR}\ffprobe.exe"
   File /nonfatal "${SIDECAR_DIR}\*.dll"
-  File /nonfatal "${SIDECAR_DIR}\yt-dlp.exe"
+  File "${SIDECAR_DIR}\yt-dlp.exe"
 
   !insertmacro WRITE_PROGRESS 75 "Setting up PDF Studio…"
-  File /nonfatal "${SIDECAR_DIR}\pdfium.dll"
+  File "${SIDECAR_DIR}\pdfium.dll"
   File /nonfatal "${SIDECAR_DIR}\SHA256SUMS.txt"
 
   !insertmacro WRITE_PROGRESS 88 "Creating shortcuts…"

@@ -24,7 +24,7 @@ use std::os::windows::process::CommandExt;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 const ANALYZE_TIMEOUT_SECS: u64 = 30;
-const VERSION_TIMEOUT_SECS: u64 = 10;
+const VERSION_TIMEOUT_SECS: u64 = 20;
 
 /// Supported public media platforms for JettKit v1.0 Downloader.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -791,6 +791,38 @@ pub fn classify_yt_dlp_stderr(stderr: &str) -> DownloaderError {
         );
     }
 
+    if lower.contains("ffmpeg is not installed")
+        || lower.contains("ffmpeg not found")
+        || lower.contains("ffprobe not found")
+        || lower.contains("cannot find ffmpeg")
+        || lower.contains("ffmpeg location")
+        || (lower.contains("merging of multiple formats") && lower.contains("ffmpeg"))
+    {
+        return DownloaderError::EngineUnavailable(
+            "FFmpeg lokal tidak ditemukan atau tidak dapat diakses oleh yt-dlp untuk menggabungkan stream video/audio.".to_string(),
+        );
+    }
+
+    if lower.contains("postprocessing:")
+        || lower.contains("error: postprocessing")
+        || lower.contains("ffmpeg exited with")
+        || lower.contains("conversion failed")
+    {
+        let snippet = summarize_yt_dlp_stderr(stderr);
+        return DownloaderError::ProcessError(format!(
+            "Proses merge/konversi FFmpeg gagal: {}",
+            snippet
+        ));
+    }
+
+    if lower.contains("requested format is not available")
+        || lower.contains("requested format not available")
+    {
+        return DownloaderError::MediaUnavailable(
+            "Format atau kualitas video yang dipilih tidak tersedia untuk tautan ini. Coba pilih kualitas lain (mis. Best Available).".to_string(),
+        );
+    }
+
     if lower.contains("unable to extract")
         || lower.contains("extractor error")
         || lower.contains("empty media response")
@@ -802,9 +834,44 @@ pub fn classify_yt_dlp_stderr(stderr: &str) -> DownloaderError {
         );
     }
 
-    DownloaderError::NetworkError(
-        "Gagal menganalisis URL. Pastikan tautan publik valid dan koneksi internet stabil.".to_string(),
-    )
+    let snippet = summarize_yt_dlp_stderr(stderr);
+    DownloaderError::ProcessError(format!(
+        "yt-dlp gagal memproses media: {}",
+        snippet
+    ))
+}
+
+fn summarize_yt_dlp_stderr(stderr: &str) -> String {
+    let preferred = stderr
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .rev()
+        .find(|line| line.to_ascii_lowercase().contains("error:"))
+        .or_else(|| {
+            stderr
+                .lines()
+                .map(str::trim)
+                .rev()
+                .find(|line| !line.is_empty())
+        })
+        .unwrap_or("Unknown yt-dlp error");
+
+    let mut sanitized = preferred.to_string();
+    // Redact any accidental query-string secrets if a URL appears in stderr
+    if let Some(q_idx) = sanitized.find('?') {
+        let lower = sanitized.to_ascii_lowercase();
+        if lower.contains("token=") || lower.contains("cookie") || lower.contains("sig=") {
+            sanitized.truncate(q_idx);
+            sanitized.push_str("?[redacted]");
+        }
+    }
+    if sanitized.chars().count() > 240 {
+        let truncated: String = sanitized.chars().take(240).collect();
+        format!("{}...", truncated.trim_end())
+    } else {
+        sanitized
+    }
 }
 
 #[derive(Debug, Deserialize)]
