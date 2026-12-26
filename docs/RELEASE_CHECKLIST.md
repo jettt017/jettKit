@@ -12,10 +12,10 @@
 | --- | --- |
 | **Versi RC** | `v1.0.0-rc.1` (Internal Release Candidate, tanpa tag `v1.0.0` & tanpa public GitHub Release) |
 | **Path Installer RC** | `D:\jettKit\installer\hybrid\dist\JettKit-Setup-1.0.0-rc.1-x64.exe` |
-| **Ukuran Installer** | `82,74 MiB` (`86.760.138` bytes, kompresi LZMA 34,7%) |
-| **Installer SHA-256** | `bd59ca3508f79596bdb5a6e25942851aac8f2debd5c7b46a63f914afeb825f6f` |
-| **Embedded NSIS Engine SHA-256** | `d7ca8198d8d6bfc95003306533a83faf1dfc311d5db0ca658523421b0ad1e076` |
-| **Installed Size** | `234,07 MiB` (`15` file termasuk `jettkit.exe`, `Uninstall.exe`, `THIRD_PARTY_LICENSES.md`, `bin\*`) |
+| **Ukuran Installer** | `82,95 MiB` (`86.984.026` bytes, kompresi LZMA 34,7%) |
+| **Installer SHA-256** | `64c507fbd9832dd45c0bf18f744197851470afb3f6616b1e12a9cf12c4a76aff` |
+| **Embedded NSIS Engine SHA-256** | `6ad8681c6939f8478bb7282f2828a9b1b8bb636aa768ee3331c8267ed817b886` |
+| **Installed Size** | `234,11 MiB` (`16` file termasuk `jettkit.exe`, `Uninstall.exe`, `THIRD_PARTY_LICENSES.md`, `licenses\LICENSE.GPLv3`, `bin\*`) |
 | **Status Code Signing** | Unsigned (Internal RC) |
 | **Binary di Git** | `0` file `.exe`/`.dll` di-commit ke repositori Git |
 
@@ -29,7 +29,7 @@
 | **Warm Start Median** (Run #2–#5) | `97,0 ms` (`84–109 ms`) | `< 300 ms` | **PASS** |
 | **Idle RAM Fresh Median** (7 proses + WebView2, `PrivateMemorySize64`, 5×) | `150,05 MiB` (`149,50–152,48 MiB`) | `≤ 155 MiB` | **PASS** |
 | **Idle RAM 60s Median** (7 proses + WebView2, `PrivateMemorySize64`, 5×) | `149,29 MiB` (`148,13–150,99 MiB`) | `≤ 155 MiB` | **PASS** |
-| **Memory Leak Delta (60s, 5×)** | `-0,76` s.d. `-1,74 MiB` (median `-1,49 MiB`) | `≤ 0` / stabil | **PASS** |
+| **Idle RAM Delta (60s profiling, 5×)** | `-0,76` s.d. `-1,74 MiB` (median `-1,49 MiB`) | Stabil selama 60s *(bukan pengganti soak test 30–60 menit)* | **PASS (60s)** |
 | **Idle RAM `rust-main` (`jettkit.exe`)** | `4,87 MiB` Private (`28,62 MiB` WS) | `< 30 MiB` | **PASS** |
 | **Idle CPU** (5.0s, 12 logical cores) | `0,13%` | `< 1%` | **PASS** |
 | **Orphan Process & Temp `.jettkit-*`** | `0` / `0` | `0` / `0` | **PASS** |
@@ -39,10 +39,12 @@
 ## 3. Checklist Kualitas, Keamanan & Dokumentasi
 
 ### A. PASSED (Terbukti dengan Eksekusi Nyata)
+- [x] **Single Source of Truth Versioning (`version.json` + `scripts/check-version.ps1`)**: seluruh target tersinkronisasi (`1.0.0-rc.1` / `1.0.0.1`), PE `FileVersionInfo` (`jettkit.exe` & `JettKit-Setup-1.0.0-rc.1-x64.exe`), Registry `DisplayVersion=1.0.0-rc.1`, serta About UI di `SettingsView.tsx` membaca versi dinamis tanpa hardcode.
+- [x] **Bundling Teks Lengkap `licenses/LICENSE.GPLv3`** (`35.147` bytes): terbundel ke `<install_dir>\licenses\LICENSE.GPLv3` dan terhapus bersih saat uninstall.
 - [x] **Full Regression Rust (`cargo test --manifest-path src-tauri/Cargo.toml`)**: `85/85` passed (`0` failed, `1` benchmark opt-in `#[ignore]`).
 - [x] **Hybrid Launcher Tests (`cargo test --manifest-path installer/hybrid/launcher/Cargo.toml`)**: `5/5` passed (`0` failed).
 - [x] **Rust Clippy (`cargo clippy --all-targets`)**: `0` error.
-- [x] **Frontend Production Build (`npm run build`)**: lulus (`3,15s`, `0` error TypeScript/Vite).
+- [x] **Frontend Production Build (`npm run build`)**: lulus (`3,64s`, `0` error TypeScript/Vite).
 - [x] **Release Binary (`cargo build --release --features custom-protocol`)**: lulus (100% offline bundle `dist/`).
 - [x] **Hybrid Installer Build & Security Audit (`scripts/build-hybrid-installer.ps1`)**: lulus (`0` URL remote, CSP `default-src 'none'`, `0` simulated timer, SHA-256 payload tertanam).
 - [x] **Final Security Review (`assetProtocol`)**: seluruh `allow_directory(..., true)` rekursif dihapus; diganti per-file `allow_file(...)` + direktori cache preview non-rekursif.
@@ -55,7 +57,7 @@
 - [ ] **Clean Windows 11 x64 VM Test** (tanpa Rust, Node.js, FFmpeg, yt-dlp global).
 - [ ] **Fallback Installer Test saat WebView2 Runtime Absen**.
 - [ ] **Air-Gapped UI Desktop Test** (NIC fisik dimatikan total).
-- [ ] **Soak Test 30–60 Menit Penuh**.
+- [ ] **Soak Test 30–60 Menit Penuh** *(profiling 60s idle sudah stabil, namun klaim bebas memory leak jangka panjang hanya boleh diberikan setelah soak test 30–60 menit lulus)*.
 - [ ] **Code Signing Authenticode** (OV/EV) pada `jettkit.exe` & `JettKit-Setup-1.0.0-x64.exe`.
 - [ ] **Review Visual Pemilik** (2 tema pada ukuran layar laptop).
-- [ ] **Bundling File `LICENSE.GPLv3` Penuh** di paket installer publik untuk kepatuhan redistribusi FFmpeg GPL v3.
+- [ ] **Kewajiban Redistribusi Publik GPL v3 (Corresponding Source / Written Source Offer)** sesuai Pasal 6 GPL v3 pada halaman rilis publik untuk binary FFmpeg (`BtbN/FFmpeg-Builds` `win64-gpl-shared`).

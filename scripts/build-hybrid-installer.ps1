@@ -40,6 +40,16 @@ function Get-FileSha256Hex([string]$Path) {
 
 Write-Host "=== JettKit Production Hybrid Installer Build & Security Audit ==="
 
+# 0. Automated Single Source of Truth Version Consistency Check
+$checkVersionScript = Join-Path $PSScriptRoot 'check-version.ps1'
+& powershell -ExecutionPolicy Bypass -File $checkVersionScript
+if ($LASTEXITCODE -ne 0) { throw "Version consistency check gagal." }
+
+$versionJson = Get-Content (Join-Path $root 'version.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$appVersion = [string]$versionJson.semver
+$winNumericVersion = [string]$versionJson.windowsNumeric
+$installerFileName = "JettKit-Setup-$appVersion-x64.exe"
+
 # 1. Embed official assets into standalone offline HTML (zero external files/URLs)
 New-Item -ItemType Directory -Path $outDir -Force | Out-Null
 $iconB64 = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($iconPng))
@@ -115,9 +125,10 @@ if ($makensisPath) {
   $nsiScript = Join-Path $root 'installer\hybrid\nsis\jettkit-installer.nsi'
   $releaseDir = Join-Path $root 'src-tauri\target\release'
   $sidecarDir = Join-Path $root 'src-tauri\resources\sidecars'
-  $licensePath = Join-Path $root 'docs\THIRD_PARTY_LICENSES.md'
+  $licensePath = Join-Path $root 'THIRD_PARTY_LICENSES.md'
+  $gplLicensePath = Join-Path $root 'licenses\LICENSE.GPLv3'
   $engineExe = Join-Path $outDir 'JettKit-Engine.exe'
-  $installerExe = Join-Path $outDir 'JettKit-Setup-1.0.0-x64.exe'
+  $installerExe = Join-Path $outDir $installerFileName
 
   if (-not (Test-Path (Join-Path $releaseDir 'jettkit.exe'))) {
     throw "Release binary tidak ditemukan di $releaseDir\jettkit.exe."
@@ -125,15 +136,20 @@ if ($makensisPath) {
   if (-not (Test-Path $launcherExe)) {
     throw "Hybrid Launcher binary tidak ditemukan di $launcherExe."
   }
+  if (-not (Test-Path $gplLicensePath)) {
+    throw "File lisensi wajib tidak ditemukan di $gplLicensePath."
+  }
 
-  Write-Host "Mengompilasi NSIS Engine: $engineExe ..."
+  Write-Host "Mengompilasi NSIS Engine: $engineExe (v$appVersion / $winNumericVersion) ..."
   & $makensisPath `
-    "/DAPP_VERSION=1.0.0" `
+    "/DAPP_VERSION=$appVersion" `
+    "/DWIN_NUMERIC_VERSION=$winNumericVersion" `
     "/DOUT_FILE=$engineExe" `
     "/DSOURCE_DIR=$releaseDir" `
     "/DSIDECAR_DIR=$sidecarDir" `
     "/DICON_PATH=$iconIco" `
     "/DLICENSE_PATH=$licensePath" `
+    "/DGPL_LICENSE_PATH=$gplLicensePath" `
     $nsiScript
   if ($LASTEXITCODE -ne 0) { throw "makensis gagal dengan exit code $LASTEXITCODE." }
 
@@ -163,7 +179,7 @@ if ($makensisPath) {
 
   $hash = Get-FileSha256Hex $installerExe
   $shaFile = Join-Path $outDir 'payload.sha256'
-  [System.IO.File]::WriteAllText($shaFile, "$hash  JettKit-Setup-1.0.0-x64.exe`n", [System.Text.UTF8Encoding]::new($false))
+  [System.IO.File]::WriteAllText($shaFile, "$hash  $installerFileName`n", [System.Text.UTF8Encoding]::new($false))
   $sizeMb = [math]::Round((Get-Item $installerExe).Length / 1MB, 2)
   Write-Host "  [OK] Single-file Hybrid Installer selesai: $installerExe ($sizeMb MiB)"
   Write-Host "  [OK] Engine SHA-256 (tertanam): $engineSha"

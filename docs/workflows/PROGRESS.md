@@ -42,8 +42,8 @@ Centang setelah ada bukti. Tambahkan tautan relatif ke catatan sesi untuk setiap
 - [x] Profilkan idle, startup, CPU, RAM, GPU dan ukuran paket. Hapus dependensi ganda serta aset contoh. ([2026-12-25-34](sessions/2026-12-25-34.md))
 - [x] Uji nama Unicode, path panjang, disk penuh, folder read-only, file hilang, antrean campuran, crash dan pembatalan berulang. ([2026-12-25-33](sessions/2026-12-25-33.md))
 
-### Fase 7 · Distribusi Windows v1.0
+### Fase 7 · Distribusi Windows v1.0 *(INTERNAL RELEASE CANDIDATE COMPLETE / PUBLIC RELEASE PENDING)*
 
-- [x] Buat installer NSIS .exe. MSI opsional. Periksa versi, checksum, izin distribusi, pemberitahuan lisensi dan kebutuhan penandatanganan sebelum rilis publik. ([2026-12-26-06](sessions/2026-12-26-06.md), [2026-12-26-08](sessions/2026-12-26-08.md) — Internal RC `v1.0.0-rc.1` unsigned, Code Signing Authenticode & `LICENSE.GPLv3` tetap wajib sebelum rilis publik)
-- [ ] Uji instalasi bersih di Windows 10 dan 11 x64 tanpa Node.js atau Rust, kondisi WebView2 tersedia dan belum tersedia, upgrade serta uninstall. *(Install Unicode+spasi Drive D, upgrade & uninstall lulus di mesin dev; clean VM Win 10/11 & WebView2-absent masih Blocked)*
-- [ ] Jalankan semua alur lokal tanpa internet setelah dependensi terpasang. Buat README, daftar keterbatasan, changelog dan prosedur rollback. *(9 dokumen rilis & engine offline test lulus di [2026-12-26-08](sessions/2026-12-26-08.md); air-gapped UI test penuh masih Blocked)*
+- [x] Buat installer NSIS .exe. MSI opsional. Periksa versi, checksum, izin distribusi, pemberitahuan lisensi dan kebutuhan penandatanganan sebelum rilis publik. ([2026-12-26-06](sessions/2026-12-26-06.md), [2026-12-26-08](sessions/2026-12-26-08.md), [2026-12-26-09](sessions/2026-12-26-09.md) — Single Source of Truth `version.json`, PE `FileVersionInfo`, `licenses/LICENSE.GPLv3` terbundel; Code Signing Authenticode & Corresponding Source Offer tetap wajib sebelum rilis publik)
+- [ ] Uji instalasi bersih di Windows 10 dan 11 x64 tanpa Node.js atau Rust, kondisi WebView2 tersedia dan belum tersedia, upgrade serta uninstall. *(Install Unicode+spasi Drive D, upgrade terisolasi & uninstall lulus di mesin dev; clean VM Win 10/11 & WebView2-absent masih Blocked)*
+- [ ] Jalankan semua alur lokal tanpa internet setelah dependensi terpasang. Buat README, daftar keterbatasan, changelog dan prosedur rollback. *(9 dokumen rilis & engine offline test lulus di [2026-12-26-08](sessions/2026-12-26-08.md); air-gapped UI test penuh & soak test 30–60 menit masih Blocked)*

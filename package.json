@@ -1,14 +1,15 @@
 {
   "name": "jettkit",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0-rc.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "check:version": "powershell -ExecutionPolicy Bypass -File scripts/check-version.ps1"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",

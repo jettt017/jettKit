@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub const REQUIRED_DISK_MB: u64 = 320;
-pub const APP_VERSION: &str = "1.0.0";
+pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const PAYLOAD_MAGIC: &[u8; 16] = b"JETTKIT_HYBRID1\0";
 pub const TRAILER_LEN: u64 = 8 + 64 + 16; // payload_len (u64 LE) + sha256 hex (64B) + magic (16B)
 

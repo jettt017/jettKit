@@ -1,6 +1,6 @@
 [package]
 name = "jettkit-setup-launcher"
-version = "1.0.0"
+version = "1.0.0-rc.1"
 edition = "2021"
 description = "Unelevated Hybrid WebView2 Offline UI + NSIS Engine launcher for JettKit v1.0 (D009)"
 

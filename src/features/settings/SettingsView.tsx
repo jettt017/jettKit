@@ -13,6 +13,8 @@ import {
   RotateCcw,
   Wind,
 } from "lucide-react";
+import { getVersion } from "@tauri-apps/api/app";
+import packageJson from "../../../package.json";
 import heroFolder from "../../assets/illustrations/hero-folder.webp";
 import { GlassSelect } from "../../components/GlassSelect";
 import { getJettKitService } from "../../services";
@@ -200,6 +202,7 @@ export function SettingsView({
   onShowNotice,
 }: SettingsViewProps) {
   const [capabilities, setCapabilities] = useState<EngineCapability[]>([]);
+  const [appVersion, setAppVersion] = useState<string>(packageJson.version);
   const [folderHint, setFolderHint] = useState<string | null>(null);
   const [folderError, setFolderError] = useState<string | null>(null);
 
@@ -210,10 +213,19 @@ export function SettingsView({
       .then((caps) => {
         if (active) setCapabilities(caps);
       });
+    if (!isDemoMode) {
+      void getVersion()
+        .then((ver) => {
+          if (active && ver) setAppVersion(ver);
+        })
+        .catch(() => {
+          // Fallback to packageJson.version
+        });
+    }
     return () => {
       active = false;
     };
-  }, []);
+  }, [isDemoMode]);
 
   const handleThemeKeyDown = (
     e: React.KeyboardEvent<HTMLButtonElement>,
@@ -625,6 +637,29 @@ export function SettingsView({
               </div>
             );
           })}
+        </div>
+      </section>
+      {/* About */}
+      <section className="space-y-3" aria-labelledby="settings-about-heading">
+        <h2
+          id="settings-about-heading"
+          className="text-[22px] font-bold tracking-tight text-[var(--text-primary)]"
+        >
+          About
+        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-y border-[var(--border-subtle)] py-3.5 text-[14px]">
+          <div className="min-w-0">
+            <p className="font-semibold text-[var(--text-primary)]">JettKit</p>
+            <p className="text-[12px] text-[var(--text-secondary)]">
+              Local-first desktop utility for Windows x64
+            </p>
+          </div>
+          <span
+            data-testid="app-version"
+            className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 font-mono text-[13px] font-medium text-[var(--text-primary)]"
+          >
+            v{appVersion}
+          </span>
         </div>
       </section>
     </div>

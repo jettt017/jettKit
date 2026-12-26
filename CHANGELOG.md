@@ -10,17 +10,19 @@ Seluruh perubahan penting pada **JettKit** dicatat pada dokumen ini mengikuti fo
 > Ini adalah **Internal Release Candidate (`v1.0.0-rc.1`)** untuk pengujian internal. Belum dipublikasikan sebagai public GitHub Release dan belum memiliki tag final `v1.0.0`.
 
 ### Artefak Internal RC & Metrik Terverifikasi
-- **Installer RC:** `installer/hybrid/dist/JettKit-Setup-1.0.0-rc.1-x64.exe` (`82,74 MiB` / `86.760.138` bytes, LZMA 34,7%, unsigned internal)
-- **Installer SHA-256:** `bd59ca3508f79596bdb5a6e25942851aac8f2debd5c7b46a63f914afeb825f6f`
-- **Embedded NSIS Engine SHA-256:** `d7ca8198d8d6bfc95003306533a83faf1dfc311d5db0ca658523421b0ad1e076`
-- **Installed Size:** `234,07 MiB` (`15` file termasuk `jettkit.exe`, `Uninstall.exe`, `THIRD_PARTY_LICENSES.md`, dan sidecar `bin\`)
+- **Installer RC:** `installer/hybrid/dist/JettKit-Setup-1.0.0-rc.1-x64.exe` (`82,95 MiB` / `86.984.026` bytes, LZMA 34,7%, unsigned internal)
+- **Installer SHA-256:** `64c507fbd9832dd45c0bf18f744197851470afb3f6616b1e12a9cf12c4a76aff`
+- **Embedded NSIS Engine SHA-256:** `6ad8681c6939f8478bb7282f2828a9b1b8bb636aa768ee3331c8267ed817b886`
+- **Installed Size:** `234,11 MiB` (`16` file termasuk `jettkit.exe`, `Uninstall.exe`, `THIRD_PARTY_LICENSES.md`, `licenses\LICENSE.GPLv3`, dan sidecar `bin\`)
 - **Performa Terukur (5× Profiling):**
   - Startup: Cold `537 ms` (instalasi baru Drive D), Warm median `97,0 ms` (`84–109 ms`)
-  - Idle RAM (`PrivateMemorySize64`, 7 proses + WebView2, 5× profiling terkontrol): Fresh median `150,05 MiB`, Idle 60s median `149,29 MiB` (`≤ 155 MiB`, delta `-0,76` s.d. `-1,74 MiB`, `rust-main` `4,87 MiB`, 0 memory leak)
+  - Idle RAM (`PrivateMemorySize64`, 7 proses + WebView2, 5× profiling 60s terkontrol): Fresh median `150,05 MiB`, Idle 60s median `149,29 MiB` (`≤ 155 MiB`, delta `-0,76` s.d. `-1,74 MiB`, `rust-main` `4,87 MiB`; stabil selama 60s, *soak test 30–60 menit tetap wajib sebelum rilis publik*)
   - Idle CPU: `0,13%` (12 logical cores)
-- **Pengujian Otomatis:** `cargo test` `85/85` lulus (`1` benchmark opt-in `#[ignore]`), launcher `5/5` lulus, `cargo clippy --all-targets` `0` error, `npm run build` lulus (`3,15s`).
+- **Pengujian Otomatis:** `npm run check:version` lulus, `cargo test` `85/85` lulus (`1` benchmark opt-in `#[ignore]`), launcher `5/5` lulus, `cargo clippy --all-targets` `0` error, `npm run build` lulus (`3,64s`).
 
 ### Ditambahkan
+- **Single Source of Truth Versioning (`version.json` + `scripts/check-version.ps1`):** Sinkronisasi versi `1.0.0-rc.1` (`windowsNumeric` `1.0.0.1`) di `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `installer/hybrid/launcher/Cargo.toml`, `launcher/build.rs` (PE `FileVersionInfo` + ikon), NSIS `VIProductVersion`/`DisplayVersion`, UI installer, dan About di `SettingsView.tsx` (tanpa hardcode).
+- **Bundling Lisensi GPL v3 (`licenses/LICENSE.GPLv3`):** Teks lengkap GNU GPL v3.0 (`35.147` bytes) disertakan di repositori dan otomatis dibundel ke `<install_dir>\licenses\LICENSE.GPLv3` oleh installer.
 - **Dokumentasi Rilis Lengkap (9 Dokumen):** `README.md`, `CHANGELOG.md`, `THIRD_PARTY_LICENSES.md`, `PRIVACY.md`, `KNOWN_ISSUES.md`, `docs/INSTALLATION.md`, `docs/TROUBLESHOOTING.md`, `docs/ROLLBACK.md`, dan `docs/RELEASE_CHECKLIST.md`.
 - **Hybrid Installer Windows x64 (`D009` Pendekatan 3):** UI WebView2 offline standalone (0 URL remote, CSP `default-src 'none'`), verifikasi SHA-256 payload tertanam, UAC elevation, dukungan silent install (`/S /D=<path>`), fallback NSIS native bila WebView2 tidak tersedia, serta uninstaller bersih yang menjaga data pengguna di `%APPDATA%\com.jettt.jettkit`.
 - **Image Studio Native:** Konversi & kompresi WebP, JPEG (alpha flattening), PNG (lossless + resize), real-time Rust preview cache, zoom, split comparison, dan batch processing.

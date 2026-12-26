@@ -194,13 +194,13 @@ Urutan berikut adalah usulan untuk pengembangan solo. Selesaikan kriteria tiap f
 
 **Selesai bila** tidak ada masalah terbuka yang menyebabkan kehilangan data, tugas palsu berstatus sukses, atau proses anak yang tertinggal. Catat target performa yang meleset dan keputusan perbaikannya.
 
-### Fase 7 · Distribusi Windows v1.0
+### Fase 7 · Distribusi Windows v1.0 *(Status: INTERNAL RELEASE CANDIDATE COMPLETE / PUBLIC RELEASE PENDING)*
 
 - Buat installer NSIS .exe. MSI opsional. Periksa versi, checksum, izin distribusi, pemberitahuan lisensi dan kebutuhan penandatanganan sebelum rilis publik.
 - Uji instalasi bersih di Windows 10 dan 11 x64 tanpa Node.js atau Rust, kondisi WebView2 tersedia dan belum tersedia, upgrade serta uninstall.
 - Jalankan semua alur lokal tanpa internet setelah dependensi terpasang. Buat README, daftar keterbatasan, changelog dan prosedur rollback.
 
-**Selesai bila** installer dapat digunakan di mesin bersih, file keluaran tetap aman saat uninstall, dan seluruh fitur v1.0 yang diumumkan memiliki bukti uji.
+**Selesai bila** installer dapat digunakan di mesin bersih, file keluaran tetap aman saat uninstall, dan seluruh fitur v1.0 yang diumumkan memiliki bukti uji. *(Catatan 26 Desember 2026: Internal RC `v1.0.0-rc.1` selesai dengan Single Source of Truth `version.json`, `licenses/LICENSE.GPLv3` terbundel, dan verifikasi penuh; rilis publik `v1.0.0` menunggu clean VM Win 10/11, uji fallback WebView2 absen, air-gapped UI test, soak test 30–60 menit, review visual pemilik, dan Code Signing Authenticode.)*
 
 ## 6. Anggaran performa dan pengujian
 

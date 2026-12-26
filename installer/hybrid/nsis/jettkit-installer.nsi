@@ -18,7 +18,10 @@ Unicode true
 !include "nsDialogs.nsh"
 
 !ifndef APP_VERSION
-  !define APP_VERSION "1.0.0"
+  !define APP_VERSION "1.0.0-rc.1"
+!endif
+!ifndef WIN_NUMERIC_VERSION
+  !define WIN_NUMERIC_VERSION "1.0.0.1"
 !endif
 !ifndef OUT_FILE
   !define OUT_FILE "..\dist\JettKit-Setup-${APP_VERSION}-x64.exe"
@@ -33,8 +36,19 @@ Unicode true
   !define ICON_PATH "..\..\..\src-tauri\icons\icon.ico"
 !endif
 !ifndef LICENSE_PATH
-  !define LICENSE_PATH "..\..\..\docs\THIRD_PARTY_LICENSES.md"
+  !define LICENSE_PATH "..\..\..\THIRD_PARTY_LICENSES.md"
 !endif
+!ifndef GPL_LICENSE_PATH
+  !define GPL_LICENSE_PATH "..\..\..\licenses\LICENSE.GPLv3"
+!endif
+
+VIProductVersion "${WIN_NUMERIC_VERSION}"
+VIAddVersionKey "ProductName" "JettKit"
+VIAddVersionKey "ProductVersion" "${APP_VERSION}"
+VIAddVersionKey "FileVersion" "${WIN_NUMERIC_VERSION}"
+VIAddVersionKey "CompanyName" "Gani Abi Saputra Van Sigu (Jettt)"
+VIAddVersionKey "FileDescription" "JettKit Setup Engine"
+VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 JettKit"
 
 Name "JettKit ${APP_VERSION}"
 OutFile "${OUT_FILE}"
@@ -154,6 +168,8 @@ Section "Install"
   SetOutPath "$INSTDIR"
   File "${SOURCE_DIR}\jettkit.exe"
   File "${LICENSE_PATH}"
+  SetOutPath "$INSTDIR\licenses"
+  File "${GPL_LICENSE_PATH}"
 
   !insertmacro WRITE_PROGRESS 45 "Installing media tools…"
   SetOutPath "$INSTDIR\bin"
@@ -199,6 +215,7 @@ Section "Uninstall"
   RMDir "$SMPROGRAMS\JettKit"
 
   RMDir /r "$INSTDIR\bin"
+  RMDir /r "$INSTDIR\licenses"
   Delete "$INSTDIR\jettkit.exe"
   Delete "$INSTDIR\THIRD_PARTY_LICENSES.md"
   Delete "$INSTDIR\Uninstall.exe"
