@@ -352,7 +352,7 @@ pub fn validate_install_path(raw: &str) -> PathValidationResult {
                 requires_elevation: false,
                 available_mb: Some(avail),
                 message: format!(
-                    "Insufficient disk space: {avail} MB available, {REQUIRED_DISK_MB} MB required."
+                    "Insufficient disk space: {avail} MiB available, {REQUIRED_DISK_MB} MiB required (includes temporary extraction space)."
                 ),
             };
         }
@@ -360,8 +360,8 @@ pub fn validate_install_path(raw: &str) -> PathValidationResult {
 
     let requires_elevation = path_requires_elevation(&parsed);
     let space_text = match available_mb {
-        Some(avail) => format!("{REQUIRED_DISK_MB} MB required · {avail} MB available"),
-        None => format!("{REQUIRED_DISK_MB} MB required"),
+        Some(avail) => format!("{REQUIRED_DISK_MB} MiB required (~234 MiB installed) · {avail} MiB available"),
+        None => format!("{REQUIRED_DISK_MB} MiB required (~234 MiB installed)"),
     };
     let message = if requires_elevation {
         format!("{space_text} · Administrator permission (UAC) required for this folder.")

@@ -4,7 +4,7 @@
 
 - **OS:** Windows 10 (64-bit, versi 1903+) atau Windows 11 (64-bit).
 - **Arsitektur:** `x64`.
-- **Ruang Disk:** Minimal `250 MiB` kosong untuk instalasi (`234,07 MiB` terpasang) + ruang untuk file output media/PDF.
+- **Ruang Disk:** Minimal `320 MiB` kosong saat instalasi (`~234 MiB` ukuran terpasang + ruang sementara ekstraksi) + ruang untuk file output media/PDF.
 - **Runtime:** Microsoft Edge WebView2 Runtime (bawaan Windows 11 / sebagian besar Windows 10; bila absen, installer otomatis jatuh ke mode NSIS native).
 
 ---
@@ -27,8 +27,8 @@ certutil -hashfile JettKit-Setup-1.0.0-rc.1-x64.exe SHA256
 **Checksum Resmi `v1.0.0-rc.1`:**
 
 - **File:** `JettKit-Setup-1.0.0-rc.1-x64.exe`
-- **Ukuran:** `86.984.026` bytes (`82,95 MiB`)
-- **SHA-256:** `64c507fbd9832dd45c0bf18f744197851470afb3f6616b1e12a9cf12c4a76aff`
+- **Ukuran:** `87.027.469` bytes (`83,00 MiB`)
+- **SHA-256:** `527419080d51d39f7e82caee7d48cfc5b09e4095fdfeb4646879c78072d9802e`
 
 > [!WARNING]
 > Jangan jalankan installer jika checksum tidak cocok.

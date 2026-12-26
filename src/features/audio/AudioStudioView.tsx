@@ -79,16 +79,23 @@ export function AudioStudioView({
   const [audioLoadError, setAudioLoadError] = useState(false);
   const mediaSrc = resolveMediaUrl(activeInput?.path, objectUrl);
 
-  // Deterministic waveform bars
-  const bars = useMemo(() => {
-    return Array.from({ length: 72 }, (_, i) => {
-      const wave =
-        Math.sin(i * 0.35) * 0.3 +
-        Math.cos(i * 0.85) * 0.25 +
-        Math.sin(i * 0.14) * 0.35;
-      return Math.max(14, Math.min(96, Math.round(52 + wave * 48)));
-    });
+  // Neutral timeline ruler ticks (not a fake amplitude waveform)
+  const timelineTicks = useMemo(() => {
+    return Array.from({ length: 60 }, (_, i) => (i % 5 === 0 ? 52 : 28));
   }, []);
+
+  const sourceSampleRateLabel = activeInput?.audioSampleRateHz
+    ? `${(activeInput.audioSampleRateHz / 1000).toFixed(1)} kHz`
+    : null;
+
+  const sourceChannelsLabel =
+    activeInput?.audioChannels === 1
+      ? "Mono"
+      : activeInput?.audioChannels === 2
+        ? "Stereo"
+        : activeInput?.audioChannels
+          ? `${activeInput.audioChannels} ch`
+          : null;
 
   useEffect(() => {
     const dur = activeInput?.durationSec ?? 270;
@@ -501,8 +508,10 @@ export function AudioStudioView({
                   {activeInput.name}
                 </h2>
                 <p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">
-                  {activeInput.name.split(".").pop()?.toUpperCase() ?? "WAV"} · 48.0 kHz ·{" "}
-                  {channels} · {formatBytes(activeInput.sizeBytes)} · {formatClock(durationSec)}
+                  {activeInput.name.split(".").pop()?.toUpperCase() ?? "AUDIO"}
+                  {sourceSampleRateLabel ? ` · ${sourceSampleRateLabel}` : ""}
+                  {sourceChannelsLabel ? ` · ${sourceChannelsLabel}` : ""} ·{" "}
+                  {formatBytes(activeInput.sizeBytes)} · {formatClock(durationSec)}
                 </p>
               </div>
             </div>
@@ -580,7 +589,7 @@ export function AudioStudioView({
                 <div
                   role="slider"
                   tabIndex={0}
-                  aria-label="Audio waveform playhead"
+                  aria-label="Audio timeline playhead"
                   aria-valuemin={0}
                   aria-valuemax={durationSec}
                   aria-valuenow={Math.floor(playheadSec)}
@@ -593,8 +602,11 @@ export function AudioStudioView({
                     const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
                     seekTo(Math.round(ratio * durationSec));
                   }}
-                  className="relative flex h-44 cursor-pointer items-center justify-between gap-[3px] overflow-hidden rounded-[14px] bg-[var(--bg-canvas)] px-3 py-4"
+                  className="relative flex h-36 cursor-pointer items-center justify-between gap-[3px] overflow-hidden rounded-[14px] bg-[var(--bg-canvas)] px-3 py-6"
                 >
+                  <span className="pointer-events-none absolute left-3 top-2 z-20 rounded bg-[var(--bg-surface)]/85 px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
+                    Timeline preview
+                  </span>
                   {/* Selection Region */}
                   {rangeValid && (
                     <div
@@ -607,11 +619,11 @@ export function AudioStudioView({
                     />
                   )}
 
-                  {/* Bars */}
-                  {bars.map((heightPct, idx) => {
-                    const barSec = (idx / bars.length) * durationSec;
+                  {/* Neutral timeline ruler ticks */}
+                  {timelineTicks.map((heightPct, idx) => {
+                    const tickSec = (idx / timelineTicks.length) * durationSec;
                     const inSelection =
-                      rangeValid && barSec >= startSec && barSec <= endSec;
+                      rangeValid && tickSec >= startSec && tickSec <= endSec;
                     return (
                       <span
                         key={idx}

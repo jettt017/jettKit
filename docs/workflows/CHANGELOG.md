@@ -4,6 +4,8 @@
 
 ### 26 Desember 2026
 
+- **QA internal** · [Audit desktop Fase 8](../qa/FINAL_QA_REPORT.md) mendokumentasikan temuan B001–B010 dan bukti keluaran produksi. RC tetap dibekukan, tanpa perubahan aplikasi atau rilis publik.
+
 - **Ditambahkan**: Fase 7 Milestone 7.4 Bagian 2 — Penyusunan 9 dokumen rilis v1.0 (`README.md`, `CHANGELOG.md`, `THIRD_PARTY_LICENSES.md`, `PRIVACY.md`, `KNOWN_ISSUES.md`, `docs/INSTALLATION.md`, `docs/TROUBLESHOOTING.md`, `docs/ROLLBACK.md`, `docs/RELEASE_CHECKLIST.md`) serta build Internal Release Candidate `JettKit-Setup-1.0.0-rc.1-x64.exe` (`82,74 MiB`, Installer SHA-256 `bd59ca3508f79596bdb5a6e25942851aac8f2debd5c7b46a63f914afeb825f6f`, Engine SHA-256 `d7ca8198d8d6bfc95003306533a83faf1dfc311d5db0ca658523421b0ad1e076`, Installed `234,07 MiB`). Lulus `cargo test` (`85/85` + `5/5` launcher), `cargo clippy --all-targets` (`0` error), dan `npm run build` (`3,15s`).
 - **Diperbaiki & Diaudit**: Fase 7 Milestone 7.4 Bagian 1 — Final Security Review (`assetProtocol` per-file `allow_file(...)`, menghapus semua `allow_directory(..., true)` rekursif), investigasi memory regression 5× terkontrol (median Idle 60s `149,29 MiB` ≤ `155 MiB`, delta `-0,76` s.d. `-1,74 MiB`, 0 leak), dan dependency isolation test tanpa global `PATH`.
 

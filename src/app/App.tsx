@@ -567,12 +567,16 @@ export function App() {
               );
             },
             onUpdated: (updatedJob) => {
+              let remainingActive = 0;
               setJobs((prev) => {
                 const exists = prev.some((j) => j.id === updatedJob.id);
-                if (exists) {
-                  return prev.map((j) => (j.id === updatedJob.id ? updatedJob : j));
-                }
-                return [updatedJob, ...prev];
+                const next = exists
+                  ? prev.map((j) => (j.id === updatedJob.id ? updatedJob : j))
+                  : [updatedJob, ...prev];
+                remainingActive = next.filter((j) =>
+                  ["queued", "running", "validating", "paused", "cancelling"].includes(j.status)
+                ).length;
+                return next;
               });
 
               if (updatedJob.status === "completed") {
@@ -581,14 +585,19 @@ export function App() {
                 });
                 if (!notifiedSuccessIdsRef.current.has(updatedJob.id)) {
                   notifiedSuccessIdsRef.current.add(updatedJob.id);
-                  const inKb = (updatedJob.inputBytes / 1024).toFixed(1);
-                  const outKb = ((updatedJob.outputBytes ?? 0) / 1024).toFixed(1);
+                  const fmtSize = (b: number) =>
+                    b >= 1_048_576 ? `${(b / 1_048_576).toFixed(2)} MiB` : `${(b / 1024).toFixed(1)} KB`;
+                  const inLabel = fmtSize(updatedJob.inputBytes);
+                  const outLabel = fmtSize(updatedJob.outputBytes ?? 0);
                   setSuccessNotice({
                     id: updatedJob.id,
-                    title: updatedJob.outputName,
-                    summary: `${updatedJob.outputName} · ${inKb} KB → ${outKb} KB`,
+                    title: remainingActive === 0 ? "All done" : `${updatedJob.operationLabel} completed`,
+                    summary: `${updatedJob.outputName} · ${inLabel} → ${outLabel}${
+                      remainingActive > 0 ? ` · ${remainingActive} remaining` : ""
+                    }`,
                     outputDir: updatedJob.outputDir,
                     isDemo: false,
+                    allDone: remainingActive === 0,
                   });
                 }
               }
@@ -711,10 +720,11 @@ export function App() {
             ).toFixed(1);
             setSuccessNotice({
               id: latest.id,
-              title: latest.outputName,
+              title: `${latest.operationLabel} completed`,
               summary: `${latest.outputName} · ${inMb} MB → ${outMb} MB`,
               outputDir: latest.outputDir,
               isDemo: latest.isDemo,
+              allDone: true,
             });
           }
         }

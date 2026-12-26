@@ -10,9 +10,9 @@ Seluruh perubahan penting pada **JettKit** dicatat pada dokumen ini mengikuti fo
 > Ini adalah **Internal Release Candidate (`v1.0.0-rc.1`)** untuk pengujian internal. Belum dipublikasikan sebagai public GitHub Release dan belum memiliki tag final `v1.0.0`.
 
 ### Artefak Internal RC & Metrik Terverifikasi
-- **Installer RC:** `installer/hybrid/dist/JettKit-Setup-1.0.0-rc.1-x64.exe` (`82,95 MiB` / `86.984.026` bytes, LZMA 34,7%, unsigned internal)
-- **Installer SHA-256:** `64c507fbd9832dd45c0bf18f744197851470afb3f6616b1e12a9cf12c4a76aff`
-- **Embedded NSIS Engine SHA-256:** `6ad8681c6939f8478bb7282f2828a9b1b8bb636aa768ee3331c8267ed817b886`
+- **Installer RC:** `installer/hybrid/dist/JettKit-Setup-1.0.0-rc.1-x64.exe` (`83,00 MiB` / `87.027.469` bytes, LZMA 34,7%, unsigned internal)
+- **Installer SHA-256:** `527419080d51d39f7e82caee7d48cfc5b09e4095fdfeb4646879c78072d9802e`
+- **Embedded NSIS Engine SHA-256:** `e672a0e8c2987bf18e601e3933c4a7b1c38f5db831557483c1242463fcbe52f6`
 - **Installed Size:** `234,11 MiB` (`16` file termasuk `jettkit.exe`, `Uninstall.exe`, `THIRD_PARTY_LICENSES.md`, `licenses\LICENSE.GPLv3`, dan sidecar `bin\`)
 - **Performa Terukur (5× Profiling):**
   - Startup: Cold `537 ms` (instalasi baru Drive D), Warm median `97,0 ms` (`84–109 ms`)

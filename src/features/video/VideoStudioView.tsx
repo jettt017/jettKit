@@ -834,7 +834,27 @@ export function VideoStudioView({
                   </span>
                   <div className="pointer-events-auto flex items-center gap-2">
                     <span className="rounded border border-white/30 px-1.5 py-0.5 text-[11px]">
-                      16:9
+                      {(() => {
+                        const w = activeInput.width ?? 0;
+                        const h = activeInput.height ?? 0;
+                        if (w <= 0 || h <= 0) return "Auto";
+                        const ratio = w / h;
+                        const known: Array<[number, string]> = [
+                          [16 / 9, "16:9"],
+                          [9 / 16, "9:16"],
+                          [4 / 3, "4:3"],
+                          [3 / 4, "3:4"],
+                          [1, "1:1"],
+                          [21 / 9, "21:9"],
+                          [4 / 5, "4:5"],
+                        ];
+                        for (const [target, label] of known) {
+                          if (Math.abs(ratio - target) < 0.03) return label;
+                        }
+                        const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+                        const g = gcd(w, h);
+                        return `${Math.round(w / g)}:${Math.round(h / g)}`;
+                      })()}
                     </span>
                     <button
                       type="button"

@@ -35,8 +35,8 @@ Seluruh binary di bawah ini ditempatkan di `<install_dir>\bin\` saat instalasi (
 
 | File | Ukuran | SHA-256 |
 | --- | ---: | --- |
-| `JettKit-Setup-1.0.0-rc.1-x64.exe` | `86.984.026` B (`82,95 MiB`) | `64c507fbd9832dd45c0bf18f744197851470afb3f6616b1e12a9cf12c4a76aff` |
-| `JettKit-Engine.exe` *(tertanam di dalam installer)* | `85.430.530` B (`81,47 MiB`) | `6ad8681c6939f8478bb7282f2828a9b1b8bb636aa768ee3331c8267ed817b886` |
+| `JettKit-Setup-1.0.0-rc.1-x64.exe` | `87.027.469` B (`83,00 MiB`) | `527419080d51d39f7e82caee7d48cfc5b09e4095fdfeb4646879c78072d9802e` |
+| `JettKit-Engine.exe` *(tertanam di dalam installer)* | `85.473.973` B (`81,51 MiB`) | `e672a0e8c2987bf18e601e3933c4a7b1c38f5db831557483c1242463fcbe52f6` |
 
 ### B. Sidecar Bundled (`src-tauri/resources/sidecars/SHA256SUMS.txt`)
 
@@ -91,6 +91,6 @@ Seluruh crate Rust inti menggunakan lisensi permisif yang kompatibel dengan dist
 
 ## 6. Kepatuhan Sebelum Rilis Publik
 
-1. ~~Sertakan file teks lengkap **GNU GPL v3.0** (`LICENSE.GPLv3`)~~ **Terpenuhi di `v1.0.0-rc.1`:** `licenses/LICENSE.GPLv3` (`35.147` bytes) dan `THIRD_PARTY_LICENSES.md` kini otomatis dibundel ke direktori instalasi (`<install_dir>\licenses\LICENSE.GPLv3` dan `<install_dir>\THIRD_PARTY_LICENSES.md`).
-2. **Tersisa sebelum rilis publik:** Cantumkan tautan *Corresponding Source* / *Written Source Offer* (GPL v3 Pasal 6) beserta konfigurasi build `BtbN/FFmpeg-Builds` (`win64-gpl-shared`) pada halaman rilis publik.
-3. **Tersisa sebelum rilis publik:** Terapkan **Code Signing Authenticode** pada `jettkit.exe` dan `JettKit-Setup-*.exe` sebelum distribusi publik.
+1. Sertakan file teks lengkap **GNU GPL v3.0** (`LICENSE.GPLv3`) dan dokumen `THIRD_PARTY_LICENSES.md` di direktori instalasi aplikasi.
+2. Cantumkan tautan sumber & konfigurasi build `BtbN/FFmpeg-Builds` (`win64-gpl-shared`) pada halaman rilis.
+3. Terapkan **Code Signing Authenticode** pada `jettkit.exe` dan `JettKit-Setup-*.exe` sebelum distribusi publik.

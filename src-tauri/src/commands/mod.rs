@@ -65,6 +65,10 @@ pub struct InspectedInputDto {
     pub has_alpha: Option<bool>,
     pub duration_sec: Option<f64>,
     pub audio_bitrate_kbps: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio_sample_rate_hz: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio_channels: Option<u32>,
     pub has_audio: Option<bool>,
     pub video_codec: Option<String>,
     pub audio_codec: Option<String>,
@@ -250,6 +254,8 @@ pub fn get_capabilities() -> Vec<EngineCapability> {
         version: ytdlp_caps.version.clone(),
         status: if ytdlp_caps.available {
             "connected".to_string()
+        } else if ytdlp_caps.binary_path.is_some() {
+            "error".to_string()
         } else {
             "unavailable".to_string()
         },
@@ -307,6 +313,8 @@ pub fn inspect_input_path(path: String) -> Result<InspectedInputDto, String> {
                 has_alpha: Some(info.has_alpha),
                 duration_sec: None,
                 audio_bitrate_kbps: None,
+                audio_sample_rate_hz: None,
+                audio_channels: None,
                 has_audio: None,
                 video_codec: None,
                 audio_codec: None,
@@ -345,6 +353,8 @@ pub fn inspect_input_path(path: String) -> Result<InspectedInputDto, String> {
                     has_alpha: None,
                     duration_sec: probed.duration_sec,
                     audio_bitrate_kbps: probed.audio_bitrate_kbps,
+                    audio_sample_rate_hz: probed.sample_rate_hz,
+                    audio_channels: probed.channels,
                     has_audio: Some(probed.has_audio),
                     video_codec: probed.video_codec,
                     audio_codec: probed.audio_codec,
@@ -368,6 +378,8 @@ pub fn inspect_input_path(path: String) -> Result<InspectedInputDto, String> {
                         has_alpha: None,
                         duration_sec: None,
                         audio_bitrate_kbps: None,
+                        audio_sample_rate_hz: None,
+                        audio_channels: None,
                         has_audio: None,
                         video_codec: None,
                         audio_codec: None,
@@ -409,6 +421,8 @@ pub fn inspect_input_path(path: String) -> Result<InspectedInputDto, String> {
                     has_alpha: None,
                     duration_sec: probed.duration_sec,
                     audio_bitrate_kbps: probed.audio_bitrate_kbps,
+                    audio_sample_rate_hz: probed.sample_rate_hz,
+                    audio_channels: probed.channels,
                     has_audio: Some(probed.has_audio),
                     video_codec: None,
                     audio_codec: probed.audio_codec,
@@ -432,6 +446,8 @@ pub fn inspect_input_path(path: String) -> Result<InspectedInputDto, String> {
                         has_alpha: None,
                         duration_sec: None,
                         audio_bitrate_kbps: None,
+                        audio_sample_rate_hz: None,
+                        audio_channels: None,
                         has_audio: None,
                         video_codec: None,
                         audio_codec: None,
@@ -459,6 +475,8 @@ pub fn inspect_input_path(path: String) -> Result<InspectedInputDto, String> {
                 has_alpha: None,
                 duration_sec: None,
                 audio_bitrate_kbps: None,
+                audio_sample_rate_hz: None,
+                audio_channels: None,
                 has_audio: None,
                 video_codec: None,
                 audio_codec: None,
@@ -492,6 +510,8 @@ pub fn inspect_input_path(path: String) -> Result<InspectedInputDto, String> {
                 has_alpha: None,
                 duration_sec: None,
                 audio_bitrate_kbps: None,
+                audio_sample_rate_hz: None,
+                audio_channels: None,
                 has_audio: None,
                 video_codec: None,
                 audio_codec: None,
@@ -815,9 +835,17 @@ pub fn enqueue_pdf_job(
             .and_then(|n| n.to_str())
             .unwrap_or("images")
             .to_string();
-        let bytes = std::fs::metadata(&source_pb).map(|m| m.len()).unwrap_or(0);
+        let bytes: u64 = if let Some(paths) = &request.options.merge_paths {
+            paths
+                .iter()
+                .map(|p| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0))
+                .sum()
+        } else {
+            std::fs::metadata(&source_pb).map(|m| m.len()).unwrap_or(0)
+        };
         (name, bytes, "image/png".to_string())
     } else {
+        let mut total_merge_bytes: Option<u64> = None;
         if mode == "merge" {
             let count = request
                 .options
@@ -829,6 +857,7 @@ pub fn enqueue_pdf_job(
                 return Err("PDF merge requires at least 2 PDF files.".to_string());
             }
             if let Some(paths) = &request.options.merge_paths {
+                let mut sum: u64 = 0;
                 for p in paths {
                     let info = inspect_pdf(&PathBuf::from(p)).map_err(|e| e.to_string())?;
                     if info.is_encrypted {
@@ -837,7 +866,9 @@ pub fn enqueue_pdf_job(
                             info.name
                         ));
                     }
+                    sum = sum.saturating_add(info.size_bytes);
                 }
+                total_merge_bytes = Some(sum);
             }
         }
         let inspected = inspect_pdf(&source_pb).map_err(|e| e.to_string())?;
@@ -849,7 +880,7 @@ pub fn enqueue_pdf_job(
         }
         (
             inspected.name,
-            inspected.size_bytes,
+            total_merge_bytes.unwrap_or(inspected.size_bytes),
             "application/pdf".to_string(),
         )
     };
@@ -903,7 +934,8 @@ pub async fn render_pdf_page_thumbnail(
     let width = max_width.unwrap_or(280).clamp(64, 1200);
     tokio::task::spawn_blocking(move || {
         let pb = PathBuf::from(&path);
-        let thumb = render_pdf_thumbnail(&pb, page, width).map_err(|e| e.to_string())?;
+        let thumb = render_pdf_thumbnail(&pb, page, width)
+            .map_err(|e| format!("[{}] {}", e.error_code(), e))?;
         let b64 = encode_base64(&thumb.bytes);
         Ok(PdfThumbnailResponseDto {
             page: thumb.page,
@@ -936,14 +968,17 @@ pub fn enqueue_download_job(
 
     let caps = get_downloader_capabilities();
     if !caps.available {
-        return Err(
-            "[engine_unavailable] Mesin yt-dlp belum ditemukan (cek YT_DLP_PATH, folder bin/, atau PATH Windows). Fitur lokal tetap dapat digunakan."
-                .to_string(),
-        );
+        return Err(if caps.binary_path.is_some() {
+            "[engine_execution_failed] yt-dlp binary was found locally but failed to execute (possibly blocked by antivirus/security software). Local tools remain available."
+                .to_string()
+        } else {
+            "[engine_unavailable] yt-dlp engine not found (check YT_DLP_PATH, local bin/, or Windows PATH). Local tools remain available."
+                .to_string()
+        });
     }
     if request.mode == DownloadMediaMode::AudioOnly && !caps.ffmpeg_merge_available {
         return Err(
-            "[engine_unavailable] FFmpeg lokal tidak ditemukan untuk ekstraksi audio (MP3/M4A/Opus)."
+            "[engine_unavailable] Local FFmpeg not found for audio extraction (MP3/M4A/Opus)."
                 .to_string(),
         );
     }
@@ -1114,7 +1149,7 @@ pub fn save_settings(
     // Validate write permissions for the chosen default output folder before persisting.
     let out_dir_pb = PathBuf::from(&normalized.default_output_dir);
     validate_output_dir(&out_dir_pb)
-        .map_err(|e| format!("Folder output tidak dapat ditulis: {}", e))?;
+        .map_err(|e| format!("Output folder is not writable: {}", e))?;
 
     let raw = serde_json::to_string(&normalized).map_err(|e| e.to_string())?;
     state

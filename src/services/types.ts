@@ -63,6 +63,8 @@ export interface InspectedInput {
   hasAlpha?: boolean;
   durationSec?: number;
   audioBitrateKbps?: number;
+  audioSampleRateHz?: number;
+  audioChannels?: number;
   hasAudio?: boolean;
   videoCodec?: string;
   audioCodec?: string;
@@ -313,7 +315,7 @@ export interface EngineCapability {
   id: string;
   name: string;
   version?: string;
-  status: "connected" | "not_connected" | "unavailable";
+  status: "connected" | "not_connected" | "unavailable" | "error";
   notes?: string;
 }
 

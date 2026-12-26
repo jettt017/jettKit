@@ -98,7 +98,7 @@ progress{width:100%;accent-color:#24242b;height:13px;border-radius:8px}
     availableMb: null,
     requiresElevation: false,
     pathValid: true,
-    pathMessage: '320 MB required',
+    pathMessage: '320 MiB required (~234 MiB installed)',
     installing: false,
     progressPercent: null,
     progressStage: 'Preparing installer…',
@@ -304,7 +304,7 @@ progress{width:100%;accent-color:#24242b;height:13px;border-radius:8px}
       state.pathValid = Boolean(res.valid);
       state.requiresElevation = Boolean(res.requiresElevation);
       state.availableMb = typeof res.availableMb === 'number' ? res.availableMb : null;
-      state.pathMessage = res.message || `${state.requiredMb} MB required`;
+      state.pathMessage = res.message || `${state.requiredMb} MiB required (~234 MiB installed)`;
       if (state.step === 1) {
         const note = $('#spaceNote');
         const btn = $('#btnInstall');

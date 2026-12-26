@@ -6,6 +6,7 @@ export interface SuccessNotification {
   summary: string;
   outputDir: string;
   isDemo?: boolean;
+  allDone?: boolean;
 }
 
 interface SuccessFeedbackProps {
@@ -32,7 +33,7 @@ export function SuccessFeedback({
       key={notification.id}
       role="status"
       aria-live="polite"
-      className="solid-panel jk-success-enter fixed bottom-6 right-6 z-40 flex w-full max-w-[380px] items-center gap-3.5 rounded-[18px] p-4 shadow-xl"
+      className="solid-panel jk-success-enter fixed top-16 right-6 z-40 flex w-full max-w-[380px] items-center gap-3.5 rounded-[18px] p-4 shadow-xl"
     >
       <div
         className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#78e7b5] to-[#139869] shadow-[0_8px_24px_rgba(35,198,141,0.28)] ${
@@ -56,8 +57,14 @@ export function SuccessFeedback({
 
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <p className="text-[14px] font-semibold tracking-tight text-[var(--text-primary)]">
-            All <span className="font-onboarding-serif text-[16px]">done.</span>
+          <p className="truncate text-[14px] font-semibold tracking-tight text-[var(--text-primary)]">
+            {notification.allDone ? (
+              <>
+                All <span className="font-onboarding-serif text-[16px]">done.</span>
+              </>
+            ) : (
+              notification.title || "Task completed"
+            )}
           </p>
           {notification.isDemo && (
             <span className="rounded bg-[var(--pill-bg)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]">

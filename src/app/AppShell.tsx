@@ -79,6 +79,13 @@ export function AppShell({
   const [paletteActiveIdx, setPaletteActiveIdx] = useState(0);
   const searchTriggerRef = useRef<HTMLButtonElement>(null);
 
+  const mainRef = useRef<HTMLElement>(null);
+
+  // Reset main scroll container to top whenever route changes
+  useEffect(() => {
+    mainRef.current?.scrollTo({ top: 0, behavior: "auto" });
+  }, [activeRoute]);
+
   useEffect(() => {
     if (!isTauriRuntime()) return;
     let active = true;
@@ -454,6 +461,7 @@ export function AppShell({
         {/* Scrollable Content Canvas */}
         <main
           id="main-content"
+          ref={mainRef}
           tabIndex={-1}
           className="min-w-0 flex-1 overflow-y-auto px-5 pb-8 pt-1 focus:outline-none md:px-7"
         >

@@ -423,6 +423,25 @@ pub fn get_yt_dlp_binary() -> Option<&'static YtDlpBinary> {
         .as_ref()
 }
 
+fn find_first_yt_dlp_candidate() -> Option<(PathBuf, &'static str)> {
+    if let Ok(env_val) = std::env::var("YT_DLP_PATH") {
+        let trimmed = env_val.trim();
+        if !trimmed.is_empty() {
+            let candidate = PathBuf::from(trimmed);
+            if is_valid_yt_dlp_file(&candidate) {
+                return Some((candidate, "YT_DLP_PATH"));
+            }
+        }
+    }
+    if let Some(local_bin) = find_in_local_bin_dir() {
+        return Some((local_bin, "local_bin"));
+    }
+    if let Some(path_bin) = find_in_path_env() {
+        return Some((path_bin, "PATH"));
+    }
+    None
+}
+
 /// Reports current downloader engine readiness without blocking offline/local features.
 pub fn get_downloader_capabilities() -> DownloaderCapabilities {
     let ffmpeg_merge_available = get_ffmpeg_binaries().is_some();
@@ -445,14 +464,31 @@ pub fn get_downloader_capabilities() -> DownloaderCapabilities {
                 ),
             }
         }
-        None => DownloaderCapabilities {
-            available: false,
-            binary_path: None,
-            version: None,
-            source: None,
-            ffmpeg_merge_available,
-            notes: "yt-dlp not found via YT_DLP_PATH, local bin/, or PATH. Image, Video, Audio, and PDF tools remain available offline.".to_string(),
-        },
+        None => {
+            if let Some((candidate_path, source)) = find_first_yt_dlp_candidate() {
+                DownloaderCapabilities {
+                    available: false,
+                    binary_path: Some(candidate_path.display().to_string()),
+                    version: None,
+                    source: Some(source.to_string()),
+                    ffmpeg_merge_available,
+                    notes: format!(
+                        "yt-dlp binary found via {} ({}), but failed to execute (possibly blocked by antivirus/security software). Offline local tools remain independent.",
+                        source,
+                        candidate_path.display()
+                    ),
+                }
+            } else {
+                DownloaderCapabilities {
+                    available: false,
+                    binary_path: None,
+                    version: None,
+                    source: None,
+                    ffmpeg_merge_available,
+                    notes: "yt-dlp not found via YT_DLP_PATH, local bin/, or PATH. Image, Video, Audio, and PDF tools remain available offline.".to_string(),
+                }
+            }
+        }
     }
 }
 

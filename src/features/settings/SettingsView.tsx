@@ -623,15 +623,19 @@ export function SettingsView({
                     className={`h-2.5 w-2.5 rounded-full ${
                       isConnected
                         ? "bg-emerald-500"
-                        : "bg-[var(--text-muted)]/60"
+                        : cap.status === "error"
+                          ? "bg-amber-500"
+                          : "bg-[var(--text-muted)]/60"
                     }`}
                   />
                   <span>
                     {isConnected
                       ? "Connected"
-                      : cap.status === "unavailable"
-                        ? "Unavailable"
-                        : "Not connected"}
+                      : cap.status === "error"
+                        ? "Failed to run"
+                        : cap.status === "unavailable"
+                          ? "Unavailable"
+                          : "Not connected"}
                   </span>
                 </span>
               </div>

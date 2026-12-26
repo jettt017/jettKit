@@ -253,7 +253,24 @@ export function PDFStudioView({
     });
   }, []);
 
-  // Keyboard shortcuts for Undo/Redo inside PDF Studio
+  const moveActivePage = useCallback(
+    (delta: -1 | 1) => {
+      if (!activePageId) return;
+      commitPageChange((prev) => {
+        const idx = prev.findIndex((p) => p.id === activePageId);
+        if (idx === -1) return prev;
+        const targetIdx = idx + delta;
+        if (targetIdx < 0 || targetIdx >= prev.length) return prev;
+        const copy = [...prev];
+        const [moved] = copy.splice(idx, 1);
+        copy.splice(targetIdx, 0, moved);
+        return copy;
+      });
+    },
+    [activePageId, commitPageChange]
+  );
+
+  // Keyboard shortcuts for Undo/Redo and page reorder inside PDF Studio
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -271,11 +288,17 @@ export function PDFStudioView({
           e.preventDefault();
           handleRedo();
         }
+      } else if (e.altKey && e.key === "ArrowLeft") {
+        e.preventDefault();
+        moveActivePage(-1);
+      } else if (e.altKey && e.key === "ArrowRight") {
+        e.preventDefault();
+        moveActivePage(1);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleUndo, handleRedo, undoStack.length, redoStack.length]);
+  }, [handleUndo, handleRedo, undoStack.length, redoStack.length, moveActivePage]);
 
   // Derived metrics & security checks
   const totalPages = pages.length;
@@ -326,7 +349,12 @@ export function PDFStudioView({
         })
         .catch((err: unknown) => {
           const msg = err instanceof Error ? err.message : String(err);
-          if (msg.toLowerCase().includes("pdfium")) {
+          const lower = msg.toLowerCase();
+          // Only mark PDFium unavailable on explicit engine load error, never on document errors (encrypted/corrupt).
+          if (
+            lower.includes("[pdfium_unavailable]") ||
+            (lower.includes("pdfium.dll") && lower.includes("not available"))
+          ) {
             setPdfiumUnavailable(true);
           }
         })
@@ -558,11 +586,18 @@ export function PDFStudioView({
     setSelectedPageIds(new Set());
   };
 
-  const handlePageDrop = (targetPageId: string) => {
-    if (!dragPageId || dragPageId === targetPageId) return;
-    const fromIdx = pages.findIndex((p) => p.id === dragPageId);
+  const handlePageDrop = (targetPageId: string, transferredPageId?: string) => {
+    const sourceId = transferredPageId || dragPageId;
+    if (!sourceId || sourceId === targetPageId) {
+      setDragPageId(null);
+      return;
+    }
+    const fromIdx = pages.findIndex((p) => p.id === sourceId);
     const toIdx = pages.findIndex((p) => p.id === targetPageId);
-    if (fromIdx === -1 || toIdx === -1) return;
+    if (fromIdx === -1 || toIdx === -1) {
+      setDragPageId(null);
+      return;
+    }
     commitPageChange((prev) => {
       const copy = [...prev];
       const [moved] = copy.splice(fromIdx, 1);
@@ -1260,6 +1295,27 @@ export function PDFStudioView({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={activePageIndex <= 0}
+                      onClick={() => moveActivePage(-1)}
+                      aria-label="Move active page left"
+                      title="Move page earlier (Alt+Left)"
+                      className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] disabled:opacity-30"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={activePageIndex < 0 || activePageIndex >= pages.length - 1}
+                      onClick={() => moveActivePage(1)}
+                      aria-label="Move active page right"
+                      title="Move page later (Alt+Right)"
+                      className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] disabled:opacity-30"
+                    >
+                      <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                    <span className="mx-0.5 h-4 w-px bg-[var(--border-subtle)]" />
                     {([90, 180, 270] as const).map((deg) => (
                       <button
                         key={deg}
@@ -1337,9 +1393,21 @@ export function PDFStudioView({
                             key={tile.id}
                             type="button"
                             draggable
-                            onDragStart={() => setDragPageId(tile.id)}
-                            onDragOver={(e) => e.preventDefault()}
-                            onDrop={() => handlePageDrop(tile.id)}
+                            onDragStart={(e) => {
+                              setDragPageId(tile.id);
+                              e.dataTransfer.effectAllowed = "move";
+                              e.dataTransfer.setData("text/plain", tile.id);
+                            }}
+                            onDragOver={(e) => {
+                              e.preventDefault();
+                              e.dataTransfer.dropEffect = "move";
+                            }}
+                            onDragEnd={() => setDragPageId(null)}
+                            onDrop={(e) => {
+                              e.preventDefault();
+                              const transferred = e.dataTransfer.getData("text/plain");
+                              handlePageDrop(tile.id, transferred || undefined);
+                            }}
                             onClick={(e) => handlePageClick(tile, globalIdx, e)}
                             style={{ height: ROW_HEIGHT_PX - 12 }}
                             className={`relative flex cursor-pointer flex-col items-center justify-center overflow-hidden rounded-[10px] border p-1.5 text-center transition-all ${
@@ -1384,7 +1452,7 @@ export function PDFStudioView({
                   </div>
                 </div>
                 <p className="mt-2 text-[11px] text-[var(--text-muted)]">
-                  Tip: Ctrl+Click to multi-select, Shift+Click for range, drag thumbnails to reorder.
+                  Tip: Ctrl+Click to multi-select, Shift+Click for range, drag thumbnails or press Alt+Left/Right to reorder.
                 </p>
               </div>
 
@@ -1682,7 +1750,7 @@ export function PDFStudioView({
                     </div>
                     {pdfiumBlocked && (
                       <p className="rounded-[10px] border border-amber-500/35 bg-amber-500/12 px-3 py-2 text-[12px] text-amber-900 dark:text-amber-200">
-                        pdfium.dll tidak ditemukan di sistem lokal. Ekspor PDF → Images membutuhkan pdfium.dll.
+                        pdfium.dll was not found on this system. PDF → Images export requires pdfium.dll.
                       </p>
                     )}
                   </>
