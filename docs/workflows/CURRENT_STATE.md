@@ -1,6 +1,6 @@
 # Status terkini
 
-**26 Desember 2026 · Fase 7 Milestone 7.3.1 (Final Audit, Installer & App Reliability) selesai untuk internal testing — Menunggu review pemilik (belum public release & Phase 7.4 belum dimulai)**
+**26 Desember 2026 · Fase 7 Milestone 7.4 Bagian 1 (Feature Freeze: Final Security Review, Memory Regression Investigation & Final Reliability) selesai — Siap lanjut Bagian 2 (9 Release Docs & Build RC v1.0.0-rc.1)**
 
 - **Fase 0 (selesai penuh · `D008`)**: Visual Studio C++ Build Tools (`18.13.2`), Rust `1.101.0`, build release Tauri v2 (`jettkit.exe` 8,35 MB, cold start 909 ms, warm 108–297 ms), dan uji nyata Rust PDF Engine (`lopdf 0.34.0`) terverifikasi.
 - **Fase 1, 1.5, 1.6 & 1.7**: UI/UX glassmorphism, Onboarding 5 langkah, Motion Design & Loading (`SplashOverlay`, `DelayedSkeleton`, `PageTransition`, `SuccessFeedback`) selesai dan tetap dipertahankan pada mode demo browser (`npm run dev`). Item review visual pemilik di `PROGRESS.md` tetap terbuka sampai dikonfirmasi pemilik.
@@ -38,10 +38,12 @@
 
 - **Fase 7 · Milestone 7.3.1 Bagian 1 & 2 (selesai, diaudit & dipush · [2026-12-26-06](sessions/2026-12-26-06.md))**: Real Rust image preview + dynamic `assetProtocol` scope (`42918cc`), verifikasi penuh `cargo test` (`85/85` + `5/5` launcher), `cargo clippy --all-targets` (`0` error), `npm run build` (`3,02s`), dan rebuild `JettKit-Setup-1.0.0-x64.exe` (`82,74 MiB`, Installer SHA-256 `3812fb4ffc194772aec762a6b1ed3a24658fa2d7d0f79344e338a9312af2065f`, Engine SHA-256 `835319ed4b207f4a358051d4004569e2a18c50746cd6229ef54e45d05f5473c9`; `jettkit.exe` `15,96 MiB`; installed `234,07 MiB`). Benchmark nyata di `D:\jettkit-uji-spasi Café`: Cold `537 ms`, Warm median `97,0 ms`, Idle CPU `0,13%`, Idle RAM Main `5,58 MiB` Private / `28,62 MiB` WS, Idle RAM Total 7 proses `226,92 MiB` Private / `394,40 MiB` WS (`0` orphan, `0` temp). Lulus uji silent install Unicode+spasi Drive D, upgrade preservasi `jettkit.db`, dan uninstall bersih tanpa menghapus `%APPDATA%\com.jettt.jettkit`. Laporan jujur Passed/Failed/Skipped/Blocked di [docs/PHASE_7_3_FINAL_AUDIT.md](../PHASE_7_3_FINAL_AUDIT.md).
 
+- **Fase 7 · Milestone 7.4 Bagian 1 (selesai & commit lokal · [2026-12-26-07](sessions/2026-12-26-07.md))**: Final Security Review memperketat `assetProtocol` scope menjadi per-file `allow_file(...)` (menghapus semua `allow_directory(..., true)` rekursif; hanya menyisakan `allow_directory(&preview_dir, false)` non-rekursif untuk temp preview JettKit); investigasi memory regression 5× terkontrol membuktikan **0 leak & 0 regresi** (median Fresh `150,05 MiB`, median Idle 60s `149,29 MiB` ≤ `155 MiB`, delta `-0,76` s.d. `-1,74 MiB`, `rust-main` `4,87 MiB`); dependency isolation test dengan global `PATH` dibersihkan lulus penuh untuk `ffmpeg.exe`, `ffprobe.exe`, `yt-dlp.exe`, dan `pdfium.dll` bundled; `cargo test`, `cargo clippy --all-targets`, dan `npm run build` (`3,03s`) seluruhnya lulus bersih.
+
 ## Langkah berikutnya
 
-1. Review pemilik terhadap [docs/PHASE_7_3_FINAL_AUDIT.md](../PHASE_7_3_FINAL_AUDIT.md), `JettKit-Setup-1.0.0-x64.exe`, dan 4 screenshot halaman installer (`docs/workflows/screenshots/`).
-2. Lanjut uji mesin bersih Windows 10/11 x64 (WebView2 tersedia & absen, air-gapped offline, soak test 30–60 menit) sebelum memulai Milestone 7.4 (dokumentasi rilis v1.0 & sign-off).
+1. Lanjutkan **Milestone 7.4 Bagian 2**: penyusunan 9 dokumen rilis v1.0, build RC `v1.0.0-rc.1`, dan push ke remote.
+2. Uji pada mesin bersih Windows 10/11 x64 (WebView2 tersedia & absen, air-gapped offline, soak test 30–60 menit) sebelum public release.
 
-**Sesi terakhir** [Phase 7.3.1 Bagian 2 — Reliabilitas Installer & Final Audit](sessions/2026-12-26-06.md)  
+**Sesi terakhir** [Phase 7.4 Bagian 1 — Final Security Review, Memory Regression Investigation & Final Reliability](sessions/2026-12-26-07.md)  
 **Checklist** [PROGRESS.md](PROGRESS.md)

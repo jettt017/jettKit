@@ -12,7 +12,6 @@ use tauri::{Emitter, Manager, WindowEvent};
 
 use crate::commands::AppState;
 use crate::engines::image::image_preview_cache_dir;
-use crate::files::default_output_dir;
 use crate::jobs::{JobEventSink, JobManager, JobProgressEvent};
 use crate::storage::{JobRecord, Storage};
 
@@ -26,15 +25,15 @@ impl JobEventSink for TauriEventSink {
     }
 
     fn emit_job_updated(&self, job: JobRecord) {
-        if job.status == "completed" && !job.output_dir.trim().is_empty() {
+        if job.status == "completed"
+            && !job.output_dir.trim().is_empty()
+            && !job.output_name.trim().is_empty()
+        {
             let out_dir = PathBuf::from(&job.output_dir);
-            let _ = self.app_handle.asset_protocol_scope().allow_directory(&out_dir, true);
-            if !job.output_name.trim().is_empty() {
-                let _ = self
-                    .app_handle
-                    .asset_protocol_scope()
-                    .allow_file(out_dir.join(&job.output_name));
-            }
+            let _ = self
+                .app_handle
+                .asset_protocol_scope()
+                .allow_file(out_dir.join(&job.output_name));
         }
         let _ = self.app_handle.emit("job_updated", job);
     }
@@ -59,28 +58,15 @@ pub fn run() {
             });
             let jobs = Arc::new(JobManager::start(Arc::clone(&storage), sink));
 
-            // Dynamic assetProtocol scope initialization (strictly scoped, no global "**")
+            // Dynamic assetProtocol scope initialization (strictly per-file, no recursive output dirs)
             let scope = app.asset_protocol_scope();
             let preview_dir = image_preview_cache_dir();
-            let _ = scope.allow_directory(&preview_dir, true);
-            let _ = scope.allow_directory(default_output_dir(), true);
-            if let Ok(Some(raw)) = storage.get_setting("app_settings") {
-                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
-                    if let Some(dir) = val.get("defaultOutputDir").and_then(|v| v.as_str()) {
-                        if !dir.trim().is_empty() {
-                            let _ = scope.allow_directory(PathBuf::from(dir), true);
-                        }
-                    }
-                }
-            }
+            let _ = scope.allow_directory(&preview_dir, false);
             if let Ok(history_items) = storage.list_history() {
                 for item in history_items {
-                    if !item.output_dir.trim().is_empty() {
+                    if !item.output_dir.trim().is_empty() && !item.output_name.trim().is_empty() {
                         let out_dir = PathBuf::from(&item.output_dir);
-                        let _ = scope.allow_directory(&out_dir, true);
-                        if !item.output_name.trim().is_empty() {
-                            let _ = scope.allow_file(out_dir.join(&item.output_name));
-                        }
+                        let _ = scope.allow_file(out_dir.join(&item.output_name));
                     }
                 }
             }
