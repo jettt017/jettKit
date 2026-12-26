@@ -1,8 +1,10 @@
 # Dependencies
 node_modules/
+website/node_modules/
 
 # Build outputs
 dist/
+website/dist/
 dist-ssr/
 target/
 src-tauri/target/

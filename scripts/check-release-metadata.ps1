@@ -175,7 +175,7 @@ $docSpecs = @(
       @{ Label = "SHA-256"; Value = $expectedSha256 }
     )
   },
-  @{ Path = 'website/index.html'; Needles = @(
+  @{ Path = 'website/src/data/release.ts'; Needles = @(
       @{ Label = "versi v$semver"; Value = "v$semver" },
       @{ Label = "versi $semver"; Value = "Version $semver" },
       @{ Label = "nama installer"; Value = $installerFileName },
