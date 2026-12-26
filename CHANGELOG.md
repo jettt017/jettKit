@@ -1,0 +1,36 @@
+# Changelog
+
+Seluruh perubahan penting pada **JettKit** dicatat pada dokumen ini mengikuti format [Keep a Changelog](https://keepachangelog.com/id/1.0.0/).
+
+---
+
+## [1.0.0-rc.1] - 2026-12-26 (Internal Release Candidate · Feature Freeze)
+
+> [!NOTE]
+> Ini adalah **Internal Release Candidate (`v1.0.0-rc.1`)** untuk pengujian internal. Belum dipublikasikan sebagai public GitHub Release dan belum memiliki tag final `v1.0.0`.
+
+### Artefak Internal RC & Metrik Terverifikasi
+- **Installer RC:** `installer/hybrid/dist/JettKit-Setup-1.0.0-rc.1-x64.exe` (`82,74 MiB` / `86.760.138` bytes, LZMA 34,7%, unsigned internal)
+- **Installer SHA-256:** `bd59ca3508f79596bdb5a6e25942851aac8f2debd5c7b46a63f914afeb825f6f`
+- **Embedded NSIS Engine SHA-256:** `d7ca8198d8d6bfc95003306533a83faf1dfc311d5db0ca658523421b0ad1e076`
+- **Installed Size:** `234,07 MiB` (`15` file termasuk `jettkit.exe`, `Uninstall.exe`, `THIRD_PARTY_LICENSES.md`, dan sidecar `bin\`)
+- **Performa Terukur (5× Profiling):**
+  - Startup: Cold `537 ms` (instalasi baru Drive D), Warm median `97,0 ms` (`84–109 ms`)
+  - Idle RAM (`PrivateMemorySize64`, 7 proses + WebView2, 5× profiling terkontrol): Fresh median `150,05 MiB`, Idle 60s median `149,29 MiB` (`≤ 155 MiB`, delta `-0,76` s.d. `-1,74 MiB`, `rust-main` `4,87 MiB`, 0 memory leak)
+  - Idle CPU: `0,13%` (12 logical cores)
+- **Pengujian Otomatis:** `cargo test` `85/85` lulus (`1` benchmark opt-in `#[ignore]`), launcher `5/5` lulus, `cargo clippy --all-targets` `0` error, `npm run build` lulus (`3,15s`).
+
+### Ditambahkan
+- **Dokumentasi Rilis Lengkap (9 Dokumen):** `README.md`, `CHANGELOG.md`, `THIRD_PARTY_LICENSES.md`, `PRIVACY.md`, `KNOWN_ISSUES.md`, `docs/INSTALLATION.md`, `docs/TROUBLESHOOTING.md`, `docs/ROLLBACK.md`, dan `docs/RELEASE_CHECKLIST.md`.
+- **Hybrid Installer Windows x64 (`D009` Pendekatan 3):** UI WebView2 offline standalone (0 URL remote, CSP `default-src 'none'`), verifikasi SHA-256 payload tertanam, UAC elevation, dukungan silent install (`/S /D=<path>`), fallback NSIS native bila WebView2 tidak tersedia, serta uninstaller bersih yang menjaga data pengguna di `%APPDATA%\com.jettt.jettkit`.
+- **Image Studio Native:** Konversi & kompresi WebP, JPEG (alpha flattening), PNG (lossless + resize), real-time Rust preview cache, zoom, split comparison, dan batch processing.
+- **Video Studio Native:** Kompresi target MB, konversi H.264/H.265/VP9, trim, merge multi-file (stream copy & re-encode otomatis), extract audio, akselerasi GPU (`NVENC`/`QSV`/`AMF`) + fallback CPU otomatis, playback native.
+- **Audio Studio Native:** Konversi MP3/WAV/FLAC/M4A/OGG, kompresi bitrate, trim presisi, merge multi-file, sample rate/channels, normalisasi loudness, playback native.
+- **PDF Studio Native:** Merge, Split (`Range` & `PerPage`), Reorder drag-and-drop, Rotate lossless (90°/180°/270°), Images → PDF, PDF → Images via lazy PDFium (`pdfium.dll`, bounded LRU cache), Kompresi 3 preset (*Low/Balanced/High*) tanpa rasterisasi teks, dan deteksi fitur sensitif.
+- **Downloader Native:** Analisis URL on-demand (YouTube, TikTok, Instagram publik), pemilihan stream aktual, unduh MP4 (H.264+AAC) / MP3 / M4A / Opus, real-time speed/progress/ETA, resume HTTP `Range` (`206 Partial Content`), tanpa cookie browser/DRM bypass, serta handoff ke Video/Audio Studio.
+- **Queue, History & Settings Persisten:** SQLite (`jettkit.db`) dengan recovery status `interrupted` saat startup, concurrency `1–2`, tema Light/Dark, *Reduced Motion*, *Transparency Mode*, *Hardware Acceleration*, *Close Guard*, dan navigasi keyboard penuh (`Ctrl+K`).
+
+### Keamanan & Reliabilitas
+- **Per-File `assetProtocol` Scope:** Menghapus seluruh `allow_directory(..., true)` rekursif dan membatasi otorisasi aset media hanya pada file input/output/history yang secara eksplisit dipilih (`allow_file`), plus direktori temp cache preview non-rekursif.
+- **Dependency Isolation:** Terverifikasi seluruh sidecar bundled (`ffmpeg.exe`, `ffprobe.exe`, `yt-dlp.exe`, `pdfium.dll`) bekerja mandiri tanpa ketergantungan global `PATH`.
+- **Clean Cancellation:** Terminasi process tree Win32 native (`CreateToolhelp32Snapshot` + `TerminateProcess`) menghasilkan `0` orphan process dan `0` file sementara `.jettkit-*` tersisa.
