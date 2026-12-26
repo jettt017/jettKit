@@ -5,6 +5,7 @@ import {
   FolderOpen,
   Image as ImageIcon,
   Layers,
+  Loader2,
   Lock,
   Maximize2,
   MoveHorizontal,
@@ -19,7 +20,11 @@ import {
 import imageGlassIcon from "../../assets/icons/image-glass.webp";
 import { formatBytes, getJettKitService } from "../../services";
 import { resolveMediaUrl } from "../../services/mediaUrl";
-import type { ImageJobOptions, InspectedInput } from "../../services/types";
+import type {
+  ImageJobOptions,
+  ImagePreviewResult,
+  InspectedInput,
+} from "../../services/types";
 
 interface ImageStudioViewProps {
   activeInput: InspectedInput | null;
@@ -59,11 +64,87 @@ export function ImageStudioView({
   const [previewReady, setPreviewReady] = useState(true);
   const [imageLoadError, setImageLoadError] = useState(false);
 
+  // Real Rust-encoded preview state
+  const [isDraggingQuality, setIsDraggingQuality] = useState(false);
+  const [previewResult, setPreviewResult] = useState<ImagePreviewResult | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const previewReqIdRef = useRef(0);
+
   const mediaSrc = resolveMediaUrl(activeInput?.path, objectUrl);
+  const previewSrc = previewResult?.previewPath
+    ? resolveMediaUrl(previewResult.previewPath)
+    : null;
 
   useEffect(() => {
     setImageLoadError(false);
+    setPreviewResult(null);
+    setPreviewError(null);
   }, [activeInput?.id, mediaSrc]);
+
+  // Debounced real Rust image encoding preview (350ms settle, 300ms low-res while dragging)
+  useEffect(() => {
+    if (!isNative || !service.previewImageEncode || !activeInput?.path) {
+      setPreviewResult(null);
+      setPreviewLoading(false);
+      setPreviewError(null);
+      return;
+    }
+
+    const effectiveResize = resizeEnabled || mode === "resize";
+    if (effectiveResize && (width < 16 || height < 16)) {
+      return;
+    }
+
+    const reqId = ++previewReqIdRef.current;
+    setPreviewLoading(true);
+    setPreviewError(null);
+
+    const delayMs = isDraggingQuality ? 300 : 350;
+    const timer = window.setTimeout(() => {
+      void service
+        .previewImageEncode?.(activeInput.path, {
+          targetFormat,
+          quality,
+          resizeEnabled: effectiveResize,
+          width: effectiveResize ? width : undefined,
+          height: effectiveResize ? height : undefined,
+          lockAspectRatio,
+          jpegBackground: targetFormat === "jpeg" ? jpegBackground : undefined,
+          maxPreviewEdge: isDraggingQuality ? 800 : undefined,
+        })
+        .then((res) => {
+          if (previewReqIdRef.current !== reqId) return;
+          setPreviewResult(res);
+          setPreviewLoading(false);
+          setPreviewError(null);
+        })
+        .catch((err) => {
+          if (previewReqIdRef.current !== reqId) return;
+          setPreviewLoading(false);
+          setPreviewError(
+            err instanceof Error ? err.message : "Failed to generate encoded preview."
+          );
+        });
+    }, delayMs);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [
+    isNative,
+    service,
+    activeInput?.path,
+    targetFormat,
+    quality,
+    resizeEnabled,
+    mode,
+    width,
+    height,
+    lockAspectRatio,
+    jpegBackground,
+    isDraggingQuality,
+  ]);
 
   useEffect(() => {
     setOutputDir(defaultOutputDir);
@@ -160,14 +241,21 @@ export function ImageStudioView({
     ? service.estimateImageOutputBytes(activeInput, options)
     : 0;
 
+  const hasExactPreviewSize = Boolean(previewResult && !previewResult.isScaled);
+  const displayedOutputBytes = hasExactPreviewSize
+    ? previewResult!.previewBytes
+    : estimatedBytes;
+
   const savingsPct =
     activeInput && activeInput.sizeBytes > 0
-      ? Math.round(((activeInput.sizeBytes - estimatedBytes) / activeInput.sizeBytes) * 100)
+      ? Math.round(((activeInput.sizeBytes - displayedOutputBytes) / activeInput.sizeBytes) * 100)
       : 0;
 
   const handleSubmit = () => {
     if (!activeInput) {
-      setValidationError("Select an image or load the sample PNG first.");
+      setValidationError(
+        isNative ? "Select an image first." : "Select an image or load the sample PNG first."
+      );
       return;
     }
     if (!outputDir.trim()) {
@@ -392,18 +480,12 @@ export function ImageStudioView({
                       clipPath: `inset(0 0 0 ${comparePosition}%)`,
                     }}
                   >
-                    {mediaSrc && !imageLoadError ? (
+                    {(previewSrc || mediaSrc) && !imageLoadError ? (
                       <img
-                        src={mediaSrc}
-                        alt={`Preview ${activeInput.name}`}
+                        src={previewSrc ?? mediaSrc ?? undefined}
+                        alt={`Encoded preview ${activeInput.name}`}
                         onError={() => setImageLoadError(true)}
                         className="h-full w-full object-contain"
-                        style={{
-                          filter:
-                            targetFormat !== "png" && quality < 55
-                              ? "contrast(0.96) saturate(0.92)"
-                              : undefined,
-                        }}
                       />
                     ) : (
                       <div
@@ -434,8 +516,19 @@ export function ImageStudioView({
                   Original
                 </span>
                 {previewReady && (
-                  <span className="pointer-events-none absolute right-3 top-3 rounded-lg bg-black/60 px-2.5 py-1 text-[12px] font-medium text-white backdrop-blur-xs">
-                    Preview ({targetFormat.toUpperCase()})
+                  <span className="pointer-events-none absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-lg bg-black/65 px-2.5 py-1 text-[12px] font-medium text-white backdrop-blur-xs">
+                    {previewLoading && (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    )}
+                    <span>
+                      {previewLoading
+                        ? `Encoding ${targetFormat.toUpperCase()}…`
+                        : previewResult?.isScaled
+                          ? `Low-res preview (${targetFormat.toUpperCase()} · ${previewResult.width}×${previewResult.height})`
+                          : previewResult
+                            ? `Actual preview (${targetFormat.toUpperCase()})`
+                            : `Preview (${targetFormat.toUpperCase()})`}
+                    </span>
                   </span>
                 )}
 
@@ -546,6 +639,10 @@ export function ImageStudioView({
                       min={20}
                       max={100}
                       value={quality}
+                      onPointerDown={() => setIsDraggingQuality(true)}
+                      onPointerUp={() => setIsDraggingQuality(false)}
+                      onPointerCancel={() => setIsDraggingQuality(false)}
+                      onBlur={() => setIsDraggingQuality(false)}
                       onChange={(e) => setQuality(Number(e.target.value))}
                       className="mt-2 h-1.5 w-full cursor-pointer accent-emerald-500"
                     />
@@ -629,20 +726,46 @@ export function ImageStudioView({
                   </div>
                 </div>
 
-                {/* Estimated Size */}
-                <div className="flex items-center justify-between border-y border-[var(--border-subtle)] py-3">
-                  <span className="text-[14px] text-[var(--text-secondary)]">Estimated size</span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[15px] font-bold text-[var(--text-primary)]">
-                      ~{formatBytes(estimatedBytes)}
+                {/* Original vs Encoded / Estimated Size */}
+                <div className="space-y-1.5 border-y border-[var(--border-subtle)] py-3">
+                  <div className="flex items-center justify-between text-[13px]">
+                    <span className="text-[var(--text-secondary)]">Original size</span>
+                    <span className="font-medium text-[var(--text-primary)]">
+                      {formatBytes(activeInput.sizeBytes)}
                     </span>
-                    {savingsPct > 0 && (
-                      <span className="inline-flex items-center gap-0.5 rounded-md bg-emerald-500/15 px-2 py-0.5 text-[12px] font-semibold text-emerald-700 dark:text-emerald-300">
-                        <ArrowDown className="h-3 w-3" aria-hidden="true" />
-                        <span>-{savingsPct}%</span>
-                      </span>
-                    )}
                   </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[14px] text-[var(--text-secondary)]">
+                      {hasExactPreviewSize
+                        ? "Actual output size"
+                        : previewResult?.isScaled
+                          ? "Estimated size (low-res preview)"
+                          : "Estimated size"}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[15px] font-bold text-[var(--text-primary)]">
+                        {hasExactPreviewSize
+                          ? formatBytes(displayedOutputBytes)
+                          : `~${formatBytes(displayedOutputBytes)}`}
+                      </span>
+                      {savingsPct > 0 && (
+                        <span className="inline-flex items-center gap-0.5 rounded-md bg-emerald-500/15 px-2 py-0.5 text-[12px] font-semibold text-emerald-700 dark:text-emerald-300">
+                          <ArrowDown className="h-3 w-3" aria-hidden="true" />
+                          <span>-{savingsPct}%</span>
+                        </span>
+                      )}
+                      {savingsPct < 0 && (
+                        <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-500/15 px-2 py-0.5 text-[12px] font-semibold text-amber-700 dark:text-amber-300">
+                          <span>+{Math.abs(savingsPct)}%</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  {previewError && (
+                    <p className="text-[12px] text-amber-700 dark:text-amber-300">
+                      Preview fallback: {previewError}
+                    </p>
+                  )}
                 </div>
 
                 {/* Output Folder */}

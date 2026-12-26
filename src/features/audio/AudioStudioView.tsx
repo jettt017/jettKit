@@ -31,6 +31,14 @@ interface AudioStudioViewProps {
   onEnqueueAudioDemo: (input: InspectedInput, options: AudioJobOptions) => void;
 }
 
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+  if (target.isContentEditable) return true;
+  return Boolean(target.closest("[contenteditable='true']"));
+}
+
 function formatClock(sec: number): string {
   const clamped = Math.max(0, sec);
   const h = Math.floor(clamped / 3600);
@@ -68,6 +76,7 @@ export function AudioStudioView({
   const [playheadSec, setPlayheadSec] = useState(30);
   const [isPlaying, setIsPlaying] = useState(false);
   const [volume, setVolume] = useState(80);
+  const [audioLoadError, setAudioLoadError] = useState(false);
   const mediaSrc = resolveMediaUrl(activeInput?.path, objectUrl);
 
   // Deterministic waveform bars
@@ -89,7 +98,12 @@ export function AudioStudioView({
     setEndSec(Math.min(dur, defaultEnd));
     setPlayheadSec(defaultStart);
     setIsPlaying(false);
+    setAudioLoadError(false);
     setValidationError(null);
+    if (audioElRef.current) {
+      audioElRef.current.pause();
+      audioElRef.current.currentTime = 0;
+    }
   }, [activeInput?.id, activeInput?.durationSec]);
 
   useEffect(() => {
@@ -110,9 +124,57 @@ export function AudioStudioView({
       if (el) {
         el.pause();
         el.currentTime = 0;
+        el.removeAttribute("src");
+        el.load();
       }
     };
   }, [mediaSrc]);
+
+  // Keyboard shortcuts: Space (Play/Pause), ArrowLeft/ArrowRight (±5s)
+  useEffect(() => {
+    if (!activeInput) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isEditableTarget(e.target)) return;
+
+      if (e.code === "Space") {
+        e.preventDefault();
+        if (audioElRef.current && mediaSrc && !audioLoadError) {
+          const el = audioElRef.current;
+          if (el.paused) {
+            el.volume = volume / 100;
+            void el
+              .play()
+              .then(() => setIsPlaying(true))
+              .catch(() => setIsPlaying(false));
+          } else {
+            el.pause();
+            setIsPlaying(false);
+          }
+        } else if (!isNative) {
+          setIsPlaying((p) => !p);
+        }
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        const cur = audioElRef.current && mediaSrc ? audioElRef.current.currentTime : playheadSec;
+        const next = Math.max(0, cur - 5);
+        setPlayheadSec(next);
+        if (audioElRef.current && mediaSrc) {
+          audioElRef.current.currentTime = next;
+        }
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        const cur = audioElRef.current && mediaSrc ? audioElRef.current.currentTime : playheadSec;
+        const next = Math.min(durationSec, cur + 5);
+        setPlayheadSec(next);
+        if (audioElRef.current && mediaSrc) {
+          audioElRef.current.currentTime = next;
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeInput, mediaSrc, audioLoadError, isNative, volume, playheadSec, durationSec]);
 
   useEffect(() => {
     if (!isPlaying || mediaSrc) return;
@@ -354,6 +416,10 @@ export function AudioStudioView({
           onPlay={() => setIsPlaying(true)}
           onPause={() => setIsPlaying(false)}
           onEnded={() => setIsPlaying(false)}
+          onError={() => {
+            setIsPlaying(false);
+            setAudioLoadError(true);
+          }}
           className="hidden"
         />
       )}
@@ -571,6 +637,17 @@ export function AudioStudioView({
                 </div>
 
                 {/* Transport Controls */}
+                {audioLoadError && (
+                  <div
+                    role="status"
+                    className="mt-3 flex items-center gap-2 rounded-[10px] border border-amber-500/35 bg-amber-500/12 px-3 py-2 text-[12px] text-amber-900 dark:text-amber-200"
+                  >
+                    <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      Audio preview codec is not supported by the built-in player. You can still trim, convert, compress, or merge with FFmpeg.
+                    </span>
+                  </div>
+                )}
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <button

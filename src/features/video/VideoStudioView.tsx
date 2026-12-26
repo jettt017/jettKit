@@ -49,6 +49,14 @@ interface VideoStudioViewProps {
   onEnqueueVideoDemo: (input: InspectedInput, options: VideoJobOptions) => void;
 }
 
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+  if (target.isContentEditable) return true;
+  return Boolean(target.closest("[contenteditable='true']"));
+}
+
 function formatTime(sec: number): string {
   const clamped = Math.max(0, Math.floor(sec));
   const m = Math.floor(clamped / 60);
@@ -99,6 +107,10 @@ export function VideoStudioView({
 
   useEffect(() => {
     setVideoLoadError(false);
+    if (videoElRef.current) {
+      videoElRef.current.pause();
+      videoElRef.current.currentTime = 0;
+    }
   }, [activeInput?.id, mediaSrc]);
 
   useEffect(() => {
@@ -106,9 +118,55 @@ export function VideoStudioView({
     return () => {
       if (el) {
         el.pause();
+        el.removeAttribute("src");
+        el.load();
       }
     };
   }, [mediaSrc]);
+
+  // Keyboard shortcuts: Space (Play/Pause), ArrowLeft/ArrowRight (±5s)
+  useEffect(() => {
+    if (!activeInput || mode === "merge") return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isEditableTarget(e.target)) return;
+
+      if (e.code === "Space") {
+        e.preventDefault();
+        if (videoElRef.current && mediaSrc && !videoLoadError) {
+          if (videoElRef.current.paused) {
+            void videoElRef.current
+              .play()
+              .then(() => setIsPlaying(true))
+              .catch(() => setIsPlaying(false));
+          } else {
+            videoElRef.current.pause();
+            setIsPlaying(false);
+          }
+        } else if (!isNative) {
+          setIsPlaying((p) => !p);
+        }
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        const cur = videoElRef.current && mediaSrc ? videoElRef.current.currentTime : currentTime;
+        const next = Math.max(0, cur - 5);
+        setCurrentTime(next);
+        if (videoElRef.current && mediaSrc) {
+          videoElRef.current.currentTime = next;
+        }
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        const cur = videoElRef.current && mediaSrc ? videoElRef.current.currentTime : currentTime;
+        const next = Math.min(durationSec, cur + 5);
+        setCurrentTime(next);
+        if (videoElRef.current && mediaSrc) {
+          videoElRef.current.currentTime = next;
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeInput, mode, mediaSrc, videoLoadError, isNative, currentTime, durationSec]);
 
   useEffect(() => {
     setCurrentTime(0);
@@ -725,12 +783,19 @@ export function VideoStudioView({
                     src={mediaSrc}
                     muted={isMuted}
                     preload="metadata"
+                    onDoubleClick={() => {
+                      if (document.fullscreenElement) {
+                        void document.exitFullscreen?.();
+                      } else {
+                        void videoElRef.current?.requestFullscreen?.();
+                      }
+                    }}
                     onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
                     onPlay={() => setIsPlaying(true)}
                     onPause={() => setIsPlaying(false)}
                     onEnded={() => setIsPlaying(false)}
                     onError={() => setVideoLoadError(true)}
-                    className="h-full w-full object-contain"
+                    className="h-full w-full cursor-pointer object-contain"
                   />
                 ) : (
                   <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#231942] via-[#3b2f63] to-[#6b4c7a] p-6 text-center text-white">
@@ -740,9 +805,9 @@ export function VideoStudioView({
                     <p className="mt-3 text-[15px] font-semibold">
                       {activeInput.name}
                     </p>
-                    <p className="mt-1 text-[13px] text-white/75">
+                    <p className="mt-1 max-w-md text-[13px] text-white/80">
                       {videoLoadError
-                        ? "Video preview unavailable for this codec"
+                        ? "Preview codec is not supported by the built-in player. You can still compress, convert, trim, or extract audio with FFmpeg."
                         : isNative
                           ? `${isPlaying ? "Playing" : "Paused"} at ${formatTime(currentTime)}`
                           : `Demo preview · ${isPlaying ? "Playing" : "Paused"} at ${formatTime(currentTime)}`}

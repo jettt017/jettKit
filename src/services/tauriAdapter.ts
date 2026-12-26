@@ -10,6 +10,8 @@ import type {
   EngineCapability,
   HistoryItem,
   ImageJobOptions,
+  ImagePreviewOptions,
+  ImagePreviewResult,
   InspectedInput,
   JettKitService,
   JobItem,
@@ -190,6 +192,16 @@ export const tauriAdapter: JettKitService = {
         sourcePath,
         options,
       },
+    });
+  },
+
+  async previewImageEncode(
+    sourcePath: string,
+    options: ImagePreviewOptions
+  ): Promise<ImagePreviewResult> {
+    return invoke<ImagePreviewResult>("preview_image_encode", {
+      sourcePath,
+      options,
     });
   },
 

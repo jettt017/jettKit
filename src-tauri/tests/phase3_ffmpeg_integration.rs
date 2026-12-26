@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use jettkit_lib::commands::{get_capabilities, inspect_input};
+use jettkit_lib::commands::{get_capabilities, inspect_input_path as inspect_input};
 use jettkit_lib::engines::ffmpeg::{
     detect_hw_encoders, get_ffmpeg_binaries, probe_media, run_ffmpeg_streaming,
     run_ffmpeg_with_encoder_plan, ActiveProcessRegistry, FfmpegError,

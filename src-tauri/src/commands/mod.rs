@@ -1,9 +1,9 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{Manager, State};
 
 use crate::engines::audio::AudioJobOptions;
 use crate::engines::downloader::{
@@ -11,7 +11,10 @@ use crate::engines::downloader::{
     DownloadAnalysisResult, DownloadMediaMode, DownloadMediaOptions, QualityPresetId,
 };
 use crate::engines::ffmpeg::{get_ffmpeg_binaries, probe_media};
-use crate::engines::image::{inspect_image, ImageConvertOptions};
+use crate::engines::image::{
+    generate_image_preview, image_preview_cache_dir, inspect_image, ImageConvertOptions,
+    ImagePreviewOptions, ImagePreviewResult,
+};
 use crate::engines::pdf::{
     encode_base64, get_pdf_capabilities, inspect_pdf, render_pdf_thumbnail, PdfJobOptions,
 };
@@ -26,6 +29,14 @@ pub struct AppState {
     pub storage: Arc<Storage>,
     pub jobs: Arc<JobManager>,
     pub allow_force_close: Arc<AtomicBool>,
+}
+
+fn allow_asset_file(app: &tauri::AppHandle, path: &Path) {
+    let _ = app.asset_protocol_scope().allow_file(path);
+}
+
+fn allow_asset_dir(app: &tauri::AppHandle, dir: &Path) {
+    let _ = app.asset_protocol_scope().allow_directory(dir, true);
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -258,7 +269,16 @@ pub fn get_capabilities() -> Vec<EngineCapability> {
 }
 
 #[tauri::command]
-pub fn inspect_input(path: String) -> Result<InspectedInputDto, String> {
+pub fn inspect_input(app: tauri::AppHandle, path: String) -> Result<InspectedInputDto, String> {
+    let pb = PathBuf::from(&path);
+    if !pb.exists() {
+        return Err(format!("File not found: {}", path));
+    }
+    allow_asset_file(&app, &pb);
+    inspect_input_path(path)
+}
+
+pub fn inspect_input_path(path: String) -> Result<InspectedInputDto, String> {
     let pb = PathBuf::from(&path);
     if !pb.exists() {
         return Err(format!("File not found: {}", path));
@@ -484,7 +504,31 @@ pub fn inspect_input(path: String) -> Result<InspectedInputDto, String> {
 }
 
 #[tauri::command]
+pub async fn preview_image_encode(
+    app: tauri::AppHandle,
+    source_path: String,
+    options: ImagePreviewOptions,
+) -> Result<ImagePreviewResult, String> {
+    let pb = PathBuf::from(&source_path);
+    if !pb.exists() {
+        return Err(format!("Source image not found: {}", source_path));
+    }
+    allow_asset_file(&app, &pb);
+    allow_asset_dir(&app, &image_preview_cache_dir());
+
+    let result = tokio::task::spawn_blocking(move || {
+        generate_image_preview(&pb, &options).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("Image preview task failed: {}", e))??;
+
+    allow_asset_file(&app, &PathBuf::from(&result.preview_path));
+    Ok(result)
+}
+
+#[tauri::command]
 pub fn enqueue_job(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     request: EnqueueImageJobRequest,
 ) -> Result<JobRecord, String> {
@@ -513,6 +557,7 @@ pub fn enqueue_job(
     let mut normalized_options = request.options.clone();
     normalized_options.target_format = normalized_fmt;
     normalized_options.output_dir = output_dir.clone();
+    allow_asset_dir(&app, &PathBuf::from(&output_dir));
     let options_json = serde_json::to_string(&normalized_options).map_err(|e| e.to_string())?;
 
     let job_id = format!("job-{}", uuid::Uuid::new_v4());
@@ -540,6 +585,7 @@ pub fn enqueue_job(
 
 #[tauri::command]
 pub fn enqueue_video_job(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     request: EnqueueVideoJobRequest,
 ) -> Result<JobRecord, String> {
@@ -595,6 +641,7 @@ pub fn enqueue_video_job(
     let mut normalized_options = request.options.clone();
     normalized_options.mode = mode;
     normalized_options.output_dir = output_dir.clone();
+    allow_asset_dir(&app, &PathBuf::from(&output_dir));
     let options_json = serde_json::to_string(&normalized_options).map_err(|e| e.to_string())?;
 
     let job_id = format!("job-{}", uuid::Uuid::new_v4());
@@ -635,6 +682,7 @@ pub fn check_merge_compatibility(paths: Vec<String>) -> Result<VideoMergeCompati
 
 #[tauri::command]
 pub fn enqueue_audio_job(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     request: EnqueueAudioJobRequest,
 ) -> Result<JobRecord, String> {
@@ -682,6 +730,7 @@ pub fn enqueue_audio_job(
     let mut normalized_options = request.options.clone();
     normalized_options.mode = mode;
     normalized_options.output_dir = output_dir.clone();
+    allow_asset_dir(&app, &PathBuf::from(&output_dir));
     let options_json = serde_json::to_string(&normalized_options).map_err(|e| e.to_string())?;
 
     let job_id = format!("job-{}", uuid::Uuid::new_v4());
@@ -709,6 +758,7 @@ pub fn enqueue_audio_job(
 
 #[tauri::command]
 pub fn enqueue_pdf_job(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     request: EnqueuePdfJobRequest,
 ) -> Result<JobRecord, String> {
@@ -801,6 +851,7 @@ pub fn enqueue_pdf_job(
     let mut normalized_options = request.options.clone();
     normalized_options.mode = mode;
     normalized_options.output_dir = output_dir.clone();
+    allow_asset_dir(&app, &PathBuf::from(&output_dir));
     let options_json = serde_json::to_string(&normalized_options).map_err(|e| e.to_string())?;
 
     let job_id = format!("job-{}", uuid::Uuid::new_v4());
@@ -860,6 +911,7 @@ pub async fn analyze_download_url(url: String) -> Result<DownloadAnalysisResult,
 
 #[tauri::command]
 pub fn enqueue_download_job(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     request: EnqueueDownloadJobRequest,
 ) -> Result<JobRecord, String> {
@@ -887,6 +939,7 @@ pub fn enqueue_download_job(
     };
     validate_output_dir(&PathBuf::from(&output_dir))
         .map_err(|e| format!("[output_folder_unavailable] {}", e))?;
+    allow_asset_dir(&app, &PathBuf::from(&output_dir));
 
     let clean_custom_filename = request
         .custom_filename
@@ -978,8 +1031,21 @@ pub fn retry_job(
 }
 
 #[tauri::command]
-pub fn list_history(state: State<'_, AppState>) -> Result<Vec<HistoryRecord>, String> {
-    state.storage.list_history().map_err(|e| e.to_string())
+pub fn list_history(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Vec<HistoryRecord>, String> {
+    let items = state.storage.list_history().map_err(|e| e.to_string())?;
+    for item in &items {
+        if !item.output_dir.trim().is_empty() {
+            let dir = PathBuf::from(&item.output_dir);
+            allow_asset_dir(&app, &dir);
+            if !item.output_name.trim().is_empty() {
+                allow_asset_file(&app, &dir.join(&item.output_name));
+            }
+        }
+    }
+    Ok(items)
 }
 
 #[tauri::command]
@@ -1002,9 +1068,11 @@ pub fn open_output_folder(dir: String, file_name: Option<String>) -> Result<(), 
 }
 
 #[tauri::command]
-pub fn validate_output_folder(dir: String) -> Result<(), String> {
+pub fn validate_output_folder(app: tauri::AppHandle, dir: String) -> Result<(), String> {
     let pb = PathBuf::from(&dir);
-    validate_output_dir(&pb).map_err(|e| e.to_string())
+    validate_output_dir(&pb).map_err(|e| e.to_string())?;
+    allow_asset_dir(&app, &pb);
+    Ok(())
 }
 
 #[tauri::command]
@@ -1027,14 +1095,17 @@ pub fn get_settings(state: State<'_, AppState>) -> Result<AppSettingsDto, String
 
 #[tauri::command]
 pub fn save_settings(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     settings: AppSettingsDto,
 ) -> Result<AppSettingsDto, String> {
     let normalized = settings.normalize(false);
 
     // Validate write permissions for the chosen default output folder before persisting.
-    validate_output_dir(&PathBuf::from(&normalized.default_output_dir))
+    let out_dir_pb = PathBuf::from(&normalized.default_output_dir);
+    validate_output_dir(&out_dir_pb)
         .map_err(|e| format!("Folder output tidak dapat ditulis: {}", e))?;
+    allow_asset_dir(&app, &out_dir_pb);
 
     let raw = serde_json::to_string(&normalized).map_err(|e| e.to_string())?;
     state

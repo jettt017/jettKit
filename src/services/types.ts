@@ -84,6 +84,28 @@ export interface ImageJobOptions {
   outputDir: string;
 }
 
+export interface ImagePreviewOptions {
+  targetFormat: "webp" | "jpeg" | "png";
+  quality: number;
+  resizeEnabled: boolean;
+  width?: number;
+  height?: number;
+  lockAspectRatio: boolean;
+  jpegBackground?: string;
+  maxPreviewEdge?: number;
+}
+
+export interface ImagePreviewResult {
+  previewPath: string;
+  mimeType: string;
+  originalBytes: number;
+  previewBytes: number;
+  width: number;
+  height: number;
+  isScaled: boolean;
+  cacheHit: boolean;
+}
+
 export interface VideoMergeCompatibility {
   compatible: boolean;
   recommendedStrategy: "stream_copy" | "reencode";
@@ -330,6 +352,10 @@ export interface JettKitService {
   pickImageFiles?(): Promise<string[]>;
   pickOutputFolder?(defaultDir?: string): Promise<string | null>;
   enqueueImageJob?(sourcePath: string, options: ImageJobOptions): Promise<JobItem>;
+  previewImageEncode?(
+    sourcePath: string,
+    options: ImagePreviewOptions
+  ): Promise<ImagePreviewResult>;
   enqueueVideoJob?(sourcePath: string, options: VideoJobOptions): Promise<JobItem>;
   enqueueAudioJob?(sourcePath: string, options: AudioJobOptions): Promise<JobItem>;
   enqueuePdfJob?(sourcePath: string, options: PdfJobOptions): Promise<JobItem>;
