@@ -1,8 +1,6 @@
-interface NavbarProps {
-  onOpenRelease: () => void;
-}
+import { RELEASE_METADATA } from '../data/release';
 
-export function Navbar({ onOpenRelease }: NavbarProps) {
+export function Navbar() {
   return (
     <nav>
       <a href="#top" className="brand">
@@ -14,10 +12,14 @@ export function Navbar({ onOpenRelease }: NavbarProps) {
         <a href="#privacy">Privacy</a>
         <a href="#faq">FAQ</a>
       </div>
-      <button type="button" className="pill release" onClick={onOpenRelease}>
+      <a
+        href={RELEASE_METADATA.downloadUrl}
+        download={RELEASE_METADATA.installerFileName}
+        className="pill"
+      >
         <img width={16} src="assets/icons/windows.svg" alt="" />
-        For Windows
-      </button>
+        Download for Windows
+      </a>
     </nav>
   );
 }

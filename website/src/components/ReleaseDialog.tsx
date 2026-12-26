@@ -73,11 +73,29 @@ export function ReleaseDialog({ open, onClose }: ReleaseDialogProps) {
           {copied ? 'SHA-256 copied' : 'Copy SHA-256'}
         </button>
       </p>
-      <form method="dialog">
-        <button type="submit" className="pill">
-          Got it
-        </button>
-      </form>
+      <p className="smartscreen-note">{RELEASE_METADATA.smartScreenNote}</p>
+      <div className="dialog-actions">
+        <a
+          href={RELEASE_METADATA.downloadUrl}
+          download={RELEASE_METADATA.installerFileName}
+          className="pill"
+        >
+          <img width={16} src="assets/icons/windows.svg" alt="" />
+          Download {RELEASE_METADATA.versionTag}
+        </a>
+        <div className="dialog-secondary-actions">
+          <a
+            href={RELEASE_METADATA.releasePageUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub Release Notes
+          </a>
+          <form method="dialog">
+            <button type="submit">Close</button>
+          </form>
+        </div>
+      </div>
     </dialog>
   );
 }

@@ -18,17 +18,22 @@ export function Hero({ onOpenRelease }: HeroProps) {
           on your Windows PC.
         </p>
         <div className="cta">
-          <a className="pill" href="#tools">
-            <img width={16} src="assets/icons/tools.svg" alt="" />
-            Explore tools
+          <a
+            className="pill"
+            href={RELEASE_METADATA.downloadUrl}
+            download={RELEASE_METADATA.installerFileName}
+          >
+            <img width={16} src="assets/icons/windows.svg" alt="" />
+            Download for Windows
           </a>
           <button type="button" className="release" onClick={onOpenRelease}>
-            Release info
+            SHA-256 &amp; SmartScreen info
           </button>
         </div>
         <div className="meta">
           {RELEASE_METADATA.versionTag} &nbsp;&middot;&nbsp;{' '}
-          {RELEASE_METADATA.channel}
+          {RELEASE_METADATA.channel} &nbsp;&middot;&nbsp;{' '}
+          {RELEASE_METADATA.installerSizeMiB}
         </div>
       </div>
       <img

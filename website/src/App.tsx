@@ -13,7 +13,7 @@ export default function App() {
   return (
     <>
       <header id="top">
-        <Navbar onOpenRelease={() => setReleaseOpen(true)} />
+        <Navbar />
         <Hero onOpenRelease={() => setReleaseOpen(true)} />
       </header>
       <main>
