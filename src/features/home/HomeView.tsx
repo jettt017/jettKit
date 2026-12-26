@@ -13,6 +13,7 @@ interface HomeViewProps {
   recentHistory: HistoryItem[];
   onNavigate: (route: NavRoute) => void;
   onFilesSelected: (files: FileList) => void;
+  onBrowseNative?: () => void;
   onOpenFolderDemo: (dir: string) => void;
 }
 
@@ -106,12 +107,14 @@ export function HomeView({
   recentHistory,
   onNavigate,
   onFilesSelected,
+  onBrowseNative,
   onOpenFolderDemo,
 }: HomeViewProps) {
   return (
     <div className="space-y-5">
       <SmartDropFolder
         onFilesSelected={onFilesSelected}
+        onBrowseNative={onBrowseNative}
         onPasteUrlClick={() => onNavigate("downloader")}
       />
 

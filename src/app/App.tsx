@@ -728,27 +728,106 @@ export function App() {
     setJobs((prev) => [...prev, job]);
   };
 
+  const openInspectedInput = useCallback(
+    (inspected: InspectedInput) => {
+      if (inspected.kind === "image") {
+        setActiveImageInput(inspected);
+        setActiveRoute("image");
+        showToast(`Loaded "${inspected.name}" into Image Studio.`);
+      } else if (inspected.kind === "video") {
+        setActiveVideoInput(inspected);
+        setActiveRoute("video");
+        showToast(`Loaded "${inspected.name}" into Video Studio.`);
+      } else if (inspected.kind === "audio") {
+        setActiveAudioInput(inspected);
+        setActiveRoute("audio");
+        showToast(`Loaded "${inspected.name}" into Audio Studio.`);
+      } else if (inspected.kind === "pdf") {
+        setActiveRoute("pdf");
+        showToast(`Opened PDF Studio for "${inspected.name}".`);
+      } else {
+        showToast(`Unsupported file type "${inspected.name}".`);
+      }
+    },
+    [showToast]
+  );
+
+  const handleNativePathsSelected = useCallback(
+    async (paths: string[]) => {
+      const firstPath = paths[0];
+      if (!firstPath || !service.inspectPath) return;
+      try {
+        const inspected = await service.inspectPath(firstPath);
+        openInspectedInput(inspected);
+      } catch (err) {
+        showToast(
+          err instanceof Error
+            ? `Could not inspect file: ${err.message}`
+            : "Could not inspect selected file."
+        );
+      }
+    },
+    [openInspectedInput, service, showToast]
+  );
+
+  const handleBrowseHomeNative = useCallback(async () => {
+    if (!service.pickSupportedFiles) return;
+    try {
+      const paths = await service.pickSupportedFiles();
+      if (paths.length > 0) {
+        await handleNativePathsSelected(paths);
+      }
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? `Could not open file picker: ${err.message}`
+          : "Could not open file picker."
+      );
+    }
+  }, [handleNativePathsSelected, service, showToast]);
+
+  // Native Windows Explorer drag-and-drop on Home preserves full filesystem paths in Tauri v2.
+  useEffect(() => {
+    if (!isNative || activeRoute !== "home") return;
+    let active = true;
+    let unlisten: (() => void) | null = null;
+    void import("@tauri-apps/api/webview")
+      .then(({ getCurrentWebview }) =>
+        getCurrentWebview().onDragDropEvent((event) => {
+          if (!active) return;
+          if (event.payload.type === "drop" && event.payload.paths.length > 0) {
+            void handleNativePathsSelected(event.payload.paths);
+          }
+        })
+      )
+      .then((fn) => {
+        if (active) {
+          unlisten = fn;
+        } else {
+          fn();
+        }
+      })
+      .catch(() => {
+        // Ignore if webview drag-drop API is unavailable in current runtime.
+      });
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [activeRoute, handleNativePathsSelected, isNative]);
+
   const handleFilesSelected = async (files: FileList) => {
     const first = files[0];
     if (!first) return;
-    const inspected = await service.inspectFile(first);
-    if (inspected.kind === "image") {
-      setActiveImageInput(inspected);
-      setActiveRoute("image");
-      showToast(`Loaded "${inspected.name}" into Image Studio.`);
-    } else if (inspected.kind === "video") {
-      setActiveVideoInput(inspected);
-      setActiveRoute("video");
-      showToast(`Loaded "${inspected.name}" into Video Studio.`);
-    } else if (inspected.kind === "audio") {
-      setActiveAudioInput(inspected);
-      setActiveRoute("audio");
-      showToast(`Loaded "${inspected.name}" into Audio Studio.`);
-    } else if (inspected.kind === "pdf") {
-      setActiveRoute("pdf");
-      showToast(`Opened PDF Studio for "${inspected.name}".`);
-    } else {
-      showToast(`Unsupported file type "${inspected.name}".`);
+    try {
+      const inspected = await service.inspectFile(first);
+      openInspectedInput(inspected);
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? err.message
+          : "Could not inspect selected file."
+      );
     }
   };
 
@@ -1083,9 +1162,10 @@ export function App() {
   };
 
   const handlePauseJob = (id: string) => {
+    if (isNative) return;
     setJobs((prev) =>
       prev.map((j) =>
-        j.id === id && j.status === "running"
+        j.id === id && j.isDemo && j.status === "running"
           ? { ...j, status: "paused", stageLabel: "Paused" }
           : j
       )
@@ -1093,9 +1173,10 @@ export function App() {
   };
 
   const handleResumeJob = (id: string) => {
+    if (isNative) return;
     setJobs((prev) =>
       prev.map((j) =>
-        j.id === id && j.status === "paused"
+        j.id === id && j.isDemo && j.status === "paused"
           ? { ...j, status: "running", stageLabel: j.operationLabel ?? "Processing" }
           : j
       )
@@ -1294,6 +1375,9 @@ export function App() {
                   recentHistory={history}
                   onNavigate={setActiveRoute}
                   onFilesSelected={(files) => void handleFilesSelected(files)}
+                  onBrowseNative={
+                    isNative ? () => void handleBrowseHomeNative() : undefined
+                  }
                   onOpenFolderDemo={(dir) => handleOpenFolder(dir)}
                 />
               )}

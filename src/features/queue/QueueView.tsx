@@ -287,10 +287,15 @@ export function QueueView({
                         {primaryJob.status === "paused" ? (
                           <button
                             type="button"
+                            disabled={!primaryJob.isDemo}
                             onClick={() => onResumeJob(primaryJob.id)}
                             aria-label={`Resume ${primaryJob.title}`}
-                            title="Resume"
-                            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-[12px] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs transition-colors hover:bg-[var(--bg-elevated)]"
+                            title={
+                              primaryJob.isDemo
+                                ? "Resume"
+                                : "Pause/Resume is not supported for native tasks."
+                            }
+                            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-[12px] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs transition-colors hover:bg-[var(--bg-elevated)] disabled:cursor-not-allowed disabled:opacity-45"
                           >
                             <Play
                               className="h-4 w-4 fill-current"
@@ -300,10 +305,19 @@ export function QueueView({
                         ) : (
                           <button
                             type="button"
+                            disabled={!primaryJob.isDemo}
                             onClick={() => onPauseJob(primaryJob.id)}
-                            aria-label={`Pause ${primaryJob.title}`}
-                            title="Pause"
-                            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-[12px] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs transition-colors hover:bg-[var(--bg-elevated)]"
+                            aria-label={
+                              primaryJob.isDemo
+                                ? `Pause ${primaryJob.title}`
+                                : `Pause unavailable for native task ${primaryJob.title}`
+                            }
+                            title={
+                              primaryJob.isDemo
+                                ? "Pause"
+                                : "Pause is not supported for native tasks. Use Cancel to stop."
+                            }
+                            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-[12px] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs transition-colors hover:bg-[var(--bg-elevated)] disabled:cursor-not-allowed disabled:opacity-45"
                           >
                             <Pause className="h-4 w-4" aria-hidden="true" />
                           </button>
@@ -378,18 +392,34 @@ export function QueueView({
                       {job.status === "paused" ? (
                         <button
                           type="button"
+                          disabled={!job.isDemo}
                           onClick={() => onResumeJob(job.id)}
                           aria-label={`Resume ${job.title}`}
-                          className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[9px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                          title={
+                            job.isDemo
+                              ? "Resume"
+                              : "Pause/Resume is not supported for native tasks."
+                          }
+                          className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[9px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] disabled:cursor-not-allowed disabled:opacity-45"
                         >
                           <Play className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                       ) : (
                         <button
                           type="button"
+                          disabled={!job.isDemo}
                           onClick={() => onPauseJob(job.id)}
-                          aria-label={`Pause ${job.title}`}
-                          className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[9px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                          aria-label={
+                            job.isDemo
+                              ? `Pause ${job.title}`
+                              : `Pause unavailable for native task ${job.title}`
+                          }
+                          title={
+                            job.isDemo
+                              ? "Pause"
+                              : "Pause is not supported for native tasks. Use Cancel to stop."
+                          }
+                          className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[9px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] disabled:cursor-not-allowed disabled:opacity-45"
                         >
                           <Pause className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>

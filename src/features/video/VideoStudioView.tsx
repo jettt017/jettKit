@@ -107,22 +107,25 @@ export function VideoStudioView({
 
   useEffect(() => {
     setVideoLoadError(false);
+    setIsPlaying(false);
+    setCurrentTime(0);
     if (videoElRef.current) {
       videoElRef.current.pause();
       videoElRef.current.currentTime = 0;
     }
   }, [activeInput?.id, mediaSrc]);
 
+  // Only release the <video> element on full unmount so replacing mediaSrc never strips the new src.
   useEffect(() => {
-    const el = videoElRef.current;
     return () => {
+      const el = videoElRef.current;
       if (el) {
         el.pause();
         el.removeAttribute("src");
         el.load();
       }
     };
-  }, [mediaSrc]);
+  }, []);
 
   // Keyboard shortcuts: Space (Play/Pause), ArrowLeft/ArrowRight (±5s)
   useEffect(() => {
@@ -779,6 +782,7 @@ export function VideoStudioView({
               <div className="relative aspect-video w-full overflow-hidden rounded-[20px] border border-[var(--border-subtle)] bg-[#0f1118]">
                 {mediaSrc && !videoLoadError ? (
                   <video
+                    key={mediaSrc}
                     ref={videoElRef}
                     src={mediaSrc}
                     muted={isMuted}
@@ -790,11 +794,19 @@ export function VideoStudioView({
                         void videoElRef.current?.requestFullscreen?.();
                       }
                     }}
+                    onLoadedMetadata={(e) => {
+                      setVideoLoadError(false);
+                      setCurrentTime(e.currentTarget.currentTime || 0);
+                    }}
+                    onCanPlay={() => setVideoLoadError(false)}
                     onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
                     onPlay={() => setIsPlaying(true)}
                     onPause={() => setIsPlaying(false)}
                     onEnded={() => setIsPlaying(false)}
-                    onError={() => setVideoLoadError(true)}
+                    onError={() => {
+                      setIsPlaying(false);
+                      setVideoLoadError(true);
+                    }}
                     className="h-full w-full cursor-pointer object-contain"
                   />
                 ) : (

@@ -4,11 +4,13 @@ import heroFolderWebp from "../assets/illustrations/hero-folder.webp";
 
 interface SmartDropFolderProps {
   onFilesSelected: (files: FileList) => void;
+  onBrowseNative?: () => void;
   onPasteUrlClick: () => void;
 }
 
 export function SmartDropFolder({
   onFilesSelected,
+  onBrowseNative,
   onPasteUrlClick,
 }: SmartDropFolderProps) {
   const [isDragging, setIsDragging] = useState(false);
@@ -69,7 +71,13 @@ export function SmartDropFolder({
           />
           <button
             type="button"
-            onClick={() => inputRef.current?.click()}
+            onClick={() => {
+              if (onBrowseNative) {
+                onBrowseNative();
+              } else {
+                inputRef.current?.click();
+              }
+            }}
             className="inline-flex h-11 cursor-pointer items-center gap-2.5 rounded-[10px] bg-[var(--accent-primary)] px-5 text-[14px] font-medium text-[var(--accent-primary-fg)] shadow-xs transition-opacity hover:opacity-90"
           >
             <Folder className="h-[17px] w-[17px]" strokeWidth={1.8} aria-hidden="true" />

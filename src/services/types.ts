@@ -341,6 +341,7 @@ export interface JettKitService {
   getCapabilities(): Promise<EngineCapability[]>;
   inspectFile(file: File): Promise<InspectedInput>;
   inspectPath?(path: string): Promise<InspectedInput>;
+  pickSupportedFiles?(): Promise<string[]>;
   pickImageFile?(): Promise<string | null>;
   pickVideoFile?(): Promise<string | null>;
   pickVideoFiles?(): Promise<string[]>;

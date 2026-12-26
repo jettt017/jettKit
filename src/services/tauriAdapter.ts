@@ -34,17 +34,54 @@ export const tauriAdapter: JettKitService = {
   },
 
   async inspectFile(file: File): Promise<InspectedInput> {
-    // When a file comes from a browser File input without a native path, fall back to demo inspection
-    // for preview metadata, while native flows should prefer pickImageFile + inspectPath.
     const maybePath = (file as File & { path?: string }).path;
     if (maybePath) {
       return invoke<InspectedInput>("inspect_input", { path: maybePath });
     }
-    return demoAdapter.inspectFile(file);
+    throw new Error(
+      "Native file path is unavailable. Use Browse files or drag and drop directly from Windows Explorer."
+    );
   },
 
   async inspectPath(path: string): Promise<InspectedInput> {
     return invoke<InspectedInput>("inspect_input", { path });
+  },
+
+  async pickSupportedFiles(): Promise<string[]> {
+    const selected = await open({
+      multiple: true,
+      directory: false,
+      filters: [
+        {
+          name: "Supported Media & PDF",
+          extensions: [
+            "png",
+            "webp",
+            "jpg",
+            "jpeg",
+            "mp4",
+            "mov",
+            "mkv",
+            "webm",
+            "avi",
+            "m4v",
+            "mp3",
+            "wav",
+            "flac",
+            "aac",
+            "m4a",
+            "ogg",
+            "opus",
+            "pdf",
+          ],
+        },
+      ],
+    });
+    if (Array.isArray(selected)) {
+      return selected.filter((item): item is string => typeof item === "string");
+    }
+    if (typeof selected === "string") return [selected];
+    return [];
   },
 
   async pickImageFile(): Promise<string | null> {

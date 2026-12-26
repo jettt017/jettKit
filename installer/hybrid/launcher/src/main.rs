@@ -1011,7 +1011,7 @@ mod tests {
         drop(f);
 
         let extracted = dir.join("extracted.exe");
-        assert_eq!(extract_embedded_payload(&bundled, &extracted).unwrap(), true);
+        assert!(extract_embedded_payload(&bundled, &extracted).unwrap());
         assert_eq!(fs::read(&extracted).unwrap(), payload);
         let _ = fs::remove_dir_all(&dir);
     }
