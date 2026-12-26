@@ -78,6 +78,8 @@ if (Test-Path $installerPath) {
   Write-Warning "Artefak lokal $installerPath tidak ditemukan; validasi menggunakan manifest docs/RELEASE_CHECKLIST.md."
 }
 
+$expectedMiBDot = $expectedMiBComma.Replace(',', '.')
+
 Write-Host "=== JettKit Release Metadata Consistency Check ==="
 Write-Host "  Source of truth : $sourceLabel"
 Write-Host "  Version         : v$semver"
@@ -170,6 +172,14 @@ $docSpecs = @(
       @{ Label = "versi v$semver"; Value = "v$semver" },
       @{ Label = "nama installer"; Value = $installerFileName },
       @{ Label = "ukuran MiB"; Value = "$expectedMiBComma MiB" },
+      @{ Label = "SHA-256"; Value = $expectedSha256 }
+    )
+  },
+  @{ Path = 'website/index.html'; Needles = @(
+      @{ Label = "versi v$semver"; Value = "v$semver" },
+      @{ Label = "versi $semver"; Value = "Version $semver" },
+      @{ Label = "nama installer"; Value = $installerFileName },
+      @{ Label = "ukuran MiB (en)"; Value = "$expectedMiBDot MiB" },
       @{ Label = "SHA-256"; Value = $expectedSha256 }
     )
   }
