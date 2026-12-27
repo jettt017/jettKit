@@ -1368,8 +1368,8 @@ where
             "MediaBox" => vec![
                 Object::Real(0.0),
                 Object::Real(0.0),
-                Object::Real(page_w as f32),
-                Object::Real(page_h as f32),
+                Object::Real(page_w),
+                Object::Real(page_h),
             ],
             "Resources" => Object::Dictionary(resources_dict),
             "Contents" => Object::Reference(content_id),
