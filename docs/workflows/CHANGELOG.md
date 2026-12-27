@@ -2,6 +2,14 @@
 
 ## Belum dirilis
 
+### 27 Desember 2026
+
+- **Ditambahkan (Fase 7.6 Bagian 1 & 2 · Security Hardening, Provenance Gate & GitHub Actions CI/CD Windows)**:
+  - Pengerasan keamanan runtime Rust (`open_in_explorer` validasi `is_dir()` + `%SystemRoot%\explorer.exe`, `inspect_input` validasi `is_file()`, penghapusan CWD DLL search pada `find_pdfium_library`) dan Hybrid Launcher (`create_secure_temp_dir` + `create_new(true)`, fail-closed `payload.sha256`, `%SystemRoot%\System32\reg.exe`).
+  - Manifest provenance pinned `scripts/sidecar-manifest.json`, gate verifikasi otomatis `scripts/security-verify.ps1` (`npm run check:security`), skrip download/staging sidecar terverifikasi `scripts/fetch-sidecars.ps1`, pipeline Authenticode opsional `scripts/sign-artifact.ps1` (safe no-op, 0 credentials di repo), serta section Security & Trust (`#security`) pada `website/`.
+  - Workflow GitHub Actions CI/CD Windows runner (`.github/workflows/ci-windows.yml`) mencakup frontend typecheck/build (root & `website/`), `npm run check:version`, `npm audit`, `cargo audit`, strict sidecar SHA-256 verification, `cargo clippy --all-targets`, `cargo test` (`src-tauri` & `installer/hybrid/launcher`), build Tauri (`--features custom-protocol`) + Hybrid NSIS Installer (`JettKit-Setup-1.0.0-rc.2-x64.exe`), Microsoft Defender scan (`MpCmdRun.exe`), generate SHA-256 + `actions/upload-artifact`, dan step opsional SignPath/Authenticode safe no-op.
+  - Dokumentasi `docs/SECURITY_AUDIT.md` dan `docs/SIGNPATH_READINESS.md` (tetap `v1.0.0-rc.2`, tanpa file `LICENSE`, tanpa public GitHub Release, 0 binary di Git).
+
 ### 26 Desember 2026
 
 - **QA internal** · [Audit desktop Fase 8](../qa/FINAL_QA_REPORT.md) mendokumentasikan temuan B001–B010 dan bukti keluaran produksi. RC tetap dibekukan, tanpa perubahan aplikasi atau rilis publik.

@@ -10,7 +10,8 @@
 
 param(
   [switch]$SkipAppBuild,
-  [switch]$SkipRustBuild
+  [switch]$SkipRustBuild,
+  [switch]$UiOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -75,6 +76,11 @@ if ($hasJkPlaceholder) { throw "[AUDIT GAGAL] Masih ditemukan placeholder JK!" }
 
 Write-Host "  [OK] Offline UI standalone dibuat: $standaloneHtml ($([math]::Round((Get-Item $standaloneHtml).Length / 1KB, 1)) KB)"
 Write-Host "  [OK] Security Audit: 0 URL remote, CSP ketat aktif, 0 simulated timer, aset resmi tersemat."
+
+if ($UiOnly) {
+  Write-Host "`n[OK] Mode -UiOnly selesai."
+  exit 0
+}
 
 # 3. Build frontend dist/ and jettkit.exe release WITH custom-protocol (100% offline bundle, NO localhost:1420)
 if (-not $SkipAppBuild) {

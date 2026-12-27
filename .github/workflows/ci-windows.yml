@@ -1,0 +1,295 @@
+name: Windows CI & Installer Build
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-windows-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  frontend-and-audit:
+    name: Frontend Build, Version Check & npm Audit
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            website/package-lock.json
+
+      - name: Install root dependencies
+        run: npm ci
+
+      - name: Install website dependencies
+        working-directory: website
+        run: npm ci
+
+      - name: Verify Single Source of Truth version consistency
+        run: npm run check:version
+
+      - name: Typecheck & production build (root)
+        run: |
+          npm run typecheck
+          npm run build
+
+      - name: Typecheck & production build (website)
+        working-directory: website
+        run: npm run build
+
+      - name: Dependency security audit (npm audit root & website)
+        shell: pwsh
+        run: |
+          Write-Host "=== npm audit (root) ==="
+          npm audit
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Host "`n=== npm audit (website) ==="
+          Push-Location website
+          try {
+            npm audit
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            Pop-Location
+          }
+
+      - name: Upload built frontend dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: dist/
+          retention-days: 1
+
+  rust-security-audit:
+    name: Rust Dependency Security Audit (cargo-audit)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@cargo-audit
+
+      - name: Run cargo audit (src-tauri & installer/hybrid/launcher)
+        shell: pwsh
+        run: |
+          Write-Host "=== cargo audit (src-tauri/Cargo.lock) ==="
+          cargo audit -f src-tauri/Cargo.lock
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          Write-Host "`n=== cargo audit (installer/hybrid/launcher/Cargo.lock) ==="
+          cargo audit -f installer/hybrid/launcher/Cargo.lock
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  rust-test-and-clippy:
+    name: Rust Regression Tests & Clippy
+    runs-on: windows-latest
+    needs: frontend-and-audit
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download built frontend dist
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: dist/
+
+      - name: Setup Rust stable + clippy
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            src-tauri
+            installer/hybrid/launcher
+
+      - name: Generate & audit offline installer UI for launcher compile
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File scripts/build-hybrid-installer.ps1 -UiOnly
+
+      - name: Download, stage & strictly verify pinned sidecars (SHA-256)
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File scripts/fetch-sidecars.ps1
+
+      - name: Run cargo clippy --all-targets (src-tauri)
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets
+
+      - name: Run cargo clippy --all-targets (installer/hybrid/launcher)
+        run: cargo clippy --manifest-path installer/hybrid/launcher/Cargo.toml --all-targets
+
+      - name: Run Rust regression tests (src-tauri)
+        shell: pwsh
+        run: |
+          $sidecarDir = (Resolve-Path 'src-tauri\resources\sidecars').Path
+          $env:PATH = "$sidecarDir;$env:PATH"
+          $env:FFMPEG_PATH  = Join-Path $sidecarDir 'ffmpeg.exe'
+          $env:FFPROBE_PATH = Join-Path $sidecarDir 'ffprobe.exe'
+          $env:YT_DLP_PATH  = Join-Path $sidecarDir 'yt-dlp.exe'
+          $env:PDFIUM_PATH  = Join-Path $sidecarDir 'pdfium.dll'
+          cargo test --manifest-path src-tauri/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run Rust unit tests (installer/hybrid/launcher)
+        run: cargo test --manifest-path installer/hybrid/launcher/Cargo.toml
+
+  build-installer-and-scan:
+    name: Build Tauri + Hybrid NSIS Installer & Defender Scan
+    runs-on: windows-latest
+    needs:
+      - frontend-and-audit
+      - rust-security-audit
+      - rust-test-and-clippy
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            website/package-lock.json
+
+      - name: Download built frontend dist
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: dist/
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            src-tauri
+            installer/hybrid/launcher
+
+      - name: Ensure NSIS (makensis) is available
+        shell: pwsh
+        run: |
+          $makensis = Get-Command makensis -ErrorAction SilentlyContinue
+          if (-not $makensis -and (Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe')) {
+            "C:\Program Files (x86)\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+            Write-Host "[OK] Found preinstalled NSIS at C:\Program Files (x86)\NSIS\makensis.exe"
+          } elseif (-not $makensis) {
+            Write-Host "Installing NSIS via Chocolatey..."
+            choco install nsis --no-progress -y
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            "C:\Program Files (x86)\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          } else {
+            Write-Host "[OK] Found makensis at $($makensis.Source)"
+          }
+
+      - name: Download, stage & strictly verify pinned sidecars (SHA-256)
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File scripts/fetch-sidecars.ps1
+
+      - name: Build Tauri release binary (--features custom-protocol)
+        run: cargo build --manifest-path src-tauri/Cargo.toml --release --features custom-protocol
+
+      - name: Build Hybrid NSIS Installer (JettKit-Setup-1.0.0-rc.2-x64.exe)
+        shell: pwsh
+        env:
+          SIGNPATH_EXTERNAL_SIGNING: ${{ secrets.SIGNPATH_API_TOKEN != '' && 'true' || 'false' }}
+          JETTKIT_SIGN_PFX_BASE64: ${{ secrets.JETTKIT_SIGN_PFX_BASE64 }}
+          JETTKIT_SIGN_PFX_PASSWORD: ${{ secrets.JETTKIT_SIGN_PFX_PASSWORD }}
+          JETTKIT_TIMESTAMP_URL: ${{ vars.JETTKIT_TIMESTAMP_URL }}
+        run: |
+          powershell -ExecutionPolicy Bypass -File scripts/build-hybrid-installer.ps1 -SkipAppBuild
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Optional SignPath Foundation Signing (Safe No-Op Without Secrets)
+        shell: pwsh
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORGANIZATION_ID: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          SIGNPATH_PROJECT_SLUG: ${{ secrets.SIGNPATH_PROJECT_SLUG }}
+          SIGNPATH_SIGNING_POLICY_SLUG: ${{ secrets.SIGNPATH_SIGNING_POLICY_SLUG }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:SIGNPATH_API_TOKEN) -or
+              [string]::IsNullOrWhiteSpace($env:SIGNPATH_ORGANIZATION_ID) -or
+              [string]::IsNullOrWhiteSpace($env:SIGNPATH_PROJECT_SLUG) -or
+              [string]::IsNullOrWhiteSpace($env:SIGNPATH_SIGNING_POLICY_SLUG)) {
+            Write-Host "[SIGNPATH SKIPPED - UNSIGNED] SignPath Foundation secrets are not configured. Artifacts remain unsigned."
+            exit 0
+          }
+          Write-Host "[SIGNPATH READY] SignPath Foundation secrets detected; ready for signpath/github-action-submit-signing-request upon approval."
+
+      - name: Microsoft Defender Scan Gate (MpCmdRun.exe on windows-latest)
+        shell: pwsh
+        run: |
+          $ver = (Get-Content version.json -Raw -Encoding UTF8 | ConvertFrom-Json).semver
+          $installerPath = "installer\hybrid\dist\JettKit-Setup-$ver-x64.exe"
+          $appExePath = "src-tauri\target\release\jettkit.exe"
+          powershell -ExecutionPolicy Bypass -File scripts/security-verify.ps1 `
+            -SidecarDir src-tauri\resources\sidecars `
+            -ScanTargets @($appExePath, $installerPath) `
+            -RequireSidecars `
+            -RequireDefender `
+            -SkipNpmAudit `
+            -SkipCargoAudit
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Generate SHA-256 checksums for CI artifacts
+        shell: pwsh
+        run: |
+          $ver = (Get-Content version.json -Raw -Encoding UTF8 | ConvertFrom-Json).semver
+          $installerName = "JettKit-Setup-$ver-x64.exe"
+          $installerPath = Join-Path 'installer\hybrid\dist' $installerName
+          $appExePath = 'src-tauri\target\release\jettkit.exe'
+
+          if (-not (Test-Path $installerPath)) { throw "Installer not found: $installerPath" }
+          if (-not (Test-Path $appExePath)) { throw "App binary not found: $appExePath" }
+
+          $installerHash = (Get-FileHash -Path $installerPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $appHash = (Get-FileHash -Path $appExePath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $installerSizeMiB = [math]::Round((Get-Item $installerPath).Length / 1MB, 2)
+          $appSizeMiB = [math]::Round((Get-Item $appExePath).Length / 1MB, 2)
+
+          $sums = @(
+            "$installerHash  $installerName",
+            "$appHash  jettkit.exe"
+          )
+          $sumsPath = 'installer\hybrid\dist\CI-SHA256SUMS.txt'
+          [System.IO.File]::WriteAllText($sumsPath, ($sums -join "`n") + "`n", [System.Text.UTF8Encoding]::new($false))
+
+          Write-Host "=== CI Build Artifact Checksums ==="
+          Write-Host "  $installerName : $installerSizeMiB MiB | SHA-256: $installerHash"
+          Write-Host "  jettkit.exe    : $appSizeMiB MiB | SHA-256: $appHash"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: jettkit-windows-x64-installer
+          path: |
+            installer/hybrid/dist/JettKit-Setup-*.exe
+            installer/hybrid/dist/JettKit-Setup-*.exe.sha256
+            installer/hybrid/dist/payload.sha256
+            installer/hybrid/dist/CI-SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
