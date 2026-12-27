@@ -1,43 +1,127 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import { RELEASE_METADATA } from '../data/release';
 import { TitleInk } from './TitleInk';
-import { useReveal } from '../hooks/useMotion';
+import { VerifyDownloadDialog } from './VerifyDownloadDialog';
+import { usePrefersReducedMotion, useReveal } from '../hooks/useMotion';
+import { getSigningStatusLabel } from '../utils/checksumVerifier';
 
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    const textarea = document.createElement('textarea');
-    textarea.value = text;
-    textarea.style.position = 'fixed';
-    textarea.style.opacity = '0';
-    document.body.appendChild(textarea);
-    textarea.select();
-    const ok = document.execCommand('copy');
-    document.body.removeChild(textarea);
-    return ok;
-  }
-}
+const FINE_MOTION_QUERY =
+  '(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)';
+const MAX_TILT_DEG = 4;
+const REPO_SOURCE_URL = 'https://github.com/jettt017/jettKit';
 
 export function SecuritySection() {
   const { ref, visible } = useReveal<HTMLElement>();
-  const [copiedTarget, setCopiedTarget] = useState<'sha' | 'ps' | null>(null);
+  const reducedMotion = usePrefersReducedMotion();
+  const visualRef = useRef<HTMLDivElement>(null);
+  const tiltRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<number | null>(null);
+  const verifyButtonRef = useRef<HTMLButtonElement>(null);
 
-  const psCommand = `Get-FileHash .\\${RELEASE_METADATA.installerFileName} -Algorithm SHA256`;
+  const [verifyOpen, setVerifyOpen] = useState(false);
+  const [inViewport, setInViewport] = useState(false);
+
+  const signingStatus = getSigningStatusLabel(RELEASE_METADATA);
 
   useEffect(() => {
-    if (!copiedTarget) return;
-    const timer = window.setTimeout(() => setCopiedTarget(null), 2200);
-    return () => window.clearTimeout(timer);
-  }, [copiedTarget]);
-
-  const handleCopy = async (kind: 'sha' | 'ps', text: string) => {
-    const ok = await copyText(text);
-    if (ok) {
-      setCopiedTarget(kind);
+    if (reducedMotion) {
+      setInViewport(false);
+      return;
     }
-  };
+
+    const node = visualRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      setInViewport(false);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          setInViewport(entry.isIntersecting);
+        }
+      },
+      { threshold: 0.05 }
+    );
+
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [reducedMotion]);
+
+  useEffect(() => {
+    return () => {
+      if (frameRef.current !== null) {
+        window.cancelAnimationFrame(frameRef.current);
+      }
+    };
+  }, []);
+
+  const handlePointerMove = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (reducedMotion || event.pointerType === 'touch') return;
+      if (
+        typeof window === 'undefined' ||
+        !window.matchMedia(FINE_MOTION_QUERY).matches
+      ) {
+        return;
+      }
+
+      const el = tiltRef.current;
+      if (!el) return;
+
+      const clientX = event.clientX;
+      const clientY = event.clientY;
+
+      if (frameRef.current !== null) {
+        window.cancelAnimationFrame(frameRef.current);
+      }
+
+      frameRef.current = window.requestAnimationFrame(() => {
+        const box = el.getBoundingClientRect();
+        if (!box.width || !box.height) return;
+
+        const nx = Math.max(
+          -1,
+          Math.min(1, ((clientX - box.left) / box.width) * 2 - 1)
+        );
+        const ny = Math.max(
+          -1,
+          Math.min(1, ((clientY - box.top) / box.height) * 2 - 1)
+        );
+
+        const rx = (-ny * MAX_TILT_DEG).toFixed(2);
+        const ry = (nx * MAX_TILT_DEG).toFixed(2);
+        const sheenX = (((nx + 1) / 2) * 100).toFixed(1);
+        const sheenY = (((ny + 1) / 2) * 100).toFixed(1);
+
+        el.style.setProperty('--shield-rx', `${rx}deg`);
+        el.style.setProperty('--shield-ry', `${ry}deg`);
+        el.style.setProperty('--sheen-x', `${sheenX}%`);
+        el.style.setProperty('--sheen-y', `${sheenY}%`);
+      });
+    },
+    [reducedMotion]
+  );
+
+  const handlePointerReset = useCallback(() => {
+    if (frameRef.current !== null) {
+      window.cancelAnimationFrame(frameRef.current);
+      frameRef.current = null;
+    }
+    const el = tiltRef.current;
+    if (!el) return;
+    el.style.removeProperty('--shield-rx');
+    el.style.removeProperty('--shield-ry');
+    el.style.removeProperty('--sheen-x');
+    el.style.removeProperty('--sheen-y');
+  }, []);
 
   return (
     <section
@@ -45,120 +129,122 @@ export function SecuritySection() {
       className={`security${visible ? ' is-visible' : ''}`}
       id="security"
     >
-      <div className="between security-head">
+      <div className="security-copy">
         <h2
-          className="reveal"
+          className="security-heading reveal"
           style={{ '--reveal-delay': '0ms' } as CSSProperties}
         >
-          <TitleInk kind="weight">Security &amp; </TitleInk>
+          <TitleInk kind="weight">Security you can</TitleInk>
+          <br />
           <em>
-            <TitleInk kind="ink">trust.</TitleInk>
+            <TitleInk kind="ink">verify.</TitleInk>
           </em>
         </h2>
-        <span
-          className="reveal security-badge"
-          style={{ '--reveal-delay': '80ms' } as CSSProperties}
+
+        <p
+          className="security-desc reveal"
+          style={{ '--reveal-delay': '90ms' } as CSSProperties}
         >
-          {RELEASE_METADATA.versionTag} · Unsigned Pre-release
-        </span>
+          Check that your installer matches the official JettKit release. Your
+          file stays on your device.
+        </p>
+
+        <div
+          className="security-actions reveal"
+          style={{ '--reveal-delay': '140ms' } as CSSProperties}
+        >
+          <button
+            ref={verifyButtonRef}
+            type="button"
+            className="pill security-verify-btn"
+            onClick={() => setVerifyOpen(true)}
+          >
+            <svg
+              className="security-btn-icon"
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              aria-hidden="true"
+            >
+              <path
+                d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7l-5-5Z"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M14 2v5h5M9.5 14.5l1.8 1.8 3.4-3.6"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            Verify download
+          </button>
+
+          <a
+            href={REPO_SOURCE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="security-source-link"
+          >
+            View source <span aria-hidden="true">↗</span>
+          </a>
+        </div>
+
+        <p
+          className="security-meta reveal"
+          style={{ '--reveal-delay': '180ms' } as CSSProperties}
+        >
+          {RELEASE_METADATA.versionTag} · {signingStatus}
+        </p>
       </div>
 
-      <div className="security-grid">
-        <article
-          className="security-card security-card-wide reveal"
-          style={{ '--reveal-delay': '100ms' } as CSSProperties}
+      <div
+        ref={visualRef}
+        className="security-visual reveal"
+        style={{ '--reveal-delay': '110ms' } as CSSProperties}
+      >
+        <div
+          className={`security-shield-float${inViewport && !reducedMotion ? ' is-floating' : ''}`}
         >
-          <div className="security-card-top">
-            <div>
-              <h3>Verify installer SHA-256</h3>
-              <p>
-                Every published release includes its SHA-256 digest. Compare the
-                hash of the published GitHub Pre-release{' '}
-                <code>{RELEASE_METADATA.installerFileName}</code> (
-                {RELEASE_METADATA.installerSizeMiB}) on your PC before running
-                setup (intermediate GitHub Actions CI build artifacts are
-                tracked separately in our security audit).
-              </p>
-            </div>
-            <span className="security-chip">Official checksum</span>
+          <div
+            ref={tiltRef}
+            className="security-shield-tilt"
+            onPointerMove={handlePointerMove}
+            onPointerLeave={handlePointerReset}
+            onPointerCancel={handlePointerReset}
+          >
+            <img
+              className="security-shield-img"
+              src="assets/illustrations/shield.webp"
+              alt=""
+              width={1254}
+              height={1254}
+              loading="lazy"
+              decoding="async"
+            />
+            <span
+              className="security-shield-sheen"
+              aria-hidden="true"
+              style={{
+                maskImage: 'url(assets/illustrations/shield.webp)',
+                WebkitMaskImage: 'url(assets/illustrations/shield.webp)',
+              }}
+            />
           </div>
-
-          <div className="security-code-block">
-            <span className="security-code-label">
-              Expected SHA-256 ({RELEASE_METADATA.versionTag})
-            </span>
-            <code>{RELEASE_METADATA.sha256}</code>
-            <button
-              type="button"
-              className={`copy-sha-btn${copiedTarget === 'sha' ? ' is-copied' : ''}`}
-              onClick={() => handleCopy('sha', RELEASE_METADATA.sha256)}
-              aria-live="polite"
-            >
-              <span>
-                {copiedTarget === 'sha' ? 'SHA-256 copied' : 'Copy SHA-256'}
-              </span>
-            </button>
-          </div>
-
-          <div className="security-code-block">
-            <span className="security-code-label">
-              PowerShell verification command
-            </span>
-            <code>{psCommand}</code>
-            <button
-              type="button"
-              className={`copy-sha-btn${copiedTarget === 'ps' ? ' is-copied' : ''}`}
-              onClick={() => handleCopy('ps', psCommand)}
-              aria-live="polite"
-            >
-              <span>
-                {copiedTarget === 'ps' ? 'Command copied' : 'Copy command'}
-              </span>
-            </button>
-          </div>
-        </article>
-
-        <article
-          className="security-card reveal"
-          style={{ '--reveal-delay': '150ms' } as CSSProperties}
-        >
-          <span className="security-chip security-chip-warn">
-            Unsigned pre-release
-          </span>
-          <h3>Digital signature &amp; Windows SmartScreen</h3>
-          <p>
-            JettKit {RELEASE_METADATA.versionTag} is currently{' '}
-            <strong>unsigned</strong> (no Authenticode code signing certificate
-            is applied yet). Because it is a new unsigned pre-release binary,
-            Windows Defender SmartScreen may display{' '}
-            <em>&ldquo;Windows protected your PC&rdquo;</em>.
-          </p>
-          <p>
-            Never bypass SmartScreen blindly: verify the SHA-256 hash above
-            matches the official release first, then choose{' '}
-            <strong>More info &rarr; Run anyway</strong> if it matches.
-          </p>
-        </article>
-
-        <article
-          className="security-card reveal"
-          style={{ '--reveal-delay': '200ms' } as CSSProperties}
-        >
-          <span className="security-chip">Local-first architecture</span>
-          <h3>Local privacy &amp; runtime safety</h3>
-          <p>
-            Image, Video, Audio, and PDF studios run 100% locally on your
-            Windows machine with no account, no cloud uploads, and no telemetry
-            or analytics.
-          </p>
-          <p>
-            The Downloader only connects to public media URLs when you start an
-            analysis or download, strips sensitive query parameters before
-            saving history, and the installer verifies its embedded payload
-            SHA-256 before extraction.
-          </p>
-        </article>
+        </div>
       </div>
+
+      <VerifyDownloadDialog
+        open={verifyOpen}
+        onClose={() => setVerifyOpen(false)}
+        returnFocusRef={verifyButtonRef}
+      />
     </section>
   );
 }

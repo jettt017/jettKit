@@ -1,3 +1,5 @@
+import { RELEASE_METADATA } from './release';
+
 export interface ToolDemoItem {
   readonly id: string;
   readonly name: string;
@@ -109,9 +111,23 @@ export const TOOLS_DEMO: readonly ToolDemoItem[] = [
 
 export const FAQ_ITEMS: readonly FaqItem[] = [
   {
-    question: 'Can I download JettKit today?',
+    question: 'Why does Windows show a security warning?',
     answer:
-      'Yes — the unsigned v1.0.0-rc.2 pre-release installer for Windows 10/11 (64-bit) is available to download here via GitHub Releases for testing. Always verify the published SHA-256 checksum before running setup; the final signed v1.0.0 release is still pending full release checks.',
+      'Windows Defender SmartScreen often warns on new or unsigned desktop installers that have not built download reputation yet. Always download from the official GitHub Releases page and verify the SHA-256 checksum before deciding whether to run setup.',
+  },
+  {
+    question: 'How can I verify my download?',
+    answer:
+      "Click Verify download in the Security section to compute your installer's SHA-256 locally in your browser, or open Manual verification to compare it with PowerShell's Get-FileHash command against the published release checksum.",
+  },
+  {
+    question: 'Is JettKit digitally signed?',
+    answer:
+      'Not yet. Current pre-release installers are unsigned while code-signing infrastructure is being prepared for future stable releases. Until signing is active, verify the official SHA-256 checksum before installing.',
+  },
+  {
+    question: 'Can I download JettKit today?',
+    answer: `Yes. The ${RELEASE_METADATA.versionTag} pre-release installer for Windows 10/11 (64-bit) is available on GitHub Releases for public testing. The final v1.0.0 release is still pending full release checks.`,
   },
   {
     question: 'Does it work offline?',
