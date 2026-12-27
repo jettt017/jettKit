@@ -126,7 +126,7 @@ Setiap kali pemilik mendistribusikan `JettKit-Setup-*.exe` secara publik (mis. G
 - [x] Pemilik menyetujui pemilihan **MIT License** (`Copyright (c) 2026 Gani Abi Saputra Van Sigu`).
 - [x] Promosikan `docs/drafts/LICENSE.MIT.draft` menjadi `LICENSE` di root repositori (hapus draft) dan perbarui `NOTICE`, `README.md`, `CONTRIBUTING.md`, serta dokumen tata kelola untuk menghapus label *draft*.
 - [x] Tambahkan field `"license": "MIT"` / `license = "MIT"` pada `package.json`, `website/package.json`, `src-tauri/Cargo.toml`, dan `installer/hybrid/launcher/Cargo.toml`.
-- [ ] Siapkan arsip/mirror *Corresponding Source* FFmpeg GPLv3 (`N-130772-g8f210b5753-20261225` atau rilis FFmpeg final pilihan) sebelum publikasi GitHub Release `v1.0.0`.
+- [ ] Selesaikan status **BLOCKED** *Corresponding Source* FFmpeg GPLv3 (`N-130772-g8f210b5753-20261225` — lihat [`docs/DEPENDENCY_LICENSE_AUDIT.md`](DEPENDENCY_LICENSE_AUDIT.md) dan `scripts/verify-corresponding-source.ps1 -FailOnBlockedCompliance`) melalui build FFmpeg minimal *reproducible* atau mirror lengkap seluruh ~70 pustaka eksternal `BtbN/FFmpeg-Builds` sebelum publikasi GitHub Release `v1.0.0`.
 - [ ] Aktifkan GitHub 2FA & *branch protection* pada `main`, lalu lanjutkan pengajuan **SignPath Foundation** sesuai `docs/SIGNPATH_READINESS.md`.
 
 ---

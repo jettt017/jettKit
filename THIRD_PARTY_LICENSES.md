@@ -21,7 +21,7 @@ Seluruh binary di bawah ini ditempatkan di `<install_dir>\bin\` saat instalasi (
 
 | Komponen | Sumber / Versi Terverifikasi | Lisensi | Kewajiban Redistribusi & Atribusi |
 | --- | --- | --- | --- |
-| **FFmpeg & FFprobe** (`ffmpeg.exe`, `ffprobe.exe`, `avcodec-63.dll`, `avdevice-63.dll`, `avfilter-12.dll`, `avformat-63.dll`, `avutil-61.dll`, `swresample-7.dll`, `swscale-10.dll`) | `BtbN/FFmpeg-Builds` (`win64-gpl-shared`, `N-130772-g8f210b5753-20261225`) | **GNU GPL v3.0** *(menyertakan `libx264`, `libx265`)* | **Wajib saat redistribusi publik:** (1) Menyertakan salinan lengkap teks lisensi **GNU GPL v3.0** (`LICENSE.GPLv3`) dan pemberitahuan hak cipta dalam paket instalasi; (2) Menyertakan atribusi dan tautan sumber resmi ([FFmpeg.org](https://ffmpeg.org) & [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds)); (3) Menyediakan *Corresponding Source* atau penawaran tertulis (*Written Source Offer*) sesuai Pasal 6 GPL v3 untuk binary FFmpeg yang didistribusikan (konfigurasi build `win64-gpl-shared` dapat dilihat lewat `ffmpeg -buildconf`). JettKit memanggil FFmpeg/FFprobe sebagai proses eksternal terpisah (*separate executable*), bukan *static/dynamic linking* ke binary Rust. |
+| **FFmpeg & FFprobe** (`ffmpeg.exe`, `ffprobe.exe`, `avcodec-63.dll`, `avdevice-63.dll`, `avfilter-12.dll`, `avformat-63.dll`, `avutil-61.dll`, `swresample-7.dll`, `swscale-10.dll`) | `BtbN/FFmpeg-Builds` (`autobuild-2026-12-25-12-42`, `win64-gpl-shared`, `N-130772-g8f210b5753-20261225`, upstream commit `8f210b5753b1dc43261f8e0734381f7ee0bf868e`) | **GNU GPL v3.0** *(statically links ~70 external libraries including `libx264`, `libx265`, `libxvid`, `libvidstab`)* | **Wajib saat redistribusi publik (Saat ini BLOCKED untuk rilis publik — lihat `docs/DEPENDENCY_LICENSE_AUDIT.md`):** (1) Menyertakan salinan lengkap teks lisensi **GNU GPL v3.0** (`licenses/LICENSE.GPLv3`) dan pemberitahuan hak cipta dalam paket instalasi; (2) Menyertakan atribusi dan tautan sumber resmi ([FFmpeg.org](https://ffmpeg.org) & [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds)); (3) Menyediakan *Corresponding Source* lengkap (Pasal 6 GPLv3) termasuk seluruh pustaka eksternal yang di-link statis (`--pkg-config-flags=--static`). Skrip verifikasi tersedia di `scripts/prepare-corresponding-source.ps1` dan `scripts/verify-corresponding-source.ps1`. JettKit memanggil FFmpeg/FFprobe sebagai proses eksternal terpisah (*separate executable*), bukan *static/dynamic linking* ke binary Rust. |
 | **PDFium** (`pdfium.dll`) | `bblanchon/pdfium-binaries` (`chromium/8230` win-x64, `7,51 MiB`) | **Apache-2.0** & **BSD-3-Clause** | Sertakan pemberitahuan hak cipta dan salinan lisensi Apache-2.0 / BSD-3-Clause ([PDFium](https://pdfium.googlesource.com/pdfium/) & [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries)). Bebas didistribusikan bersama aplikasi desktop. |
 | **yt-dlp** (`yt-dlp.exe`) | `yt-dlp/yt-dlp` (rilis resmi Windows x64, `2026.08.19`) | **The Unlicense** (Domain Publik) | Tidak ada kewajiban atribusi hukum, namun atribusi resmi tetap dicantumkan ([yt-dlp/yt-dlp](https://github.com/yt-dlp/yt-dlp)). Penggunaan tunduk pada kepatuhan hak cipta dan ketentuan layanan platform terkait. |
 | **Microsoft Edge WebView2 Runtime** | Sistem Windows 10/11 (Evergreen Runtime) | **Microsoft Software License Terms** | Tidak dimodifikasi dan tidak dibundel ulang sebagai binary modifikasi. JettKit memanfaatkan Evergreen Runtime yang terpasang di Windows, dengan fallback NSIS native pada installer bila WebView2 tidak tersedia. |
@@ -65,10 +65,10 @@ Seluruh crate Rust inti menggunakan lisensi permisif yang kompatibel dengan dist
 | `tauri`, `tauri-build` | `2` | Framework aplikasi desktop & IPC | MIT / Apache-2.0 |
 | `tauri-plugin-dialog` | `2` | Dialog pemilih file & folder native Windows | MIT / Apache-2.0 |
 | `tokio` | `1` | Runtime asinkron & worker queue | MIT |
-| `rusqlite` (`bundled`) | `0.32` | Database lokal SQLite (`jettkit.db`, SQLite Public Domain) | MIT |
+| `rusqlite` (`bundled`) | `0.44` | Database lokal SQLite (`jettkit.db`, SQLite Public Domain) | MIT |
 | `image` | `0.25` | Dekode/enkode gambar PNG, JPEG, WebP | MIT / Apache-2.0 |
 | `webp` | `0.3` | Enkoder WebP lokal (`libwebp` BSD-3-Clause) | MIT / Apache-2.0 |
-| `lopdf` | `0.34` | Manipulasi struktur PDF lossless | MIT |
+| `lopdf` | `0.48` | Manipulasi struktur PDF lossless | MIT |
 | `pdfium-render` | `0.8` | Binding lazy ke `pdfium.dll` | MIT / Apache-2.0 |
 | `serde`, `serde_json` | `1` | Serialisasi JSON & IPC | MIT / Apache-2.0 |
 | `uuid` | `1` | Generasi ID job unik (UUID v4) | MIT / Apache-2.0 |
@@ -91,6 +91,6 @@ Seluruh crate Rust inti menggunakan lisensi permisif yang kompatibel dengan dist
 
 ## 6. Kepatuhan Sebelum Rilis Publik
 
-1. Sertakan file teks lengkap **GNU GPL v3.0** (`LICENSE.GPLv3`) dan dokumen `THIRD_PARTY_LICENSES.md` di direktori instalasi aplikasi.
-2. Cantumkan tautan sumber & konfigurasi build `BtbN/FFmpeg-Builds` (`win64-gpl-shared`) pada halaman rilis.
+1. Sertakan file teks lengkap **GNU GPL v3.0** (`licenses/LICENSE.GPLv3`) dan dokumen `THIRD_PARTY_LICENSES.md` di direktori instalasi aplikasi.
+2. **Selesaikan status BLOCKED Corresponding Source FFmpeg GPLv3** sebelum distribusi publik (lihat audit lengkap di [`docs/DEPENDENCY_LICENSE_AUDIT.md`](docs/DEPENDENCY_LICENSE_AUDIT.md) serta skrip `scripts/prepare-corresponding-source.ps1` & `scripts/verify-corresponding-source.ps1`): ganti build BtbN dengan build FFmpeg minimal *reproducible* yang menghasilkan arsip *Corresponding Source* 100% lengkap, atau mirror seluruh ~70 dependensi statis `scripts.d/` BtbN secara utuh.
 3. Terapkan **Code Signing Authenticode** pada `jettkit.exe` dan `JettKit-Setup-*.exe` sebelum distribusi publik.

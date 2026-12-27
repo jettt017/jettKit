@@ -17,8 +17,10 @@ independent third-party binaries in the `bin\` directory. Each component remains
 governed by its own license and is NOT relicensed under the JettKit license:
 
 1. FFmpeg & FFprobe (win64-gpl-shared)
-   - Upstream: https://ffmpeg.org / https://github.com/BtbN/FFmpeg-Builds
-   - Pinned Build: N-130772-g8f210b5753-20261225
+   - Upstream: https://ffmpeg.org / https://github.com/FFmpeg/FFmpeg
+               https://github.com/BtbN/FFmpeg-Builds
+   - Pinned Build: N-130772-g8f210b5753-20261225 (autobuild-2026-12-25-12-42)
+   - Upstream Commit: 8f210b5753b1dc43261f8e0734381f7ee0bf868e
    - Files: ffmpeg.exe, ffprobe.exe, avcodec-63.dll, avdevice-63.dll,
             avfilter-12.dll, avformat-63.dll, avutil-61.dll,
             swresample-7.dll, swscale-10.dll
@@ -26,9 +28,10 @@ governed by its own license and is NOT relicensed under the JettKit license:
    - Full License Text: licenses/LICENSE.GPLv3
    - Notice: JettKit invokes ffmpeg.exe and ffprobe.exe strictly as separate
      child processes (CLI aggregate) and does not statically or dynamically
-     link against libav*/libsw*. Corresponding Source information and build
-     configuration details are documented in THIRD_PARTY_LICENSES.md and
-     docs/OPEN_SOURCE_GOVERNANCE.md.
+     link against libav*/libsw*. Corresponding Source verification scripts,
+     build configuration details, and current GPLv3 public-distribution
+     status are documented in THIRD_PARTY_LICENSES.md,
+     docs/DEPENDENCY_LICENSE_AUDIT.md, and docs/OPEN_SOURCE_GOVERNANCE.md.
 
 2. PDFium (win-x64)
    - Upstream: https://pdfium.googlesource.com/pdfium/
