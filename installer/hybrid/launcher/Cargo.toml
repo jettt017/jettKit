@@ -2,6 +2,7 @@
 name = "jettkit-setup-launcher"
 version = "1.0.0-rc.2"
 edition = "2021"
+license = "MIT"
 description = "Unelevated Hybrid WebView2 Offline UI + NSIS Engine launcher for JettKit v1.0 (D009)"
 
 [dependencies]

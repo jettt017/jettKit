@@ -11,14 +11,14 @@ A fast, local-first, privacy-focused desktop media & document utility for **Wind
 [![Version](https://img.shields.io/badge/version-v1.0.0--rc.2-blue?style=flat-square)](version.json)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D6?style=flat-square&logo=windows)](docs/INSTALLATION.md)
 [![Windows CI](https://img.shields.io/github/actions/workflow/status/jettt017/jettKit/ci-windows.yml?branch=main&label=Windows%20CI&style=flat-square)](https://github.com/jettt017/jettKit/actions/workflows/ci-windows.yml)
-[![License Draft](https://img.shields.io/badge/license-MIT%20(Draft%20Pending%20Approval)-lightgrey?style=flat-square)](docs/OPEN_SOURCE_GOVERNANCE.md)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
 
 </div>
 
 ---
 
 > [!NOTE]
-> **Release Status (`v1.0.0-rc.2` — Internal Release Candidate, Feature Freeze):** JettKit has not yet published a final `v1.0.0` public release. Current RC installers are **unsigned** (Windows SmartScreen may display a warning until Authenticode code signing is enabled), and the repository's root `LICENSE` file is held in draft (`docs/drafts/LICENSE.MIT.draft`) pending final owner approval of the dependency license audit in [docs/OPEN_SOURCE_GOVERNANCE.md](docs/OPEN_SOURCE_GOVERNANCE.md).
+> **Release Status (`v1.0.0-rc.2` — Internal Release Candidate, Feature Freeze):** JettKit has not yet published a final `v1.0.0` public release. Current RC installers are **unsigned** (Windows SmartScreen may display a warning until Authenticode code signing is enabled). Original JettKit source code is licensed under the **[MIT License](LICENSE)** (see [docs/OPEN_SOURCE_GOVERNANCE.md](docs/OPEN_SOURCE_GOVERNANCE.md) for the full dependency & bundled sidecar license audit).
 
 ---
 
@@ -194,7 +194,7 @@ JettKit is permanently committed to being **Free & Open Source** (Decision `D011
 
 ### Licensing Status
 
-- **Original JettKit Source Code:** Copyright (c) 2026 Gani Abi Saputra Van Sigu. Prepared for release under the **MIT License** — see draft at [docs/drafts/LICENSE.MIT.draft](docs/drafts/LICENSE.MIT.draft) and full dependency/legal audit at [docs/OPEN_SOURCE_GOVERNANCE.md](docs/OPEN_SOURCE_GOVERNANCE.md) *(root `LICENSE` file pending final owner approval)*.
+- **Original JettKit Source Code:** Copyright (c) 2026 Gani Abi Saputra Van Sigu. Licensed under the **[MIT License](LICENSE)** — see full dependency and legal compliance audit at [docs/OPEN_SOURCE_GOVERNANCE.md](docs/OPEN_SOURCE_GOVERNANCE.md).
 - **Third-Party Bundled Components:** Bundled installer binaries remain under their respective licenses — notably **FFmpeg & FFprobe** under **GNU GPL v3.0** (`licenses/LICENSE.GPLv3`, invoked strictly as separate child processes), **PDFium** under **Apache-2.0 / BSD-3-Clause**, **yt-dlp** under **The Unlicense**, and **NSIS** under **zlib/libpng**. See [NOTICE](NOTICE) and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for complete attributions and SHA-256 checksums.
 
 ---

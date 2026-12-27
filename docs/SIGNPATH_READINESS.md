@@ -8,10 +8,10 @@
 
 ## 1. Status Lisensi Open Source & Tata Kelola (Hasil Audit Phase 7.7)
 
-> **Catatan Kepatuhan Pemilik:** File `LICENSE` di root repositori **BELUM** diterapkan secara resmi. Draft lisensi kandidat utama disimpan di [`docs/drafts/LICENSE.MIT.draft`](drafts/LICENSE.MIT.draft) (`Copyright (c) 2026 Gani Abi Saputra Van Sigu`) dan audit lengkap seluruh dependensi tercatat di [`docs/OPEN_SOURCE_GOVERNANCE.md`](OPEN_SOURCE_GOVERNANCE.md). Keputusan final sepenuhnya berada di tangan pemilik proyek.
+> **Status Lisensi Resmi (`D012`):** File [`LICENSE`](../LICENSE) (**MIT License**, `Copyright (c) 2026 Gani Abi Saputra Van Sigu`) telah resmi disetujui dan diterapkan di root repositori bersama metadata `license = "MIT"` pada seluruh manifest (`package.json`, `website/package.json`, `src-tauri/Cargo.toml`, `installer/hybrid/launcher/Cargo.toml`). Audit lengkap seluruh dependensi tercatat di [`docs/OPEN_SOURCE_GOVERNANCE.md`](OPEN_SOURCE_GOVERNANCE.md).
 
 ### Ringkasan Hasil Audit Empiris Dependensi (`v1.0.0-rc.2`)
-- **Source code original JettKit** (React/TypeScript frontend, backend Rust/Tauri v2, Hybrid WebView2 Launcher Rust, skrip NSIS, website): **100% milik sendiri** (`Copyright (c) 2026 Gani Abi Saputra Van Sigu`), siap untuk **MIT License**.
+- **Source code original JettKit** (React/TypeScript frontend, backend Rust/Tauri v2, Hybrid WebView2 Launcher Rust, skrip NSIS, website): **100% milik sendiri** (`Copyright (c) 2026 Gani Abi Saputra Van Sigu`), resmi berlisensi **MIT License** ([`LICENSE`](../LICENSE)).
 - **Rust Backend (`src-tauri`, target `x86_64-pc-windows-msvc`):** `291` crate eksternal — `286` permisif (`MIT`, `Apache-2.0`, `BSD-3-Clause`, `Zlib`, `ISC`, `Unlicense`, dll.) + `5` crate transitif **MPL-2.0** tak termodifikasi (`cssparser`, `cssparser-macros`, `dtoa-short`, `option-ext`, `selectors`). **0 crate GPL/LGPL/AGPL**.
 - **Hybrid Launcher (`installer/hybrid/launcher`, target `x86_64-pc-windows-msvc`):** `93` crate eksternal — **100% permisif**, **0 crate GPL/LGPL/AGPL/MPL**.
 - **npm Packages:** Root (`174` paket) & `website/` (`159` paket) — **0 paket GPL/LGPL/AGPL**; runtime 100% permisif (`MIT`, `ISC`, `Apache-2.0 OR MIT`), hanya `lightningcss*` (`MPL-2.0`) dan `caniuse-lite` (`CC-BY-4.0`) sebagai *build-time devDependencies*.
@@ -23,12 +23,12 @@
 
 ### Perbandingan Singkat Opsi Lisensi OSI-Approved
 
-| Kriteria | **MIT License (Kandidat Utama — Draft)** | **Apache-2.0 License (Alternatif)** | **GNU GPL-3.0-only (Alternatif Konservatif)** |
+| Kriteria | **MIT License (Aktif — Resmi Diterapkan)** | **Apache-2.0 License (Alternatif)** | **GNU GPL-3.0-only (Alternatif Konservatif)** |
 | --- | --- | --- | --- |
 | **OSI-Approved (syarat SignPath)** | Ya | Ya | Ya |
 | **Kompatibel dengan seluruh dependensi & FFmpeg separate process** | Ya *(dengan kepatuhan GPLv3 Pasal 6 terpisah untuk FFmpeg)* | Ya *(dengan kepatuhan GPLv3 Pasal 6 terpisah untuk FFmpeg)* | Ya *(seluruh bundel seragam GPLv3)* |
 | **Klausul paten eksplisit** | Tidak ada | Ada (Pasal 3) | Ada (Pasal 11) |
-| **Dokumen draft siap di repo** | `docs/drafts/LICENSE.MIT.draft` | Belum dibuat | Belum dibuat |
+| **Status dokumen di repo** | Aktif di root [`LICENSE`](../LICENSE) | Tidak dipilih | Tidak dipilih |
 
 Lihat analisis risiko & rekomendasi lengkap di [`docs/OPEN_SOURCE_GOVERNANCE.md`](OPEN_SOURCE_GOVERNANCE.md).
 
@@ -41,12 +41,12 @@ SignPath Foundation menyediakan layanan **Authenticode Code Signing gratis** khu
 | # | Persyaratan SignPath Foundation | Status Aktual (`v1.0.0-rc.2`) | Bukti Aktual / Tindakan Tersisa |
 | --- | --- | --- | --- |
 | 1 | **Model Free & Open Source (non-komersial / tanpa monetisasi tertutup)** | **TERPENUHI** | Keputusan resmi `D011` membatalkan seluruh rencana freemium/monetisasi/subscription/payment gateway (`JettKit_Project_Plan.md`, `docs/workflows/DECISIONS.md`, `README.md`). |
-| 2 | **Repositori publik dengan lisensi OSI-approved (`LICENSE` di root)** | **BELUM TERPENUHI (Blocker #1)** | Draft MIT (`docs/drafts/LICENSE.MIT.draft`) & audit (`docs/OPEN_SOURCE_GOVERNANCE.md`) sudah siap, namun file `LICENSE` di root **sengaja belum dibuat** menunggu persetujuan final pemilik. |
+| 2 | **Repositori publik dengan lisensi OSI-approved (`LICENSE` di root)** | **TERPENUHI** | File [`LICENSE`](../LICENSE) (**MIT License**, OSI-approved, `Copyright (c) 2026 Gani Abi Saputra Van Sigu`) resmi diterapkan di root repo (`D012`), selaras dengan metadata `license` pada `package.json`, `website/package.json`, `src-tauri/Cargo.toml`, dan `installer/hybrid/launcher/Cargo.toml`. |
 | 3 | **Kebijakan Code Signing publik (ruang lingkup, approver, CI-only, & pernyataan privasi SignPath)** | **TERPENUHI** | [`CODE_SIGNING_POLICY.md`](../CODE_SIGNING_POLICY.md) sudah dibuat di root repo dengan pernyataan privasi standar SignPath (*"This program will not transfer any information to other networked systems unless specifically requested by the user"* + klarifikasi eksplisit Downloader), ruang lingkup artefak, peran approver, dan status unsigned aktual. |
 | 4 | **Kebijakan Keamanan & Tata Kelola Open Source publik** | **TERPENUHI** | [`SECURITY.md`](../SECURITY.md), [`CONTRIBUTING.md`](../CONTRIBUTING.md), [`CODE_OF_CONDUCT.md`](../CODE_OF_CONDUCT.md), [`NOTICE`](../NOTICE), [`PRIVACY.md`](../PRIVACY.md), dan [`README.md`](../README.md) telah tersedia di root repo. |
 | 5 | **Build 100% dari CI publik yang dapat diaudit (GitHub Actions)** | **TERPENUHI (Terverifikasi CI)** | Workflow `.github/workflows/ci-windows.yml` lulus hijau 4/4 job pada runner publik `windows-latest` (Run [`#52123609822`](https://github.com/jettt017/jettKit/actions/runs/52123609822), commit `d25f7b6`): `npm audit` (`0`), `cargo audit` (`0`), strict SHA-256 11/11 sidecar, `cargo clippy`, `cargo test`, build Tauri + Hybrid NSIS Installer, Microsoft Defender clean (`0` deteksi), dan step SignPath safe no-op (`[SIGNPATH SKIPPED - UNSIGNED]`). |
 | 6 | **Tidak ada binary eksternal tak terverifikasi & tidak ada rahasia/kredensial di Git** | **TERPENUHI** | `0` binary eksternal di Git, `0` credentials di repo; manifest pinned `scripts/sidecar-manifest.json` + gate `scripts/security-verify.ps1` (`npm run check:security`) aktif. |
-| 7 | **2FA (Two-Factor Authentication) akun GitHub maintainer & branch protection pada `main`** | **PERLU VERIFIKASI PEMILIK (Blocker #2)** | Tidak dapat diverifikasi secara lokal dari Git; pemilik wajib memastikan GitHub 2FA aktif dan mengaktifkan *branch protection* / *required status checks* (`ci-windows.yml`) pada branch `main` di pengaturan GitHub. |
+| 7 | **2FA (Two-Factor Authentication) akun GitHub maintainer & branch protection pada `main`** | **PERLU VERIFIKASI PEMILIK (Blocker Tersisa)** | Tidak dapat diverifikasi secara lokal dari Git; pemilik wajib memastikan GitHub 2FA aktif dan mengaktifkan *branch protection* / *required status checks* (`ci-windows.yml`) pada branch `main` di pengaturan GitHub. |
 | 8 | **Kematangan proyek & manfaat publik (evaluasi manual SignPath Foundation)** | **PERLU PENGUATAN (Evaluasi Manual)** | Proyek saat ini dikelola solo maintainer (`@jettt017`) pada tahap RC (`v1.0.0-rc.2`). Ketersediaan dokumentasi flagship (`README.md`), CI hijau publik, dan tata kelola FOSS memperkuat aplikasi, namun keputusan akhir tetap melalui tinjauan manual SignPath Foundation. |
 
 ---
@@ -68,7 +68,7 @@ Skrip `scripts/sign-artifact.ps1` tetap dirancang sebagai *safe no-op* secara de
 
 ## 4. Langkah Konkret Tersisa Sebelum Pengajuan SignPath Foundation
 
-1. **Persetujuan & Penerapan Root `LICENSE`:** Pemilik meninjau [`docs/OPEN_SOURCE_GOVERNANCE.md`](OPEN_SOURCE_GOVERNANCE.md) lalu mempromosikan `docs/drafts/LICENSE.MIT.draft` → `LICENSE` di root repo (serta menambahkan field `license` di `package.json` & `Cargo.toml`).
+1. **~~Persetujuan & Penerapan Root `LICENSE`~~ (SELESAI):** Root [`LICENSE`](../LICENSE) (**MIT License**) dan metadata manifest telah resmi diterapkan dan diselaraskan (`D012`).
 2. **Pengamanan Repositori GitHub:** Pemilik memverifikasi GitHub 2FA aktif dan mengaktifkan *branch protection* + *required CI checks* (`ci-windows.yml`) pada branch `main`.
 3. **Corresponding Source GPLv3 FFmpeg:** Menyiapkan arsip/mirror *Corresponding Source* + `ffmpeg -buildconf` untuk binary FFmpeg yang dibundel sebelum publikasi rilis publik `v1.0.0`.
-4. **Pengajuan Resmi SignPath Foundation:** Setelah poin 1–3 selesai dan dipush ke repositori publik `github.com/jettt017/jettKit`, ajukan pendaftaran ke [SignPath Foundation](https://signpath.org/) dengan melampirkan tautan ke `LICENSE`, `CODE_SIGNING_POLICY.md`, `SECURITY.md`, `PRIVACY.md`, dan workflow `.github/workflows/ci-windows.yml`.
+4. **Pengajuan Resmi SignPath Foundation:** Setelah poin 2–3 selesai, ajukan pendaftaran ke [SignPath Foundation](https://signpath.org/) dengan melampirkan tautan ke `LICENSE`, `CODE_SIGNING_POLICY.md`, `SECURITY.md`, `PRIVACY.md`, dan workflow `.github/workflows/ci-windows.yml`.

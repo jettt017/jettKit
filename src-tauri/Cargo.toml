@@ -3,6 +3,7 @@ name = "jettkit"
 version = "1.0.0-rc.2"
 description = "JettKit local desktop media and file utility"
 authors = ["Gani Abi Saputra Van Sigu (Jettt)"]
+license = "MIT"
 edition = "2021"
 
 [lib]

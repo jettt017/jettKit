@@ -3,7 +3,7 @@
 **Owner & Copyright Holder:** Gani Abi Saputra Van Sigu (`@jettt017`)  
 **Audit Date:** 27 Desember 2026 (WIB)  
 **Target Release Baseline:** `v1.0.0-rc.2` (Windows x64)  
-**License File Status:** **DRAFT ONLY** (`docs/drafts/LICENSE.MIT.draft`) — File `LICENSE` resmi di root repositori **BELUM** dibuat hingga pemilik memberikan persetujuan final atas hasil audit ini.
+**License File Status:** **AKTIF — MIT License** ([`LICENSE`](../LICENSE) di root repositori, `Copyright (c) 2026 Gani Abi Saputra Van Sigu`) — Disetujui resmi oleh pemilik proyek pada 27 Desember 2026 (`D012`).
 
 ---
 
@@ -28,7 +28,7 @@ Audit dilakukan secara empiris langsung terhadap `Cargo.toml`/`Cargo.lock` (via 
 
 | Lapisan / Komponen | Total Dependensi | Distribusi Lisensi Terverifikasi | Temuan Copyleft Kuat (GPL/LGPL/AGPL) | Kompatibilitas dengan MIT |
 | --- | ---: | --- | --- | --- |
-| **Source Code Original JettKit** (React/TS, Rust backend, Hybrid Launcher, NSIS script, website) | Milik sendiri | Kandidat **MIT License** (`Copyright (c) 2026 Gani Abi Saputra Van Sigu`) | Tidak ada | **100% Kompatibel** |
+| **Source Code Original JettKit** (React/TS, Rust backend, Hybrid Launcher, NSIS script, website) | Milik sendiri | **MIT License** (`Copyright (c) 2026 Gani Abi Saputra Van Sigu`, aktif di root `LICENSE`) | Tidak ada | **100% Kompatibel** |
 | **Rust Backend (`src-tauri`, win64)** | `291` crate eksternal | `286` permisif (`MIT`, `Apache-2.0`, `MIT OR Apache-2.0`, `BSD-3-Clause`, `Zlib`, `ISC`, `Unlicense`, `CC0-1.0`, `0BSD`, `Unicode-3.0`, `Apache-2.0 WITH LLVM-exception`) + `5` **MPL-2.0** transitif | **0 crate** GPL/LGPL/AGPL | **Kompatibel** *(lihat catatan MPL-2.0 §2.2)* |
 | **Hybrid Launcher (`installer/hybrid/launcher`, win64)** | `93` crate eksternal | `93` permisif (`MIT`, `Apache-2.0`, `BSD-3-Clause`, `Zlib`, `ISC`, `Unlicense`, `Unicode-3.0`) | **0 crate** GPL/LGPL/AGPL/MPL | **100% Kompatibel** |
 | **npm Root (`package-lock.json`)** | `174` paket | Runtime: `MIT`, `ISC`, `Apache-2.0 OR MIT`; Dev/Build-time: `12` `lightningcss*` (**MPL-2.0**) + `1` `caniuse-lite` (**CC-BY-4.0**) | **0 paket** GPL/LGPL/AGPL | **100% Kompatibel** *(MPL/CC-BY hanya build-time)* |
@@ -93,7 +93,7 @@ Setiap kali pemilik mendistribusikan `JettKit-Setup-*.exe` secara publik (mis. G
 | R1 | **Hilangnya Corresponding Source FFmpeg di Upstream** | **Tinggi (Saat Rilis Publik)** | `BtbN/FFmpeg-Builds` adalah *rolling autobuild*; rilis lama dapat dihapus otomatis, membuat tautan upstream mati dan melanggar GPLv3 Pasal 6(d). | Arsipkan/mirror exact source tarball + build config (`ffmpeg -buildconf`) untuk versi FFmpeg yang dipinned sebelum publikasi rilis `v1.0.0`, atau pindah ke rilis FFmpeg bertag stabil (*tagged release*). |
 | R2 | **Ambiguitas Batas "Aggregate vs Combined Work"** | **Rendah–Sedang** | Beberapa penafsir GPL sangat konservatif mempertanyakan bundling executable GPLv3 dalam satu installer dengan aplikasi non-GPL. | Pertahankan pemisahan mutlak: nol linking (`libav*`/`libsw*`), komunikasi murni CLI/file, pisahkan notice MIT vs GPLv3 secara eksplisit di `NOTICE` dan `THIRD_PARTY_LICENSES.md`, serta cantumkan informasi sumber FFmpeg di setiap rilis. |
 | R3 | **Tidak Adanya Klausul Paten Eksplisit pada MIT** | **Rendah** | Berbeda dengan Apache-2.0 (Pasal 3 Patent Grant), MIT License tidak memiliki klausul lisensi paten dan *patent retaliation* eksplisit. | Dapat diterima untuk proyek utilitas desktop independen; jika pemilik mengutamakan proteksi paten eksplisit, **Apache-2.0** tetap merupakan alternatif yang 100% kompatibel dengan seluruh dependensi saat ini. |
-| R4 | **SignPath Foundation Memerlukan Root `LICENSE` OSI-Approved** | **Sedang (Blocker SignPath)** | Pengajuan SignPath Foundation tidak dapat dilakukan selama root `LICENSE` masih berupa draft. | Setelah pemilik menyetujui audit ini, promosikan `docs/drafts/LICENSE.MIT.draft` → `LICENSE` di root repo dan tambahkan `license = "MIT"` pada `package.json` & `Cargo.toml`. |
+| R4 | **SignPath Foundation Memerlukan Root `LICENSE` OSI-Approved** | **Terselesaikan** | Root `LICENSE` (MIT — OSI-Approved) telah resmi diterapkan dan field `license` telah diselaraskan di seluruh manifest (`package.json`, `website/package.json`, `src-tauri/Cargo.toml`, `installer/hybrid/launcher/Cargo.toml`). | Pertahankan konsistensi teks `LICENSE` dan metadata manifest di setiap rilis. |
 | R5 | **Hygiene Crate Transitif MPL-2.0 (`src-tauri`)** | **Sangat Rendah** | 5 crate transitif (`cssparser`, `selectors`, dll.) berlisensi MPL-2.0. | Jangan memodifikasi kode crate MPL-2.0 secara vendor lokal tanpa membuka perubahan; pertahankan atribusi di `NOTICE`. |
 
 ---
@@ -118,20 +118,20 @@ Setiap kali pemilik mendistribusikan `JettKit-Setup-*.exe` secara publik (mis. G
 
 ---
 
-## 7. Checklist Persetujuan Pemilik Sebelum Menerapkan Root `LICENSE`
+## 7. Checklist Penerapan Root `LICENSE` & Tindak Lanjut Pra-Rilis Publik
 
-> [!IMPORTANT]
-> **BELUM DITERAPKAN:** File `LICENSE` di root repositori sengaja **belum dibuat**. Setelah pemilik meninjau dan menyetujui audit di atas, jalankan langkah berikut pada sesi persetujuan final:
+> [!NOTE]
+> **RESMI DITERAPKAN (`D012`):** Pemilik proyek telah menyetujui penerapan **MIT License** pada 27 Desember 2026. Root [`LICENSE`](../LICENSE) aktif dan seluruh manifest telah mencantumkan `MIT`.
 
-- [ ] Pemilik menyetujui pemilihan **MIT License** (atau memilih alternatif Apache-2.0 / GPL-3.0).
-- [ ] Salin `docs/drafts/LICENSE.MIT.draft` menjadi `LICENSE` di root repositori (dan perbarui `NOTICE` serta `README.md` untuk menghapus label *draft*).
-- [ ] Tambahkan field `"license": "MIT"` pada `package.json`, `website/package.json`, `src-tauri/Cargo.toml`, dan `installer/hybrid/launcher/Cargo.toml`.
+- [x] Pemilik menyetujui pemilihan **MIT License** (`Copyright (c) 2026 Gani Abi Saputra Van Sigu`).
+- [x] Promosikan `docs/drafts/LICENSE.MIT.draft` menjadi `LICENSE` di root repositori (hapus draft) dan perbarui `NOTICE`, `README.md`, `CONTRIBUTING.md`, serta dokumen tata kelola untuk menghapus label *draft*.
+- [x] Tambahkan field `"license": "MIT"` / `license = "MIT"` pada `package.json`, `website/package.json`, `src-tauri/Cargo.toml`, dan `installer/hybrid/launcher/Cargo.toml`.
 - [ ] Siapkan arsip/mirror *Corresponding Source* FFmpeg GPLv3 (`N-130772-g8f210b5753-20261225` atau rilis FFmpeg final pilihan) sebelum publikasi GitHub Release `v1.0.0`.
 - [ ] Aktifkan GitHub 2FA & *branch protection* pada `main`, lalu lanjutkan pengajuan **SignPath Foundation** sesuai `docs/SIGNPATH_READINESS.md`.
 
 ---
 
-## 8. Lampiran: Draft Teks Lisensi (`docs/drafts/LICENSE.MIT.draft`)
+## 8. Lampiran: Salinan Teks Lisensi Aktif ([`LICENSE`](../LICENSE))
 
 ```text
 MIT License

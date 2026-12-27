@@ -2,6 +2,7 @@
   "name": "jettkit",
   "private": true,
   "version": "1.0.0-rc.2",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",

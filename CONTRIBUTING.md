@@ -91,6 +91,6 @@ npm run check:security
 
 ## Licensing of Contributions
 
-JettKit's open-source licensing model is currently finalized in draft form (`docs/drafts/LICENSE.MIT.draft` — MIT License candidate) pending final repository owner approval as documented in [docs/OPEN_SOURCE_GOVERNANCE.md](docs/OPEN_SOURCE_GOVERNANCE.md).
+Original JettKit source code is licensed under the **[MIT License](LICENSE)** (see [docs/OPEN_SOURCE_GOVERNANCE.md](docs/OPEN_SOURCE_GOVERNANCE.md) for the full dependency and third-party sidecar compliance audit).
 
-Once the root `LICENSE` file is officially adopted, all contributions submitted to this repository will be licensed under the repository's adopted open-source license without additional terms or conditions.
+All contributions submitted to this repository are licensed under the MIT License without additional terms or conditions.
