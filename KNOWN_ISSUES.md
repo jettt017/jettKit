@@ -6,10 +6,14 @@ Dokumen ini mencatat seluruh keterbatasan yang diketahui, pengujian yang masih b
 
 ## 1. Distribusi & Keamanan Windows
 
-1. **Installer Belum Ditandatangani (Unsigned Internal RC)**
-   - **Dampak:** Windows Defender SmartScreen dapat menampilkan peringatan *"Windows protected your PC"* saat menjalankan `JettKit-Setup-1.0.0-rc.2-x64.exe` di perangkat baru.
+1. **Installer Belum Ditandatangani (Unsigned Pre-release `v1.0.0-rc.2`)**
+   - **Dampak:** Windows Defender SmartScreen dapat menampilkan peringatan *"Windows protected your PC"* saat menjalankan `JettKit-Setup-1.0.0-rc.2-x64.exe` di perangkat baru (berlaku untuk Published GitHub Pre-release maupun artefak verifikasi CI).
    - **Rencana:** Terapkan sertifikat Code Signing Authenticode sebelum rilis publik `v1.0.0`.
-   - **Workaround Internal:** Verifikasi checksum SHA-256 terlebih dahulu (lihat [docs/INSTALLATION.md](docs/INSTALLATION.md)), lalu klik *More info* → *Run anyway*.
+   - **Workaround:** Verifikasi checksum SHA-256 terlebih dahulu (lihat [docs/INSTALLATION.md](docs/INSTALLATION.md)), lalu klik *More info* → *Run anyway*.
+
+2. **Perbedaan Checksum antara Published Pre-release RC.2 vs Artefak CI RC.2**
+   - **Perilaku:** Installer publik di Website & GitHub Pre-release `v1.0.0-rc.2` (`82,98 MiB`, SHA-256 `4f6142f9d0e6b6e1a18244eec670e9b6aa479249b744effb57f39ea820a5afb4`) dibuat sebelum perbaikan dependensi & hardening Fase 7.6, sehingga berbeda hash dengan artefak verifikasi GitHub Actions CI Run `#52123609822` (`83,25 MiB`, SHA-256 `eab19932be58e31f1099447695630072f853ea21ffd20a140dc9a03dac41fdc4`). Published RC.2 sengaja tidak diganti di tengah versi yang sama.
+   - **Rencana (`v1.0.0-rc.3`):** Mulai `v1.0.0-rc.3`, satu artefak build bersih CI akan dijadikan satu-satunya sumber kanonis untuk GitHub Release dan Website (lihat [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md)).
 
 ---
 

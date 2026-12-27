@@ -72,10 +72,12 @@ export function SecuritySection() {
             <div>
               <h3>Verify installer SHA-256</h3>
               <p>
-                Every installer release publishes its SHA-256 digest. Compare
-                the hash of <code>{RELEASE_METADATA.installerFileName}</code> (
+                Every published release includes its SHA-256 digest. Compare the
+                hash of the published GitHub Pre-release{' '}
+                <code>{RELEASE_METADATA.installerFileName}</code> (
                 {RELEASE_METADATA.installerSizeMiB}) on your PC before running
-                setup.
+                setup (intermediate GitHub Actions CI build artifacts are
+                tracked separately in our security audit).
               </p>
             </div>
             <span className="security-chip">Official checksum</span>

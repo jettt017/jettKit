@@ -10,11 +10,12 @@
 
 | Atribut | Nilai Aktual Terverifikasi |
 | --- | --- |
-| **Versi RC** | `v1.0.0-rc.2` (Internal Release Candidate, tanpa tag `v1.0.0` & tanpa public GitHub Release) |
-| **Path Installer RC** | `D:\jettKit\installer\hybrid\dist\JettKit-Setup-1.0.0-rc.2-x64.exe` |
+| **Versi RC** | `v1.0.0-rc.2` (Published GitHub Pre-release untuk pengujian; tanpa tag `v1.0.0` final & tanpa public release `v1.0.0`) |
+| **Path Installer RC** | `D:\jettKit\installer\hybrid\dist\JettKit-Setup-1.0.0-rc.2-x64.exe` *(Published GitHub Pre-release & Website)* |
 | **Ukuran Installer** | `82,98 MiB` (`87.015.031` bytes, kompresi LZMA 34,7%) |
 | **Installer SHA-256** | `4f6142f9d0e6b6e1a18244eec670e9b6aa479249b744effb57f39ea820a5afb4` |
 | **Embedded NSIS Engine SHA-256** | `32828055e548a33c6c9fdef9f571b59a3ec5750fd00d3089343d07f8826ae0dd` |
+| **Artefak CI RC.2 Terpisah** | GitHub Actions Run `#52123609822` (`83,25 MiB`, SHA-256 `eab19932be58e31f1099447695630072f853ea21ffd20a140dc9a03dac41fdc4`) — build verifikasi CI `windows-latest` pasca-hardening 7.6, **tidak** menggantikan Published Pre-release `v1.0.0-rc.2` (lihat [docs/SECURITY_AUDIT.md](SECURITY_AUDIT.md)) |
 | **Installed Size** | `234,11 MiB` (`16` file termasuk `jettkit.exe`, `Uninstall.exe`, `THIRD_PARTY_LICENSES.md`, `licenses\LICENSE.GPLv3`, `bin\*`) |
 | **Status Code Signing** | Unsigned (Internal RC) |
 | **Binary di Git** | `0` file `.exe`/`.dll` di-commit ke repositori Git |

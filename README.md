@@ -18,7 +18,7 @@ A fast, local-first, privacy-focused desktop media & document utility for **Wind
 ---
 
 > [!NOTE]
-> **Release Status (`v1.0.0-rc.2` — Internal Release Candidate, Feature Freeze):** JettKit has not yet published a final `v1.0.0` public release. Current RC installers are **unsigned** (Windows SmartScreen may display a warning until Authenticode code signing is enabled). Original JettKit source code is licensed under the **[MIT License](LICENSE)** (see [docs/OPEN_SOURCE_GOVERNANCE.md](docs/OPEN_SOURCE_GOVERNANCE.md) for the full dependency & bundled sidecar license audit).
+> **Release Status (`v1.0.0-rc.2` — Pre-release Testing, Feature Freeze):** JettKit has not yet published a final `v1.0.0` public release. The published GitHub Pre-release installer (`v1.0.0-rc.2`, `82.98 MiB`, SHA-256 `4f6142f9d0e6b6e1a18244eec670e9b6aa479249b744effb57f39ea820a5afb4`) and subsequent GitHub Actions CI verification builds (e.g., Run `#52123609822`, `83.25 MiB`, SHA-256 `eab19932be58e31f1099447695630072f853ea21ffd20a140dc9a03dac41fdc4`) are currently **unsigned** (no Authenticode digital signature yet; Windows SmartScreen may display a warning). Original JettKit source code is licensed under the **[MIT License](LICENSE)** (see [docs/OPEN_SOURCE_GOVERNANCE.md](docs/OPEN_SOURCE_GOVERNANCE.md) for the full dependency & bundled sidecar license audit).
 
 ---
 

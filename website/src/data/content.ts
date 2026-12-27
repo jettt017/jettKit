@@ -111,7 +111,7 @@ export const FAQ_ITEMS: readonly FaqItem[] = [
   {
     question: 'Can I download JettKit today?',
     answer:
-      'JettKit is in internal testing. The Windows installer will be available here after release checks are complete.',
+      'Yes — the unsigned v1.0.0-rc.2 pre-release installer for Windows 10/11 (64-bit) is available to download here via GitHub Releases for testing. Always verify the published SHA-256 checksum before running setup; the final signed v1.0.0 release is still pending full release checks.',
   },
   {
     question: 'Does it work offline?',

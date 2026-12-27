@@ -110,3 +110,98 @@
 - **`JettKit-Setup-1.0.0-rc.2-x64.exe`:** `83.25 MiB` | SHA-256: `eab19932be58e31f1099447695630072f853ea21ffd20a140dc9a03dac41fdc4` (Defender: **CLEAN**)
 - **`JettKit-Engine.exe` (tertanam):** SHA-256: `1e6aaa81d4b883128e804f3263d180509ffbc3353bde2aced453c297b91bde7c`
 - **`jettkit.exe`:** `16.93 MiB` | SHA-256: `93864baa2aad4c5a967c5a41a39b380d03eb6445d7e0ab5671b5a813b22672b8` (Defender: **CLEAN**)
+
+---
+
+## 7. Audit & Pengerasan Keamanan GitHub Actions (`.github/workflows/ci-windows.yml`)
+
+Audit lanjutan (Fase 7.7.1 Bagian 2) dilakukan terhadap satu-satunya workflow aktif di repositori (`.github/workflows/ci-windows.yml`).
+
+### 7.1 Kontrol Keamanan yang Diterapkan
+
+| Kontrol Keamanan | Status | Detail Implementasi |
+| --- | --- | --- |
+| **Least-Privilege Permissions** | **PASSED (Diperketat)** | Top-level `permissions: { contents: read }` ditambah deklarasi eksplisit `permissions: { contents: read }` di **seluruh 4 job** (`frontend-and-audit`, `rust-security-audit`, `rust-test-and-clippy`, `build-installer-and-scan`). Seluruh `actions/checkout` memakai `persist-credentials: false`. |
+| **Pinning Full Commit SHA (7/7 Actions)** | **PASSED (Diperketat)** | Seluruh third-party GitHub Actions di-pin ke full 40-char commit SHA dengan komentar versi agar mudah dibaca (lihat tabel di bawah). |
+| **Isolasi Fork Pull Request** | **PASSED (Diperketat)** | Build installer pada event `pull_request` dipisahkan ke step terisolasi (`if: github.event_name == 'pull_request'`) tanpa env `secrets.*` sama sekali. Step build dengan secrets dan step `Optional SignPath Foundation Signing` hanya berjalan pada `if: github.event_name != 'pull_request' && github.repository == 'jettt017/jettKit'`. |
+| **Pencegahan Script Injection** | **PASSED** | `0` interpolasi `${{ github.event.* }}` (judul PR, nama branch, pesan commit, body, dsb.) di dalam blok `run:` shell script. |
+| **Artifact Retention Days** | **PASSED** | `frontend-dist` (`retention-days: 1`) dan `jettkit-windows-x64-installer` (`retention-days: 14`, `if-no-files-found: error`). |
+| **Fail-Closed Checksum & Defender Gate** | **PASSED (Diperketat)** | `scripts/fetch-sidecars.ps1` + `scripts/security-verify.ps1 -RequireSidecars` menggagalkan build langsung pada mismatch SHA-256 11/11 sidecar tanpa bypass; step `Verify & generate SHA-256 checksums` juga memverifikasi kecocokan `payload.sha256` & `JettKit-Setup-*.exe.sha256` (fail-closed); Microsoft Defender (`-RequireDefender`, `MpCmdRun.exe -Scan -ScanType 3`) tidak pernah dinonaktifkan. |
+
+### 7.2 Daftar Third-Party Actions Pinned ke Full Commit SHA
+
+| Action | Ref Asal | Full Commit SHA Terverifikasi |
+| --- | --- | --- |
+| `actions/checkout` | `v4` | `11d5960a326750d5838078e36cf38b85af677262` |
+| `actions/setup-node` | `v4` | `49933ea5288caeca8642d1e84afbd3f7d6820020` |
+| `actions/upload-artifact` | `v4` | `ea165f8d65b6e75b540449e92b4886f43607fa02` |
+| `actions/download-artifact` | `v4` | `d3f86a106a0bac45b974a628896c90dbdf5c8093` |
+| `taiki-e/install-action` | `cargo-audit` | `06c1a4e3e46be9c062e26aedf7573d8775c3eef9` |
+| `dtolnay/rust-toolchain` | `stable` | `e3de266d830a87de7ef0d2a8fd0427848d6e58f1` |
+| `Swatinem/rust-cache` | `v2` (annotated tag dereferenced) | `d1527c8f67ef9af357290475d4af4b0fab8f12e0` |
+
+### 7.3 Evaluasi Objektif: GitHub Artifact Attestations (`actions/attest-build-provenance`) & SBOM Gratis
+
+Evaluasi ini disusun secara objektif tanpa mengubah izin workflow aktif saat ini:
+
+1. **GitHub Artifact Attestations (`actions/attest-build-provenance`)**
+   - **Biaya & Mekanisme:** Gratis untuk repositori publik; menerbitkan bukti kriptografis SLSA Build Level 2 berbasis Sigstore/OIDC yang mengikat `JettKit-Setup-*.exe` ke commit SHA dan run workflow GitHub Actions tertentu (dapat diverifikasi pengguna lewat `gh attestation verify`).
+   - **Kebutuhan Izin & Risiko:** Memerlukan tambahan `id-token: write` dan `attestations: write` pada job rilis/build. Demi menjaga isolasi fork PR dan prinsip *least privilege*, izin ini sebaiknya **tidak** diberikan pada job PR, melainkan ditempatkan di job terpisah atau workflow rilis khusus (`push` ke `main`/tag pada `jettt017/jettKit`).
+   - **Batasan Penting:** Artifact Attestation membuktikan *provenance* build GitHub, tetapi **tidak menggantikan** sertifikat Windows Authenticode untuk menghilangkan peringatan Windows SmartScreen.
+   - **Rekomendasi:** Adopsi pada rilis `v1.0.0-rc.3` / `v1.0.0` (job trusted-only, dipin ke full commit SHA) sebagai pelengkap SHA-256 dan Authenticode.
+
+2. **SBOM (Software Bill of Materials) Gratis**
+   - **Opsi A — GitHub Dependency Graph SBOM:** Ekspor SPDX gratis via `gh api repos/jettt017/jettKit/dependency-graph/sbom` (saat ini belum aktif di repositori — HTTP 404; memerlukan aktivasi *Dependency Graph* di GitHub Settings).
+   - **Opsi B — CI CycloneDX/SPDX Artifact:** Menghasilkan SBOM CycloneDX/SPDX dari `Cargo.lock` dan `package-lock.json` (`npm sbom` + `cargo-cyclonedx` atau `anchore/sbom-action` ter-pin SHA) lalu mengunggahnya bersama `CI-SHA256SUMS.txt` tanpa tambahan izin write.
+   - **Rekomendasi:** Aktifkan *Dependency Graph* + *Dependabot alerts* di repositori publik (gratis), dan pertimbangkan lampiran SBOM CycloneDX/SPDX otomatis pada rilis `v1.0.0-rc.3`.
+
+---
+
+## 8. Verifikasi Keamanan Repositori (`jettt017/jettKit` — Read-Only GitHub API)
+
+Seluruh pemeriksaan dilakukan secara **read-only** via `gh repo view` dan `gh api` pada 27 Desember 2026 tanpa mengubah konfigurasi akun maupun repositori.
+
+| Kontrol Repositori | Status Verifikasi | Bukti Aktual GitHub API |
+| --- | --- | --- |
+| **Visibility & Default Branch** | **PASSED** | `visibility: PUBLIC` (`private: false`, `allow_forking: true`), `defaultBranchRef: main`. |
+| **Active Rulesets (`main`)** | **PASSED** | Ruleset ID `30635293` (`"Protect Main Branch"`, target `branch`, `enforcement: active`, `include: ["~DEFAULT_BRANCH"]`, `bypass_actors: []`, `current_user_can_bypass: never`). *(Classic `branches/main/protection` HTTP 404 — normal karena proteksi memakai Rulesets.)* |
+| **Restrict Deletions** | **PASSED** | Aktif pada Ruleset `30635293` (`{"type":"deletion"}`). |
+| **Block Force Pushes** | **PASSED** | Aktif pada Ruleset `30635293` (`{"type":"non_fast_forward"}`). |
+| **GitHub Actions Default Permissions** | **PASSED** | `enabled: true`, `default_workflow_permissions: "read"`, `can_approve_pull_request_reviews: false`. (`allowed_actions: "all"`, `sha_pinning_required: false`.) |
+| **Actions Secrets & Variables** | **PASSED** | `0` secrets, `0` variables (`total_count: 0`) — tidak ada kredensial signing tersimpan di repo saat ini. |
+| **Security Policy (`SECURITY.md`)** | **PASSED** | Terdeteksi aktif di `https://github.com/jettt017/jettKit/security/policy`. |
+| **Secret Scanning & Push Protection** | **PASSED** | `secret_scanning: enabled`, `secret_scanning_push_protection: enabled` (`non_provider_patterns` & `validity_checks`: `disabled`). |
+| **Dependency Graph (SBOM API)** | **NOT ENABLED (Verified via API)** | `GET /repos/jettt017/jettKit/dependency-graph/sbom` mengembalikan `HTTP 404 Not Found`. |
+| **Dependabot Alerts & Security Updates** | **NOT ENABLED (Verified via API)** | `GET /vulnerability-alerts` `HTTP 404`; `dependabot_security_updates: disabled`; `automated-security-fixes: {"enabled": false, "paused": false}`. |
+| **Account 2FA (Pemilik Akun)** | **OWNER CONFIRMED / NOT INDEPENDENTLY VERIFIED** | API repositori personal GitHub tidak mengekspos status 2FA akun individu secara publik; verifikasi independen tidak tersedia melalui endpoint repo. |
+
+---
+
+## 9. Audit Konsistensi Metadata Rilis & Website (`Published RC.2` vs `CI RC.2`)
+
+Verifikasi silang dilakukan antara aset publik GitHub Pre-release `v1.0.0-rc.2` (`gh release view v1.0.0-rc.2 -R jettt017/jettKit`), `website/src/data/release.ts`, seluruh dokumentasi rilis, dan artefak build CI Run `#52123609822`.
+
+### 9.1 Perbandingan Eksplisit Published RC.2 vs GitHub Actions CI RC.2
+
+| Atribut | Published GitHub Pre-release `v1.0.0-rc.2` (Website & GitHub Releases) | Previous GitHub Actions CI `v1.0.0-rc.2` Build (Run `#52123609822`) |
+| --- | --- | --- |
+| **URL / Sumber** | [`releases/tag/v1.0.0-rc.2`](https://github.com/jettt017/jettKit/releases/tag/v1.0.0-rc.2) (published `2026-12-26T11:39:56Z`) | [`actions/runs/52123609822`](https://github.com/jettt017/jettKit/actions/runs/52123609822) (commit `d25f7b6`, Artifact ID `17982821325`) |
+| **Nama File** | `JettKit-Setup-1.0.0-rc.2-x64.exe` | `JettKit-Setup-1.0.0-rc.2-x64.exe` |
+| **Ukuran Aktual** | **`82.98 MiB`** (`87,015,031` bytes) | **`83.25 MiB`** |
+| **SHA-256 Aktual** | `4f6142f9d0e6b6e1a18244eec670e9b6aa479249b744effb57f39ea820a5afb4` | `eab19932be58e31f1099447695630072f853ea21ffd20a140dc9a03dac41fdc4` |
+| **Verifikasi `.sha256` Publik** | `JettKit-Setup-1.0.0-rc.2-x64.exe.sha256` (`99` bytes) cocok 100% | `CI-SHA256SUMS.txt` dalam artifact CI (retensi 14 hari) |
+| **Status Distribusi** | **File publik yang diunduh pengguna dari Website & GitHub Releases** | **Artefak verifikasi CI internal** (mencakup bump `rusqlite 0.44` / `lopdf 0.48` & hardening 7.6; tidak menggantikan Published RC.2) |
+| **Digital Signature** | **Unsigned** (tidak ada klaim Authenticode) | **Unsigned** (`[SIGNPATH SKIPPED - UNSIGNED]`) |
+
+### 9.2 Hasil Audit Konsistensi Lintas Dokumen & Website
+
+- **`website/src/data/release.ts` & `SecuritySection.tsx` & `ReleaseDialog.tsx`:** **PASSED** — URL unduhan (`https://github.com/jettt017/jettKit/releases/download/v1.0.0-rc.2/JettKit-Setup-1.0.0-rc.2-x64.exe`), ukuran (`82.98 MiB`), dan SHA-256 (`4f6142f9...`) cocok **100%** dengan aset publik GitHub Pre-release `v1.0.0-rc.2`. Tidak ada klaim digital signature palsu.
+- **`website/src/data/content.ts` (FAQ):** Ditemukan & diperbaiki 1 teks usang pada FAQ *"Can I download JettKit today?"* yang sebelumnya masih menyatakan installer belum tersedia, diselaraskan menjadi deskripsi akurat pre-release `v1.0.0-rc.2` (unsigned) yang dapat diunduh sambil menunggu rilis final `v1.0.0`.
+- **`README.md`, `docs/INSTALLATION.md`, `docs/TROUBLESHOOTING.md`, `docs/RELEASE_CHECKLIST.md`, `KNOWN_ISSUES.md`:** Seluruhnya diaudit dan diselaraskan sehingga perbedaan antara **Published Pre-release RC.2** (`82.98 MiB`, `4f6142f9...`) dan **CI RC.2 Build** (`83.25 MiB`, `eab19932...`) eksplisit 100%, tidak ada klaim digital signature yang belum tersedia, dan `npm run check:release-metadata` lulus penuh.
+
+### 9.3 Rekomendasi Distribusi untuk `v1.0.0-rc.3` Berikutnya
+
+1. **Satu Sumber Artefak Kanonis (CI-Only Release):** Terbitkan `v1.0.0-rc.3` langsung dari artefak build bersih GitHub Actions `windows-latest` (setelah lulus `npm audit`, `cargo audit`, strict 11/11 sidecar SHA-256, `cargo test`, dan Microsoft Defender scan) agar **tidak pernah lagi** ada dua hash berbeda antara build lokal dan build CI untuk versi yang sama.
+2. **Sertakan Bundel Bukti Integritas di GitHub Release:** Unggah `JettKit-Setup-1.0.0-rc.3-x64.exe`, `JettKit-Setup-1.0.0-rc.3-x64.exe.sha256`, `CI-SHA256SUMS.txt`, serta (jika diaktifkan) GitHub Artifact Attestation (`actions/attest-build-provenance`) dan SBOM.
+3. **Sinkronisasi Otomatis Website & Dokumen:** Perbarui `version.json`, `website/src/data/release.ts`, dan dokumen rilis memakai hash kanonis dari artefak CI `v1.0.0-rc.3`, lalu validasi dengan `npm run check:version` dan `npm run check:release-metadata` sebelum menandai rilis publik.
+4. **Kepatuhan GPLv3 & Code Signing:** Lampirkan tautan arsip/mirror *Corresponding Source* FFmpeg GPLv3 pada catatan rilis, dan aktifkan Authenticode/SignPath hanya setelah persetujuan resmi tanpa mengubah kebijakan isolasi fork PR.

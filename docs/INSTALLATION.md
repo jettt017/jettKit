@@ -24,11 +24,14 @@ Atau menggunakan `certutil`:
 certutil -hashfile JettKit-Setup-1.0.0-rc.2-x64.exe SHA256
 ```
 
-**Checksum Resmi `v1.0.0-rc.2`:**
+**Checksum Resmi Published GitHub Pre-release `v1.0.0-rc.2` (Website & GitHub Releases):**
 
 - **File:** `JettKit-Setup-1.0.0-rc.2-x64.exe`
 - **Ukuran:** `87.015.031` bytes (`82,98 MiB`)
 - **SHA-256:** `4f6142f9d0e6b6e1a18244eec670e9b6aa479249b744effb57f39ea820a5afb4`
+
+> [!NOTE]
+> Checksum di atas adalah milik installer **Published Pre-release `v1.0.0-rc.2`** yang diunduh dari Website dan GitHub Releases. Artefak build verifikasi GitHub Actions CI berikutnya pada `main` (mis. Run `#52123609822`, `83,25 MiB`, SHA-256 `eab19932be58e31f1099447695630072f853ea21ffd20a140dc9a03dac41fdc4`) adalah build CI internal yang berbeda dan tidak menggantikan file publik `v1.0.0-rc.2` (lihat [docs/SECURITY_AUDIT.md](SECURITY_AUDIT.md)).
 
 > [!WARNING]
 > Jangan jalankan installer jika checksum tidak cocok.

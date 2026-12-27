@@ -7,9 +7,9 @@ Dokumen ini merangkum gejala umum yang mungkin ditemui pada Windows 10/11 x64 be
 ## 1. Windows SmartScreen Memblokir Installer
 
 - **Gejala:** Muncul dialog *"Windows protected your PC"* saat menjalankan `JettKit-Setup-1.0.0-rc.2-x64.exe`.
-- **Penyebab:** Build `v1.0.0-rc.2` adalah **Internal Release Candidate** yang belum ditandatangani dengan sertifikat Code Signing Authenticode.
+- **Penyebab:** Build `v1.0.0-rc.2` (baik Published GitHub Pre-release `82,98 MiB` maupun artefak verifikasi GitHub Actions CI `83,25 MiB`) belum ditandatangani dengan sertifikat Code Signing Authenticode.
 - **Solusi:**
-  1. Verifikasi SHA-256 file installer sesuai [docs/INSTALLATION.md](INSTALLATION.md).
+  1. Verifikasi SHA-256 file installer yang Anda unduh sesuai [docs/INSTALLATION.md](INSTALLATION.md) (untuk Published Pre-release: `4f6142f9d0e6b6e1a18244eec670e9b6aa479249b744effb57f39ea820a5afb4`; untuk artefak CI Run `#52123609822`: lihat [docs/SECURITY_AUDIT.md](SECURITY_AUDIT.md)).
   2. Jika cocok, klik **More info** → **Run anyway**.
 
 ---

@@ -23,12 +23,16 @@ jobs:
   frontend-and-audit:
     name: Frontend Build, Version Check & npm Audit
     runs-on: windows-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
@@ -71,7 +75,7 @@ jobs:
           }
 
       - name: Upload built frontend dist
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: frontend-dist
           path: dist/
@@ -80,12 +84,16 @@ jobs:
   rust-security-audit:
     name: Rust Dependency Security Audit (cargo-audit)
     runs-on: windows-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Install cargo-audit
-        uses: taiki-e/install-action@cargo-audit
+        uses: taiki-e/install-action@06c1a4e3e46be9c062e26aedf7573d8775c3eef9 # cargo-audit
 
       - name: Run cargo audit (src-tauri & installer/hybrid/launcher)
         shell: pwsh
@@ -102,23 +110,27 @@ jobs:
     name: Rust Regression Tests & Clippy
     runs-on: windows-latest
     needs: frontend-and-audit
+    permissions:
+      contents: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Download built frontend dist
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: frontend-dist
           path: dist/
 
       - name: Setup Rust stable + clippy
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: clippy
 
       - name: Cache Rust build artifacts
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: |
             src-tauri
@@ -160,12 +172,16 @@ jobs:
       - frontend-and-audit
       - rust-security-audit
       - rust-test-and-clippy
+    permissions:
+      contents: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
@@ -174,16 +190,16 @@ jobs:
             website/package-lock.json
 
       - name: Download built frontend dist
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: frontend-dist
           path: dist/
 
       - name: Setup Rust stable
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
       - name: Cache Rust build artifacts
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: |
             src-tauri
@@ -212,7 +228,15 @@ jobs:
       - name: Build Tauri release binary (--features custom-protocol)
         run: cargo build --manifest-path src-tauri/Cargo.toml --release --features custom-protocol
 
-      - name: Build Hybrid NSIS Installer (JettKit-Setup-1.0.0-rc.2-x64.exe)
+      - name: Build Hybrid NSIS Installer (Pull Request — Isolated, Unsigned, No Signing Secrets)
+        if: github.event_name == 'pull_request'
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File scripts/build-hybrid-installer.ps1 -SkipAppBuild
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build Hybrid NSIS Installer (Trusted Main/Dispatch)
+        if: github.event_name != 'pull_request' && github.repository == 'jettt017/jettKit'
         shell: pwsh
         env:
           SIGNPATH_EXTERNAL_SIGNING: ${{ secrets.SIGNPATH_API_TOKEN != '' && 'true' || 'false' }}
@@ -223,7 +247,8 @@ jobs:
           powershell -ExecutionPolicy Bypass -File scripts/build-hybrid-installer.ps1 -SkipAppBuild
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Optional SignPath Foundation Signing (Safe No-Op Without Secrets)
+      - name: Optional SignPath Foundation Signing (Trusted Main/Dispatch Only, Safe No-Op Without Secrets)
+        if: github.event_name != 'pull_request' && github.repository == 'jettt017/jettKit'
         shell: pwsh
         env:
           SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -255,7 +280,7 @@ jobs:
             -SkipCargoAudit
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Generate SHA-256 checksums for CI artifacts
+      - name: Verify & generate SHA-256 checksums for CI artifacts
         shell: pwsh
         run: |
           $ver = (Get-Content version.json -Raw -Encoding UTF8 | ConvertFrom-Json).semver
@@ -271,6 +296,18 @@ jobs:
           $installerSizeMiB = [math]::Round((Get-Item $installerPath).Length / 1MB, 2)
           $appSizeMiB = [math]::Round((Get-Item $appExePath).Length / 1MB, 2)
 
+          $expectedLine = "$installerHash  $installerName"
+          foreach ($manifestName in @('payload.sha256', "$installerName.sha256")) {
+            $manifestPath = Join-Path 'installer\hybrid\dist' $manifestName
+            if (-not (Test-Path $manifestPath)) {
+              throw "Missing required checksum manifest: $manifestPath"
+            }
+            $actualLine = (Get-Content -Path $manifestPath -Raw -Encoding UTF8).Trim()
+            if ($actualLine -ne $expectedLine) {
+              throw "Checksum mismatch in $manifestName`: '$actualLine' != '$expectedLine'"
+            }
+          }
+
           $sums = @(
             "$installerHash  $installerName",
             "$appHash  jettkit.exe"
@@ -283,7 +320,7 @@ jobs:
           Write-Host "  jettkit.exe    : $appSizeMiB MiB | SHA-256: $appHash"
 
       - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: jettkit-windows-x64-installer
           path: |
