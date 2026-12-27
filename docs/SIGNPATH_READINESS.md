@@ -44,7 +44,7 @@ SignPath Foundation menyediakan layanan **Authenticode Code Signing gratis** khu
 | --- | --- | --- | --- |
 | 1 | **Repositori publik dengan lisensi OSI-approved (`LICENSE` di root)** | **BELUM TERPENUHI** | Belum ada file `LICENSE` di root repo (menunggu keputusan pemilik: MIT vs Apache-2.0 vs GPL-3.0). |
 | 2 | **Kebijakan Code Signing publik (mis. `CODE_SIGNING_POLICY.md` atau bagian di `SECURITY.md` / `README.md`)** | **BELUM TERPENUHI** | Wajib menyatakan ruang lingkup penandatanganan, siapa *approver*, bahwa hanya rilis resmi dari CI yang ditandatangani, dan kebijakan privasi ("This program will not transfer any information to other networked systems unless specifically requested by the user" — atau pengecualian eksplisit untuk fitur Downloader). |
-| 3 | **Build 100% dari CI publik yang dapat diaudit (GitHub Actions)** | **DALAM PROSES (Bagian 2)** | Workflow GitHub Actions build + security gate akan dibangun & diverifikasi pada Phase 7.6 Bagian 2. |
+| 3 | **Build 100% dari CI publik yang dapat diaudit (GitHub Actions)** | **TERPENUHI (Terverifikasi CI)** | Workflow `.github/workflows/ci-windows.yml` lulus hijau 4/4 job pada runner publik `windows-latest` (Run [`#52123609822`](https://github.com/jettt017/jettKit/actions/runs/52123609822), commit `d25f7b6`): `npm audit`, `cargo audit` (`0` vuln), strict SHA-256 11/11 sidecar, `cargo clippy` & `cargo test`, build Tauri + Hybrid NSIS Installer (`JettKit-Setup-1.0.0-rc.2-x64.exe`), Microsoft Defender clean, upload artifact (`17982821325`), dan step SignPath safe no-op (`[SIGNPATH SKIPPED - UNSIGNED]`, `0` credentials). |
 | 4 | **Tidak ada binary eksternal tak terverifikasi di Git; seluruh sidecar diverifikasi provenance & SHA-256** | **TERPENUHI (Siap)** | `0` binary di Git; manifest pinned `scripts/sidecar-manifest.json` + gate `scripts/security-verify.ps1` sudah aktif. |
 | 5 | **Tidak ada rahasia/kredensial di repositori** | **TERPENUHI** | `0` credentials di repo; `scripts/sign-artifact.ps1` hanya membaca env/CI secrets. |
 | 6 | **Kebijakan privasi jelas & sesuai perilaku aktual aplikasi** | **TERPENUHI** | `PRIVACY.md` + section Security & Trust pada `website/` secara transparan menjelaskan mode lokal vs Downloader publik. |
@@ -73,7 +73,7 @@ Skrip `scripts/sign-artifact.ps1` sudah dirancang agar **siap pakai tanpa mengub
 ## 4. Langkah Konkret Menuju Pengajuan SignPath Foundation
 
 1. Pemilik memutuskan dan menerapkan file `LICENSE` (OSI-approved: Apache-2.0, MIT, atau GPL-3.0).
-2. Aktifkan GitHub Actions CI/CD publik dengan provenance gate, `npm audit`, `cargo audit`, dan Microsoft Defender scan (Phase 7.6 Bagian 2).
+2. ~~Aktifkan GitHub Actions CI/CD publik dengan provenance gate, `npm audit`, `cargo audit`, dan Microsoft Defender scan (Phase 7.6 Bagian 2).~~ **SELESAI** — terverifikasi lulus hijau pada Run [`#52123609822`](https://github.com/jettt017/jettKit/actions/runs/52123609822).
 3. Tambahkan kebijakan keamanan & code signing (`SECURITY.md`) serta aktifkan 2FA + *branch protection* pada branch `main`.
 4. Siapkan halaman rilis publik `v1.0.0` dengan *Corresponding Source* / *Written Source Offer* GPLv3 untuk FFmpeg.
 5. Ajukan pendaftaran ke **SignPath Foundation** setelah syarat 1–4 terpenuhi, lalu hubungkan workflow release ke `signpath/github-action-submit-signing-request`.

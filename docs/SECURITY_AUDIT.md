@@ -17,9 +17,9 @@
 | **Hybrid Installer Launcher & NSIS** | **PASSED (Diperketat)** | Ditemukan & diperbaiki 4 pengerasan pada `installer/hybrid/launcher/src/main.rs`: direktori temp unik non-prediktif (`create_secure_temp_dir`) + `create_new(true)` saat ekstrak engine, kewajiban `payload.sha256` pada fallback side-by-side (fail-closed), path absolut `%SystemRoot%\System32\reg.exe`, dan penggunaan path tervalidasi yang di-trim. UI offline lulus audit `0` URL remote, CSP `default-src 'none'`, `0` simulated timer. |
 | **SQLite Storage (`rusqlite`)** | **PASSED** | Seluruh query menggunakan *parameterized queries* (`params![...]`), `0` interpolasi SQL string dari input pengguna. |
 | **Dependensi Frontend (`npm audit`)** | **PASSED** | Root (`174` paket): **0 vulnerabilities**. Website (`159` paket): **0 vulnerabilities**. |
-| **Dependensi Rust (`cargo audit`)** | **BLOCKED (Lokal)** | `cargo-audit` belum terpasang pada mesin dev lokal (`scripts/security-verify.ps1` mendukung eksekusi otomatis saat terpasang / di GitHub Actions CI Bagian 2). |
-| **Provenance & SHA-256 Sidecar** | **PARTIAL / BLOCKED (Staged Dir Absen)** | Manifest pinned `scripts/sidecar-manifest.json` dibuat (11 file). Verifikasi lokal terhadap file tersedia: `pdfium.dll` (`1e87882f...`) & `yt-dlp.exe` (`66674953...`) **PASSED (100% cocok)**. 9 file FFmpeg shared-DLL belum di-stage di `src-tauri/resources/sidecars/` pada workspace lokal ini (`0` binary di Git). Gate `build-hybrid-installer.ps1` kini **GAGAL** otomatis bila ada checksum sidecar yang tidak cocok atau hilang. |
-| **Microsoft Defender Scan (`MpCmdRun.exe -Scan -ScanType 3`)** | **BLOCKED (Lokal)** | `MpCmdRun.exe` tersedia, tetapi service `WinDefend` pada mesin dev berstatus `Stopped / Manual` (`WARN: Product/Feature disabled`, `hr = 0x80004005`). Tidak menonaktifkan/memodifikasi antivirus sistem. Skrip `scripts/security-verify.ps1` otomatis gagal jika ditemukan ancaman dan mendukung `-RequireDefender` untuk CI `windows-latest` (Bagian 2). |
+| **Dependensi Rust (`cargo audit`)** | **PASSED (CI `windows-latest`)** | Run GitHub Actions [`#52123609822`](https://github.com/jettt017/jettKit/actions/runs/52123609822) (commit `d25f7b6`): `src-tauri/Cargo.lock` (`453` crates) **0 vulnerabilities** (`1` allowed warning: `chrono 0.4.46` unmaintained `RUSTSEC-2026-0543`, no fixed upgrade); `installer/hybrid/launcher/Cargo.lock` (`293` crates) **0 vulnerabilities**, `0` warnings. *(Menutup 2 temuan pada run awal `#52120888358`: `libsqlite3-sys 0.30.1` `RUSTSEC-2026-0459` & `lopdf 0.34.0` `RUSTSEC-2026-0187` via bump `rusqlite 0.44` & `lopdf 0.48`.)* |
+| **Provenance & SHA-256 Sidecar** | **PASSED (CI `windows-latest`, 11/11 cocok)** | Manifest pinned `scripts/sidecar-manifest.json` diverifikasi ketat (`-RequireSidecars`) oleh `scripts/fetch-sidecars.ps1` & `scripts/security-verify.ps1` pada CI Run [`#52123609822`](https://github.com/jettt017/jettKit/actions/runs/52123609822): seluruh **11/11 file** (`ffmpeg.exe`, `ffprobe.exe`, 7 FFmpeg shared DLL, `pdfium.dll`, `yt-dlp.exe`) **PASSED 100% cocok** dengan `0` binary di Git. |
+| **Microsoft Defender Scan (`MpCmdRun.exe -Scan -ScanType 3`)** | **PASSED (CI `windows-latest`, 0 ancaman)** | Diverifikasi nyata pada runner `windows-latest` (Run [`#52123609822`](https://github.com/jettt017/jettKit/actions/runs/52123609822), `-RequireDefender`, `Failures: 0`, `Blocked: 0`): `[PASS] Defender clean` untuk `JettKit-Setup-1.0.0-rc.2-x64.exe` (`83.25 MiB`) dan `jettkit.exe` (`16.93 MiB`). *(Pada mesin dev lokal, service `WinDefend` tetap `Stopped/Manual` sehingga berstatus `BLOCKED` lokal.)* |
 
 ---
 
@@ -87,3 +87,26 @@
 | `npm run check:release-metadata` | **PASSED** | 100% dokumen rilis & `website/src/data/release.ts` konsisten. |
 | `npm run check:security` | **PASSED (0 failures, 3 env-blocked)** | `npm audit` root & website `0` vuln; `pdfium.dll` & `yt-dlp.exe` SHA-256 cocok 100%; `cargo-audit`, 9 sidecar FFmpeg belum di-stage, & Defender (`WinDefend` stopped) dilaporkan jujur sebagai `BLOCKED`. |
 | `scripts/sign-artifact.ps1 -Path package.json` | **PASSED (no-op)** | Exit `0` dengan `[SIGNING SKIPPED - UNSIGNED]`. |
+
+---
+
+## 6. Verifikasi GitHub Actions CI/CD Windows Runner (`windows-latest`)
+
+- **Workflow:** `.github/workflows/ci-windows.yml` (`Windows CI & Installer Build`)
+- **Run Lulus Hijau:** [`52123609822`](https://github.com/jettt017/jettKit/actions/runs/52123609822) (commit `d25f7b6`, durasi total `17m44s`, **4/4 job PASSED**)
+- **Perbaikan Advisory dari Run Awal (`52120888358`):**
+  - Run awal [`52120888358`](https://github.com/jettt017/jettKit/actions/runs/52120888358) (commit `5b92a16`) menangkap 2 kerentanan nyata pada `src-tauri/Cargo.lock`: `libsqlite3-sys 0.30.1` (`RUSTSEC-2026-0459`, medium 6.8, CVE-2026-119375) dan `lopdf 0.34.0` (`RUSTSEC-2026-0187`, high 7.5, stack overflow pada objek PDF bersarang dalam).
+  - Diperbaiki pada commit `d25f7b6` dengan menaikkan `rusqlite` `0.32` → `0.44` (`libsqlite3-sys 0.41.0`) dan `lopdf` `0.34` → `0.48` (+ penyesuaian `Object::Real(f64)` di `src-tauri/src/engines/pdf.rs`), lalu lulus penuh `cargo clippy --all-targets`, `cargo test`, dan `cargo audit`.
+
+| Job CI (`52123609822`) | Status | Durasi | Bukti Hasil Aktual |
+| --- | --- | --- | --- |
+| `Frontend Build, Version Check & npm Audit` (`161173917770`) | **PASSED** | `57s` | `npm ci` (root & `website/`), `npm run check:version`, `typecheck`, `build` (root & `website/`), `npm audit` `0` vulnerabilities, upload `frontend-dist`. |
+| `Rust Dependency Security Audit (cargo-audit)` (`161173918160`) | **PASSED** | `29s` | `src-tauri/Cargo.lock` (`453` crates): **0 vulnerabilities** (`1` allowed warning `chrono 0.4.46` `RUSTSEC-2026-0543`); `installer/hybrid/launcher/Cargo.lock` (`293` crates): **0 vulnerabilities**, `0` warnings. |
+| `Rust Regression Tests & Clippy` (`161174310521`) | **PASSED** | `4m18s` | `-UiOnly` audit UI offline, download/staging + strict SHA-256 11/11 sidecar, `cargo clippy --all-targets` (`0` error), `cargo test` (`src-tauri` & `installer/hybrid/launcher`). |
+| `Build Tauri + Hybrid NSIS Installer & Defender Scan` (`161175991603`) | **PASSED** | `12m13s` | Build `jettkit.exe` (`--features custom-protocol`) & `JettKit-Setup-1.0.0-rc.2-x64.exe`, `[SIGNPATH SKIPPED - UNSIGNED]` (safe no-op, `0` credentials), Microsoft Defender clean (`0` failures, `0` blocked), upload artifact `jettkit-windows-x64-installer`. |
+
+### Artefak & Checksum CI (`Run #52123609822`)
+- **Artifact:** `jettkit-windows-x64-installer` (Artifact ID `17982821325`, `86.440.365` bytes, 4 file: `.exe`, `.exe.sha256`, `payload.sha256`, `CI-SHA256SUMS.txt`)
+- **`JettKit-Setup-1.0.0-rc.2-x64.exe`:** `83.25 MiB` | SHA-256: `eab19932be58e31f1099447695630072f853ea21ffd20a140dc9a03dac41fdc4` (Defender: **CLEAN**)
+- **`JettKit-Engine.exe` (tertanam):** SHA-256: `1e6aaa81d4b883128e804f3263d180509ffbc3353bde2aced453c297b91bde7c`
+- **`jettkit.exe`:** `16.93 MiB` | SHA-256: `93864baa2aad4c5a967c5a41a39b380d03eb6445d7e0ab5671b5a813b22672b8` (Defender: **CLEAN**)
