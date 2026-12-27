@@ -1,79 +1,74 @@
 # SignPath Foundation & Open-Source Licensing Readiness — JettKit (`v1.0.0-rc.2`)
 
-**Tanggal Evaluasi:** 27 Desember 2026 (WIB)  
-**Versi Acuan:** `v1.0.0-rc.2` (Internal / Public Pre-release — **Unsigned**)  
-**Status SignPath:** **BELUM MENDAFTAR & BELUM MENGGUNAKAN SIGNPATH FOUNDATION** *(dokumen ini adalah evaluasi kesiapan jujur sebelum pengajuan, bukan klaim persetujuan)*
+**Tanggal Evaluasi Ulang:** 27 Desember 2026 (WIB · Phase 7.7)  
+**Versi Acuan:** `v1.0.0-rc.2` (Internal Release Candidate — **Unsigned**)  
+**Status SignPath:** **BELUM MENDAFTAR & BELUM MENGGUNAKAN SIGNPATH FOUNDATION** *(dokumen ini adalah audit kesiapan jujur sebelum pengajuan resmi, bukan klaim persetujuan atau layanan signing aktif)*
 
 ---
 
-## 1. Evaluasi Lisensi Open Source (MIT vs Apache-2.0 vs GPL-3.0)
+## 1. Status Lisensi Open Source & Tata Kelola (Hasil Audit Phase 7.7)
 
-> **Catatan Kepatuhan Pemilik:** File `LICENSE` **BELUM** diterapkan ke repositori. Keputusan pemilihan lisensi sepenuhnya berada di tangan pemilik proyek.
+> **Catatan Kepatuhan Pemilik:** File `LICENSE` di root repositori **BELUM** diterapkan secara resmi. Draft lisensi kandidat utama disimpan di [`docs/drafts/LICENSE.MIT.draft`](drafts/LICENSE.MIT.draft) (`Copyright (c) 2026 Gani Abi Saputra Van Sigu`) dan audit lengkap seluruh dependensi tercatat di [`docs/OPEN_SOURCE_GOVERNANCE.md`](OPEN_SOURCE_GOVERNANCE.md). Keputusan final sepenuhnya berada di tangan pemilik proyek.
 
-### Kondisi Arsitektur JettKit Saat Ini
-- **Kode sumber JettKit sendiri** (React/TypeScript frontend, backend Rust/Tauri v2, Hybrid WebView2 Launcher Rust, skrip NSIS) seluruhnya menggunakan pustaka permisif (**MIT**, **Apache-2.0**, **ISC**, **zlib/libpng**).
-- **Sidecar `pdfium.dll`** berlisensi **Apache-2.0 / BSD-3-Clause** (kompatibel dengan seluruh opsi lisensi).
-- **Sidecar `yt-dlp.exe`** berlisensi **The Unlicense** (domain publik, kompatibel dengan seluruh opsi lisensi).
-- **Sidecar `FFmpeg` / `FFprobe` (`BtbN/FFmpeg-Builds` `win64-gpl-shared` dengan `libx264` & `libx265`)** berlisensi **GNU GPL v3.0**.
-  - JettKit memanggil `ffmpeg.exe` dan `ffprobe.exe` sebagai **proses eksternal terpisah** (`std::process::Command::new`), **bukan** *static/dynamic linking* ke binary `jettkit.exe`.
-  - Namun, karena installer `JettKit-Setup-*.exe` **membundel** binary FFmpeg GPLv3 di dalam paket yang sama (`bin/`), distribusi publik installer tetap wajib memenuhi Pasal 6 GNU GPL v3 untuk komponen FFmpeg (menyertakan `licenses/LICENSE.GPLv3`, atribusi, serta *Corresponding Source* / *Written Source Offer*).
+### Ringkasan Hasil Audit Empiris Dependensi (`v1.0.0-rc.2`)
+- **Source code original JettKit** (React/TypeScript frontend, backend Rust/Tauri v2, Hybrid WebView2 Launcher Rust, skrip NSIS, website): **100% milik sendiri** (`Copyright (c) 2026 Gani Abi Saputra Van Sigu`), siap untuk **MIT License**.
+- **Rust Backend (`src-tauri`, target `x86_64-pc-windows-msvc`):** `291` crate eksternal — `286` permisif (`MIT`, `Apache-2.0`, `BSD-3-Clause`, `Zlib`, `ISC`, `Unlicense`, dll.) + `5` crate transitif **MPL-2.0** tak termodifikasi (`cssparser`, `cssparser-macros`, `dtoa-short`, `option-ext`, `selectors`). **0 crate GPL/LGPL/AGPL**.
+- **Hybrid Launcher (`installer/hybrid/launcher`, target `x86_64-pc-windows-msvc`):** `93` crate eksternal — **100% permisif**, **0 crate GPL/LGPL/AGPL/MPL**.
+- **npm Packages:** Root (`174` paket) & `website/` (`159` paket) — **0 paket GPL/LGPL/AGPL**; runtime 100% permisif (`MIT`, `ISC`, `Apache-2.0 OR MIT`), hanya `lightningcss*` (`MPL-2.0`) dan `caniuse-lite` (`CC-BY-4.0`) sebagai *build-time devDependencies*.
+- **Sidecar `PDFium` (`pdfium.dll`, `chromium/8230`):** **Apache-2.0 AND BSD-3-Clause** — kompatibel penuh dengan MIT (atribusi di `NOTICE` & `THIRD_PARTY_LICENSES.md`).
+- **Sidecar `yt-dlp` (`yt-dlp.exe`, `2026.08.19`):** **The Unlicense** — kompatibel penuh dengan MIT.
+- **Sidecar `FFmpeg` / `FFprobe` (`BtbN/FFmpeg-Builds` `win64-gpl-shared`, `N-130772-g8f210b5753-20261225`):** **GNU GPL-3.0-only** *(menyertakan `libx264` & `libx265`)*.
+  - Dipanggil murni sebagai **proses anak terpisah** (`std::process::Command::new`) tanpa *static/dynamic linking* ke `jettkit.exe` (*GPLv3 Section 5 Aggregate*).
+  - **Kewajiban wajib distribusi installer publik:** membundel `licenses/LICENSE.GPLv3` (sudah aktif), mempertahankan atribusi (`NOTICE` & `THIRD_PARTY_LICENSES.md`), serta menyediakan **Corresponding Source** (arsip/mirror sumber + `ffmpeg -buildconf` untuk build exact yang didistribusikan) sesuai GPLv3 Pasal 6(d).
 
-### Perbandingan Objektif 3 Opsi Lisensi OSI-Approved
+### Perbandingan Singkat Opsi Lisensi OSI-Approved
 
-| Kriteria | **MIT License** | **Apache-2.0 License** | **GNU GPL-3.0-only / GPL-3.0-or-later** |
+| Kriteria | **MIT License (Kandidat Utama — Draft)** | **Apache-2.0 License (Alternatif)** | **GNU GPL-3.0-only (Alternatif Konservatif)** |
 | --- | --- | --- | --- |
-| **Status OSI-Approved (syarat SignPath Foundation)** | Ya | Ya | Ya |
-| **Kompatibilitas dengan sidecar FFmpeg GPLv3 (separate process / aggregate)** | Kompatibel *(kode JettKit tetap MIT; komponen FFmpeg di `bin/` tetap tunduk pada GPLv3 beserta teks lisensi & source offer terpisah)* | Kompatibel *(Apache-2.0 secara eksplisit kompatibel satu arah dengan GPLv3)* | Kompatibel penuh *(seluruh paket seragam GPLv3; nol ambiguitas batas "aggregate vs combined work")* |
-| **Perlindungan paten eksplisit** | Tidak ada klausul paten eksplisit | **Ada** (Pasal 3 Patent Grant & Patent Retaliation) | **Ada** (Pasal 11 Patent Grant) |
-| **Kemudahan kontribusi & adopsi ekosistem Rust/Tauri** | Sangat tinggi (standar paling sederhana) | Sangat tinggi (selaras dengan dual-license ekosistem Rust/Tauri) | Sedang (copyleft kuat; membatasi reuse kode JettKit ke proyek non-GPL) |
-| **Kewajiban bagi pihak yang memodifikasi & meredistribusi ulang JettKit** | Hanya mempertahankan copyright & notice MIT | Mempertahankan notice + `NOTICE` + catatan perubahan | Wajib membuka seluruh source code turunan di bawah GPLv3 |
-| **Kewajiban FFmpeg GPLv3 saat membundel `win64-gpl-shared`** | **Tetap wajib** (`LICENSE.GPLv3` + Corresponding Source / Written Offer untuk FFmpeg) | **Tetap wajib** (`LICENSE.GPLv3` + Corresponding Source / Written Offer untuk FFmpeg) | **Wajib** (seragam untuk seluruh bundel termasuk JettKit & FFmpeg) |
+| **OSI-Approved (syarat SignPath)** | Ya | Ya | Ya |
+| **Kompatibel dengan seluruh dependensi & FFmpeg separate process** | Ya *(dengan kepatuhan GPLv3 Pasal 6 terpisah untuk FFmpeg)* | Ya *(dengan kepatuhan GPLv3 Pasal 6 terpisah untuk FFmpeg)* | Ya *(seluruh bundel seragam GPLv3)* |
+| **Klausul paten eksplisit** | Tidak ada | Ada (Pasal 3) | Ada (Pasal 11) |
+| **Dokumen draft siap di repo** | `docs/drafts/LICENSE.MIT.draft` | Belum dibuat | Belum dibuat |
 
-### Ringkasan Rekomendasi Teknis (Untuk Keputusan Pemilik)
-1. **Opsi 1 — Apache-2.0 (atau MIT) untuk kode JettKit + kepatuhan GPLv3 eksplisit untuk sidecar FFmpeg:** pilihan paling umum untuk aplikasi desktop open source yang memanggil FFmpeg sebagai *external CLI process* terpisah. **Apache-2.0** lebih unggul daripada MIT bila menginginkan perlindungan paten eksplisit dan selaras dengan `pdfium.dll` serta ekosistem Rust/Tauri.
-2. **Opsi 2 — GPL-3.0-only (atau GPL-3.0-or-later):** pilihan paling konservatif secara hukum jika pemilik menginginkan seluruh distribusi (kode JettKit + sidecar FFmpeg) berada di bawah satu payung copyleft yang seragam dan memastikan fork pihak ketiga tetap open source.
-3. **Catatan Alternatif di Masa Depan:** jika kelak pemilik ingin menghindari kewajiban GPLv3 sama sekali pada installer, opsi teknisnya adalah mengganti sidecar ke build FFmpeg **LGPL** (tanpa `libx264`/`libx265`, memakai OpenH264/SVT-AV1/HW encoder), namun hal tersebut mengubah spesifikasi encoder v1.0 sehingga **tidak** dilakukan di v1.0.
+Lihat analisis risiko & rekomendasi lengkap di [`docs/OPEN_SOURCE_GOVERNANCE.md`](OPEN_SOURCE_GOVERNANCE.md).
 
 ---
 
-## 2. Checklist Persyaratan SignPath Foundation (Evaluasi Jujur)
+## 2. Re-Audit Checklist Persyaratan SignPath Foundation (Kondisi Aktual 27 Des 2026)
 
-SignPath Foundation menyediakan layanan **Authenticode Code Signing gratis** khusus untuk proyek **Free and Open Source Software (FOSS)** yang memenuhi kebijakan transparansi, keamanan rantai pasok, dan tata kelola.
+SignPath Foundation menyediakan layanan **Authenticode Code Signing gratis** khusus untuk proyek **Free and Open Source Software (FOSS)** yang non-komersial/transparan serta memenuhi syarat keamanan rantai pasok dan tata kelola.
 
-| # | Persyaratan SignPath Foundation | Status Aktual JettKit (`v1.0.0-rc.2`) | Kekurangan / Tindakan yang Masih Diperlukan |
+| # | Persyaratan SignPath Foundation | Status Aktual (`v1.0.0-rc.2`) | Bukti Aktual / Tindakan Tersisa |
 | --- | --- | --- | --- |
-| 1 | **Repositori publik dengan lisensi OSI-approved (`LICENSE` di root)** | **BELUM TERPENUHI** | Belum ada file `LICENSE` di root repo (menunggu keputusan pemilik: MIT vs Apache-2.0 vs GPL-3.0). |
-| 2 | **Kebijakan Code Signing publik (mis. `CODE_SIGNING_POLICY.md` atau bagian di `SECURITY.md` / `README.md`)** | **BELUM TERPENUHI** | Wajib menyatakan ruang lingkup penandatanganan, siapa *approver*, bahwa hanya rilis resmi dari CI yang ditandatangani, dan kebijakan privasi ("This program will not transfer any information to other networked systems unless specifically requested by the user" — atau pengecualian eksplisit untuk fitur Downloader). |
-| 3 | **Build 100% dari CI publik yang dapat diaudit (GitHub Actions)** | **TERPENUHI (Terverifikasi CI)** | Workflow `.github/workflows/ci-windows.yml` lulus hijau 4/4 job pada runner publik `windows-latest` (Run [`#52123609822`](https://github.com/jettt017/jettKit/actions/runs/52123609822), commit `d25f7b6`): `npm audit`, `cargo audit` (`0` vuln), strict SHA-256 11/11 sidecar, `cargo clippy` & `cargo test`, build Tauri + Hybrid NSIS Installer (`JettKit-Setup-1.0.0-rc.2-x64.exe`), Microsoft Defender clean, upload artifact (`17982821325`), dan step SignPath safe no-op (`[SIGNPATH SKIPPED - UNSIGNED]`, `0` credentials). |
-| 4 | **Tidak ada binary eksternal tak terverifikasi di Git; seluruh sidecar diverifikasi provenance & SHA-256** | **TERPENUHI (Siap)** | `0` binary di Git; manifest pinned `scripts/sidecar-manifest.json` + gate `scripts/security-verify.ps1` sudah aktif. |
-| 5 | **Tidak ada rahasia/kredensial di repositori** | **TERPENUHI** | `0` credentials di repo; `scripts/sign-artifact.ps1` hanya membaca env/CI secrets. |
-| 6 | **Kebijakan privasi jelas & sesuai perilaku aktual aplikasi** | **TERPENUHI** | `PRIVACY.md` + section Security & Trust pada `website/` secara transparan menjelaskan mode lokal vs Downloader publik. |
-| 7 | **Tim/Maintainer & rekam jejak proyek open source publik (komunitas, kontribusi, issue tracker, riwayat rilis)** | **PERLU PENGUATAN** | Proyek masih solo maintainer dan berstatus RC awal (`v1.0.0-rc.2`). SignPath Foundation mengevaluasi kematangan & manfaat publik proyek secara manual. |
-| 8 | **2FA (Two-Factor Authentication) pada akun GitHub maintainer & branch protection pada `main`** | **PERLU VERIFIKASI PEMILIK** | Pemilik perlu memastikan GitHub 2FA aktif dan mengaktifkan *branch protection* / *required checks* pada `main` sebelum mengajukan. |
+| 1 | **Model Free & Open Source (non-komersial / tanpa monetisasi tertutup)** | **TERPENUHI** | Keputusan resmi `D011` membatalkan seluruh rencana freemium/monetisasi/subscription/payment gateway (`JettKit_Project_Plan.md`, `docs/workflows/DECISIONS.md`, `README.md`). |
+| 2 | **Repositori publik dengan lisensi OSI-approved (`LICENSE` di root)** | **BELUM TERPENUHI (Blocker #1)** | Draft MIT (`docs/drafts/LICENSE.MIT.draft`) & audit (`docs/OPEN_SOURCE_GOVERNANCE.md`) sudah siap, namun file `LICENSE` di root **sengaja belum dibuat** menunggu persetujuan final pemilik. |
+| 3 | **Kebijakan Code Signing publik (ruang lingkup, approver, CI-only, & pernyataan privasi SignPath)** | **TERPENUHI** | [`CODE_SIGNING_POLICY.md`](../CODE_SIGNING_POLICY.md) sudah dibuat di root repo dengan pernyataan privasi standar SignPath (*"This program will not transfer any information to other networked systems unless specifically requested by the user"* + klarifikasi eksplisit Downloader), ruang lingkup artefak, peran approver, dan status unsigned aktual. |
+| 4 | **Kebijakan Keamanan & Tata Kelola Open Source publik** | **TERPENUHI** | [`SECURITY.md`](../SECURITY.md), [`CONTRIBUTING.md`](../CONTRIBUTING.md), [`CODE_OF_CONDUCT.md`](../CODE_OF_CONDUCT.md), [`NOTICE`](../NOTICE), [`PRIVACY.md`](../PRIVACY.md), dan [`README.md`](../README.md) telah tersedia di root repo. |
+| 5 | **Build 100% dari CI publik yang dapat diaudit (GitHub Actions)** | **TERPENUHI (Terverifikasi CI)** | Workflow `.github/workflows/ci-windows.yml` lulus hijau 4/4 job pada runner publik `windows-latest` (Run [`#52123609822`](https://github.com/jettt017/jettKit/actions/runs/52123609822), commit `d25f7b6`): `npm audit` (`0`), `cargo audit` (`0`), strict SHA-256 11/11 sidecar, `cargo clippy`, `cargo test`, build Tauri + Hybrid NSIS Installer, Microsoft Defender clean (`0` deteksi), dan step SignPath safe no-op (`[SIGNPATH SKIPPED - UNSIGNED]`). |
+| 6 | **Tidak ada binary eksternal tak terverifikasi & tidak ada rahasia/kredensial di Git** | **TERPENUHI** | `0` binary eksternal di Git, `0` credentials di repo; manifest pinned `scripts/sidecar-manifest.json` + gate `scripts/security-verify.ps1` (`npm run check:security`) aktif. |
+| 7 | **2FA (Two-Factor Authentication) akun GitHub maintainer & branch protection pada `main`** | **PERLU VERIFIKASI PEMILIK (Blocker #2)** | Tidak dapat diverifikasi secara lokal dari Git; pemilik wajib memastikan GitHub 2FA aktif dan mengaktifkan *branch protection* / *required status checks* (`ci-windows.yml`) pada branch `main` di pengaturan GitHub. |
+| 8 | **Kematangan proyek & manfaat publik (evaluasi manual SignPath Foundation)** | **PERLU PENGUATAN (Evaluasi Manual)** | Proyek saat ini dikelola solo maintainer (`@jettt017`) pada tahap RC (`v1.0.0-rc.2`). Ketersediaan dokumentasi flagship (`README.md`), CI hijau publik, dan tata kelola FOSS memperkuat aplikasi, namun keputusan akhir tetap melalui tinjauan manual SignPath Foundation. |
 
 ---
 
 ## 3. Rencana Integrasi Code Signing Opsional
 
-Skrip `scripts/sign-artifact.ps1` sudah dirancang agar **siap pakai tanpa mengubah arsitektur build** baik untuk sertifikat OV/EV pribadi maupun SignPath Foundation di masa mendatang:
+Skrip `scripts/sign-artifact.ps1` tetap dirancang sebagai *safe no-op* secara default dan siap diaktifkan tanpa mengubah arsitektur build:
 
 1. **Mode Tanpa Sertifikat (Saat Ini — Default Aman):**
-   - `scripts/sign-artifact.ps1` berjalan sebagai *safe no-op* (`exit 0`, mencetak `[SIGNING SKIPPED - UNSIGNED]`).
-   - Build lokal dan CI tetap lulus tanpa kredensial.
-2. **Mode Sertifikat PFX / Token EV (Masa Depan — Lokal atau CI Secret):**
-   - Set environment variable `JETTKIT_SIGN_PFX_BASE64` + `JETTKIT_SIGN_PFX_PASSWORD` (atau `JETTKIT_SIGN_PFX_PATH` / `JETTKIT_SIGN_THUMBPRINT`).
-   - Skrip otomatis memanggil Windows SDK `signtool.exe sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256` lalu memverifikasi dengan `signtool.exe verify /pa /v`.
-3. **Mode SignPath Foundation (Setelah Pengajuan Disetujui):**
-   - Set `SIGNPATH_EXTERNAL_SIGNING=true` pada job build CI agar `scripts/sign-artifact.ps1` menunda signing lokal.
-   - Tambahkan step resmi `signpath/github-action-submit-signing-request` pada workflow release GitHub Actions menggunakan GitHub Secrets (`SIGNPATH_API_TOKEN`, `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG`) dengan *approval gate* manual sebelum publikasi rilis.
-   - **Penting:** jangan pernah mengklaim JettKit ditandatangani oleh SignPath sebelum pengajuan resmi disetujui dan artefak rilis benar-benar memiliki tanda tangan Authenticode yang terverifikasi oleh `signtool verify /pa`.
+   - `scripts/sign-artifact.ps1` keluar dengan `exit 0` (`[SIGNING SKIPPED - UNSIGNED]`) tanpa kredensial.
+2. **Mode Sertifikat Authenticode PFX / Token EV (Opsional):**
+   - Mendukung `JETTKIT_SIGN_PFX_BASE64` + `JETTKIT_SIGN_PFX_PASSWORD` (atau `JETTKIT_SIGN_PFX_PATH` / `JETTKIT_SIGN_THUMBPRINT`) dengan `signtool.exe sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256` + `signtool.exe verify /pa /v`.
+3. **Mode SignPath Foundation (Hanya Setelah Pengajuan Resmi Disetujui):**
+   - Set `SIGNPATH_EXTERNAL_SIGNING=true` pada workflow release GitHub Actions agar `scripts/sign-artifact.ps1` menunda signing lokal.
+   - Hubungkan `signpath/github-action-submit-signing-request` menggunakan GitHub Secrets (`SIGNPATH_API_TOKEN`, `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG`) dengan *manual approval gate* maintainer.
+   - **Larangan Klaim Palsu:** Jangan pernah mencantumkan badge atau pernyataan "Signed by SignPath" sebelum aplikasi resmi disetujui dan artefak rilis benar-benar lolos `signtool verify /pa`.
 
 ---
 
-## 4. Langkah Konkret Menuju Pengajuan SignPath Foundation
+## 4. Langkah Konkret Tersisa Sebelum Pengajuan SignPath Foundation
 
-1. Pemilik memutuskan dan menerapkan file `LICENSE` (OSI-approved: Apache-2.0, MIT, atau GPL-3.0).
-2. ~~Aktifkan GitHub Actions CI/CD publik dengan provenance gate, `npm audit`, `cargo audit`, dan Microsoft Defender scan (Phase 7.6 Bagian 2).~~ **SELESAI** — terverifikasi lulus hijau pada Run [`#52123609822`](https://github.com/jettt017/jettKit/actions/runs/52123609822).
-3. Tambahkan kebijakan keamanan & code signing (`SECURITY.md`) serta aktifkan 2FA + *branch protection* pada branch `main`.
-4. Siapkan halaman rilis publik `v1.0.0` dengan *Corresponding Source* / *Written Source Offer* GPLv3 untuk FFmpeg.
-5. Ajukan pendaftaran ke **SignPath Foundation** setelah syarat 1–4 terpenuhi, lalu hubungkan workflow release ke `signpath/github-action-submit-signing-request`.
+1. **Persetujuan & Penerapan Root `LICENSE`:** Pemilik meninjau [`docs/OPEN_SOURCE_GOVERNANCE.md`](OPEN_SOURCE_GOVERNANCE.md) lalu mempromosikan `docs/drafts/LICENSE.MIT.draft` → `LICENSE` di root repo (serta menambahkan field `license` di `package.json` & `Cargo.toml`).
+2. **Pengamanan Repositori GitHub:** Pemilik memverifikasi GitHub 2FA aktif dan mengaktifkan *branch protection* + *required CI checks* (`ci-windows.yml`) pada branch `main`.
+3. **Corresponding Source GPLv3 FFmpeg:** Menyiapkan arsip/mirror *Corresponding Source* + `ffmpeg -buildconf` untuk binary FFmpeg yang dibundel sebelum publikasi rilis publik `v1.0.0`.
+4. **Pengajuan Resmi SignPath Foundation:** Setelah poin 1–3 selesai dan dipush ke repositori publik `github.com/jettt017/jettKit`, ajukan pendaftaran ke [SignPath Foundation](https://signpath.org/) dengan melampirkan tautan ke `LICENSE`, `CODE_SIGNING_POLICY.md`, `SECURITY.md`, `PRIVACY.md`, dan workflow `.github/workflows/ci-windows.yml`.

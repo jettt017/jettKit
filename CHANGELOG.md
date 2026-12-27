@@ -19,6 +19,11 @@ Seluruh perubahan penting pada **JettKit** dicatat pada dokumen ini mengikuti fo
 - **Bundled-First FFmpeg/FFprobe Resolver (`52bf4e5`):** Memprioritaskan binary sidecar terbundel di `<app_dir>\bin\` sebelum global `PATH` sehingga mesin pengguna tanpa FFmpeg/Python/yt-dlp global tetap bekerja penuh.
 - **MP4 Job Naming & Downloader Error Taxonomy (`52bf4e5`):** Penamaan job MP4 lebih akurat serta pemisahan kategori error Downloader lebih tegas.
 
+### Tata Kelola Open Source & Dokumentasi (Phase 7.7 — 2026-12-27)
+- **Pembatalan Monetisasi (`D011`):** Membatalkan permanen seluruh rencana freemium, premium features, subscription, dan payment gateway; menegaskan komitmen Free & Open Source murni (local-first, tanpa iklan, tanpa batas penggunaan buatan, tanpa akun wajib, tanpa watermark).
+- **Audit Lisensi & Dokumen Tata Kelola (`D012`):** Menyelesaikan audit empiris lisensi seluruh Rust crates (`src-tauri` & `launcher`), paket npm (root & `website/`), dan sidecar (`FFmpeg` GPLv3, `PDFium`, `yt-dlp`); menyusun `docs/drafts/LICENSE.MIT.draft` (menunggu persetujuan final pemilik sebelum dipromosikan ke root `LICENSE`), `NOTICE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `CODE_SIGNING_POLICY.md`, dan `docs/OPEN_SOURCE_GOVERNANCE.md`.
+- **Flagship Portfolio `README.md` & Re-Audit `docs/SIGNPATH_READINESS.md`:** Meningkatkan `README.md` ke bahasa Inggris profesional lengkap dengan diagram arsitektur, screenshot nyata di repo, panduan instalasi & pengembangan, serta memperbarui checklist kesiapan SignPath Foundation berdasarkan kondisi aktual.
+
 ---
 
 ## [1.0.0-rc.1] - 2026-12-26 (Internal Release Candidate · Feature Freeze)

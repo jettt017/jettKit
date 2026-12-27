@@ -16,6 +16,7 @@ Prototipe HTML awal hanya menggambarkan navigasi dan simulasi. Implementasi baru
 
 ## 2. Keputusan produk dan lingkup
 
+- **Free & Open Source (Pembatalan Monetisasi — `D011`).** Seluruh rencana freemium, fitur premium berbayar, strategi monetisasi, langganan (*subscription*), dan integrasi *payment gateway* **dibatalkan secara permanen**. JettKit dikembangkan sebagai perangkat lunak **Free & Open Source**: *local-first*, berfokus pada privasi, tanpa iklan (*no ads*), tanpa batasan penggunaan buatan (*no artificial usage limits*), tanpa akun wajib (*no mandatory account*), dan tanpa watermark (*no watermark*).
 - **Lokal secara default.** Tidak perlu akun JettKit, server pribadi, layanan pemrosesan berbayar, atau API key untuk kompresi dan konversi lokal. File pengguna tetap di perangkat. Tidak ada watermark tambahan atau kuota harian buatan aplikasi.
 - **Jaringan sesuai tindakan pengguna.** Unduhan media, pemasangan komponen tambahan, dan pembaruan memerlukan internet. Platform sumber dapat meminta autentikasi atau token dan dapat mengubah dukungannya. Hindari janji bahwa semua URL selalu dapat diunduh.
 - **Ringan saat diam.** Jalankan proses eksternal ketika ada pekerjaan. Gunakan ulang satu distribusi FFmpeg untuk video dan audio. Batasi pekerjaan berat agar UI responsif. Ukur semua proses anak, termasuk WebView2.
@@ -34,7 +35,7 @@ Prototipe HTML awal hanya menggambarkan navigasi dan simulasi. Implementasi baru
 | History | Nama, operasi, waktu, ukuran awal dan akhir, status, buka lokasi | Jika hasil dipindahkan, tampilkan status file tidak ditemukan. Hapus riwayat hanya menghapus catatan. |
 | Settings | Tema, lokasi, batas pekerjaan, akselerasi, gerak dan transparansi | Simpan preferensi lokal. Validasi izin tulis saat memilih folder dan saat menjalankan tugas. |
 
-**Di luar v1.0** mencakup integrasi AI, sinkronisasi cloud, akun, aplikasi seluler, serta konversi Office. Hindari memasang dependensi fitur tersebut di paket awal.
+**Di luar v1.0 (dan dibatalkan permanen):** integrasi AI, sinkronisasi cloud, akun wajib, aplikasi seluler, serta konversi Office berada di luar v1.0. Seluruh konsep **freemium, fitur premium berbayar, strategi monetisasi, langganan (*subscription*), iklan, dan *payment gateway*** dibatalkan secara permanen (`D011`). Hindari memasang dependensi fitur tersebut di repositori maupun paket distribusi.
 
 ## 3. Arah visual dan pengalaman pengguna
 
@@ -246,7 +247,7 @@ Tidak perlu membuat installer setiap kali mengubah desain. Gunakan versi desktop
 
 ## 8. Pengembangan setelah v1.0
 
-**v1.1 · Produktivitas.** Prioritaskan batch lanjutan, preset berulang, workflow otomatis dan Engine Manager untuk instalasi, verifikasi, update serta rollback komponen. Contoh workflow berupa konversi video milik sendiri ke MP4, kompres ke target MB, lalu simpan ke folder pilihan. Pertimbangkan tray, notifikasi, komponen Lite, GIF, watermark opsional dan proteksi PDF. Evaluasi PDF ke Word, Excel dan PowerPoint secara terpisah dengan dokumen tabel, multikolom, dan scan. Jangan menjanjikan kesetiaan tata letak sebelum pengujian.
+**v1.1 · Produktivitas.** Prioritaskan batch lanjutan, preset berulang, workflow otomatis dan Engine Manager untuk instalasi, verifikasi, update serta rollback komponen. Contoh workflow berupa konversi video milik sendiri ke MP4, kompres ke target MB, lalu simpan ke folder pilihan. Pertimbangkan tray, notifikasi, komponen Lite, GIF, dan proteksi PDF (seluruhnya tetap gratis & open source tanpa *paywall*, tanpa *watermark* paksa, dan tanpa fitur terkunci langganan sesuai `D011`). Evaluasi PDF ke Word, Excel dan PowerPoint secara terpisah dengan dokumen tabel, multikolom, dan scan. Jangan menjanjikan kesetiaan tata letak sebelum pengujian.
 
 **v2.0 · AI lokal opsional.** Kandidat meliputi U²-Net untuk pemisahan latar, Real-ESRGAN untuk upscale, PaddleOCR atau Tesseract untuk OCR, Whisper untuk transkripsi dan Restormer untuk denoising. Tinjau lisensi model, ukuran, kualitas, CPU, GPU, RAM dan akses unduh. Pilih model yang dapat dijalankan lokal tanpa biaya per permintaan. Tampilkan ukuran sebelum instalasi dan sediakan penghapusan model. Tidak ada model AI pada v1.0.
 

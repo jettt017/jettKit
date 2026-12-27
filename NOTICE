@@ -1,0 +1,80 @@
+JettKit
+Copyright (c) 2026 Gani Abi Saputra Van Sigu
+
+This product includes original software developed by Gani Abi Saputra Van Sigu
+(https://github.com/jettt017/jettKit).
+
+NOTICE ON LICENSING STATUS:
+The original source code of JettKit is prepared for release under the MIT
+License (draft stored in docs/drafts/LICENSE.MIT.draft; pending final owner
+approval before promotion to the repository root LICENSE file).
+
+================================================================================
+THIRD-PARTY BUNDLED COMPONENTS (WINDOWS INSTALLER DISTRIBUTION)
+================================================================================
+
+The Windows x64 installer distribution of JettKit bundles the following
+independent third-party binaries in the `bin\` directory. Each component remains
+governed by its own license and is NOT relicensed under the JettKit license:
+
+1. FFmpeg & FFprobe (win64-gpl-shared)
+   - Upstream: https://ffmpeg.org / https://github.com/BtbN/FFmpeg-Builds
+   - Pinned Build: N-130772-g8f210b5753-20261225
+   - Files: ffmpeg.exe, ffprobe.exe, avcodec-63.dll, avdevice-63.dll,
+            avfilter-12.dll, avformat-63.dll, avutil-61.dll,
+            swresample-7.dll, swscale-10.dll
+   - License: GNU General Public License v3.0 (GPL-3.0-only)
+   - Full License Text: licenses/LICENSE.GPLv3
+   - Notice: JettKit invokes ffmpeg.exe and ffprobe.exe strictly as separate
+     child processes (CLI aggregate) and does not statically or dynamically
+     link against libav*/libsw*. Corresponding Source information and build
+     configuration details are documented in THIRD_PARTY_LICENSES.md and
+     docs/OPEN_SOURCE_GOVERNANCE.md.
+
+2. PDFium (win-x64)
+   - Upstream: https://pdfium.googlesource.com/pdfium/
+               https://github.com/bblanchon/pdfium-binaries
+   - Pinned Build: chromium/8230
+   - Files: pdfium.dll
+   - License: Apache-2.0 AND BSD-3-Clause
+   - Copyright (c) The PDFium Authors / Google LLC.
+
+3. yt-dlp (Windows x64)
+   - Upstream: https://github.com/yt-dlp/yt-dlp
+   - Pinned Build: 2026.08.19
+   - Files: yt-dlp.exe
+   - License: The Unlicense (Public Domain)
+
+4. NSIS (Nullsoft Scriptable Install System)
+   - Upstream: https://nsis.sourceforge.io/
+   - Version: 3.10
+   - License: zlib/libpng License
+
+5. Microsoft Edge WebView2 Evergreen Runtime
+   - System runtime provided by Microsoft Windows 10/11.
+   - Not modified or redistributed as modified binaries by JettKit.
+
+================================================================================
+NOTABLE TRANSITIVE SOURCE DEPENDENCIES
+================================================================================
+
+JettKit's Rust backend (src-tauri) and frontend build toolchains use permissive
+open-source libraries (MIT, Apache-2.0, BSD-3-Clause, ISC, Zlib, Unlicense),
+plus the following weak-copyleft / attribution transitive dependencies used
+unmodified from upstream registries:
+
+- Mozilla Public License 2.0 (MPL-2.0) — Unmodified crates.io dependencies
+  included transitively via Tauri:
+    * cssparser (0.38.0)
+    * cssparser-macros (0.7.1)
+    * dtoa-short (0.3.5)
+    * option-ext (0.2.0)
+    * selectors (0.41.0)
+  Source code for these unmodified crates is available at https://crates.io/.
+
+- Build-time-only frontend devDependencies (not shipped in runtime binaries):
+    * lightningcss (MPL-2.0, via @tailwindcss/vite)
+    * caniuse-lite (CC-BY-4.0)
+
+For complete SHA-256 checksums, crate lists, and distribution compliance
+details, see THIRD_PARTY_LICENSES.md and docs/OPEN_SOURCE_GOVERNANCE.md.
