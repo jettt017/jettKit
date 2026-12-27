@@ -118,9 +118,9 @@ fn find_pdfium_library() -> Option<PathBuf> {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
             let candidates = [
-                dir.join(LIB_NAME),
-                dir.join("resources").join(LIB_NAME),
                 dir.join("bin").join(LIB_NAME),
+                dir.join("resources").join(LIB_NAME),
+                dir.join(LIB_NAME),
             ];
             for candidate in candidates {
                 if candidate.is_file() {
@@ -130,12 +130,8 @@ fn find_pdfium_library() -> Option<PathBuf> {
         }
     }
 
-    if let Ok(cwd) = std::env::current_dir() {
-        let candidate = cwd.join(LIB_NAME);
-        if candidate.is_file() {
-            return Some(candidate);
-        }
-    }
+    // Intentionally skip std::env::current_dir() to prevent DLL planting/hijacking
+    // from untrusted working directories (e.g. Downloads).
 
     if let Ok(path_var) = std::env::var("PATH") {
         for dir in std::env::split_paths(&path_var) {

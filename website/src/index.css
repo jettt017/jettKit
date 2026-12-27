@@ -915,6 +915,113 @@ input[type='range']:active::-webkit-slider-thumb {
   max-width: 560px;
 }
 
+/* Security & Trust Section */
+.security {
+  padding: 86px 0;
+}
+
+.security-head {
+  margin-bottom: 34px;
+  gap: 16px;
+}
+
+.security-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 15px;
+  border-radius: 999px;
+  background: #f5f5f7;
+  color: #464652;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.security-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.security-card {
+  background: #f7f7fa;
+  border: 1px solid #ececf2;
+  border-radius: 24px;
+  padding: 28px 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.security-card-wide {
+  grid-column: 1 / -1;
+}
+
+.security-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.security-card h3 {
+  margin: 0;
+  font-size: 24px;
+  letter-spacing: -0.035em;
+  color: #151519;
+}
+
+.security-card p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.62;
+  color: #4f4f59;
+  max-width: 68ch;
+}
+
+.security-card code {
+  font: 13px/1.5 Consolas, ui-monospace, monospace;
+  word-break: break-all;
+  color: #151519;
+}
+
+.security-chip {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #ececf5;
+  color: #363646;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.security-chip-warn {
+  background: #fff3df;
+  color: #7c4a03;
+}
+
+.security-code-block {
+  background: #ffffff;
+  border: 1px solid #e6e6ee;
+  border-radius: 16px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.security-code-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #646470;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
 /* Footer */
 footer {
   border-top: 1px solid #eee;
@@ -1198,6 +1305,19 @@ dialog .pill {
   }
   .between {
     margin-bottom: 24px;
+  }
+  .security {
+    padding: 52px 0;
+  }
+  .security-grid {
+    grid-template-columns: 1fr;
+  }
+  .security-card {
+    padding: 22px 20px;
+    border-radius: 20px;
+  }
+  .security-card-top {
+    flex-direction: column;
   }
   #faq {
     padding: 52px 0;

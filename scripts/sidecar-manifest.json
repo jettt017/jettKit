@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "releaseVersion": "1.0.0-rc.2",
+  "description": "Pinned SHA-256 provenance manifest for JettKit Windows x64 bundled sidecars (0 binaries committed in Git).",
+  "components": [
+    {
+      "id": "ffmpeg-btbn-gpl-shared",
+      "name": "FFmpeg & FFprobe (win64-gpl-shared)",
+      "upstream": "https://github.com/BtbN/FFmpeg-Builds",
+      "version": "N-130772-g8f210b5753-20261225",
+      "license": "GPL-3.0-only",
+      "files": [
+        {
+          "name": "ffmpeg.exe",
+          "sha256": "60f2dd93bae711c92d898308044411511a804d8b41aca843d0d835e73a74a892"
+        },
+        {
+          "name": "ffprobe.exe",
+          "sha256": "cf297182ab001311d11266c782788416d05c48b5a0373ae76a06dabe3d7fc4a9"
+        },
+        {
+          "name": "avcodec-63.dll",
+          "sha256": "728abece801266cc6c7bab567da6cbf27be95238d9e9032ef539bb4abbca5373"
+        },
+        {
+          "name": "avdevice-63.dll",
+          "sha256": "a3c4e627fb2b3f3a9e3c9d7af9a09f0963d66e6bee5667b44f1a8c5fc9ea7bf1"
+        },
+        {
+          "name": "avfilter-12.dll",
+          "sha256": "f4d5d19859d65b5a6b114291a27a5becbfa89259e750564339cdc33650d9ce61"
+        },
+        {
+          "name": "avformat-63.dll",
+          "sha256": "ea7416ab5b5524ca8ed31fe3f172fbef3d400e89330dfa7820fc2a4edbd5c245"
+        },
+        {
+          "name": "avutil-61.dll",
+          "sha256": "792d72c3a695abacfac1e65c94d3527b3fae9fe299739fbf3fa9fb77f8bfdc05"
+        },
+        {
+          "name": "swresample-7.dll",
+          "sha256": "9351aa266e1e9e3ea74d3b4359388daad6d6c9a9bf8848e716752af98e75d0f5"
+        },
+        {
+          "name": "swscale-10.dll",
+          "sha256": "7177f47b8ca93721a56783a08c22ab5f9ed94d9cfd80a03db764b6d731d781a8"
+        }
+      ]
+    },
+    {
+      "id": "pdfium-binaries",
+      "name": "PDFium (win-x64)",
+      "upstream": "https://github.com/bblanchon/pdfium-binaries",
+      "version": "chromium/8230",
+      "license": "Apache-2.0 AND BSD-3-Clause",
+      "files": [
+        {
+          "name": "pdfium.dll",
+          "sha256": "1e87882fd4e480fc1ced12d6fb5c1b39f0d920f00a228832422cc8bbc128cb8f"
+        }
+      ]
+    },
+    {
+      "id": "yt-dlp",
+      "name": "yt-dlp (Windows x64)",
+      "upstream": "https://github.com/yt-dlp/yt-dlp",
+      "version": "2026.08.19",
+      "license": "Unlicense",
+      "files": [
+        {
+          "name": "yt-dlp.exe",
+          "sha256": "66674953fe251b89f4d08c5f0e35e0728679bd67ab3d7d05c0562af101dd3e7a"
+        }
+      ]
+    }
+  ]
+}

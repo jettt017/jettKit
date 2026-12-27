@@ -83,8 +83,25 @@ pub fn cleanup_temp_file(path: &Path) {
     }
 }
 
+#[cfg(target_os = "windows")]
+fn system_explorer_path() -> PathBuf {
+    if let Ok(sysroot) = std::env::var("SystemRoot") {
+        let candidate = PathBuf::from(sysroot).join("explorer.exe");
+        if candidate.is_file() {
+            return candidate;
+        }
+    }
+    PathBuf::from("explorer.exe")
+}
+
 /// Opens a folder (or highlights a specific file) in Windows File Explorer without using a shell.
+/// Strictly requires `dir` to be an existing directory so `explorer.exe` can never be tricked
+/// into executing a file path.
 pub fn open_in_explorer(dir: &Path, file_name: Option<&str>) -> Result<(), FileError> {
+    if !dir.is_dir() {
+        return Err(FileError::NotFound(dir.display().to_string()));
+    }
+
     if let Some(name) = file_name {
         // Guard against path traversal: only allow a single normal filename component
         let name_path = Path::new(name);
@@ -103,7 +120,7 @@ pub fn open_in_explorer(dir: &Path, file_name: Option<&str>) -> Result<(), FileE
             if full_file.exists() {
                 #[cfg(target_os = "windows")]
                 {
-                    Command::new("explorer.exe")
+                    Command::new(system_explorer_path())
                         .arg(format!("/select,{}", full_file.display()))
                         .spawn()
                         .map_err(|e| FileError::ExplorerFailed(e.to_string()))?;
@@ -113,13 +130,9 @@ pub fn open_in_explorer(dir: &Path, file_name: Option<&str>) -> Result<(), FileE
         }
     }
 
-    if !dir.exists() {
-        return Err(FileError::NotFound(dir.display().to_string()));
-    }
-
     #[cfg(target_os = "windows")]
     {
-        Command::new("explorer.exe")
+        Command::new(system_explorer_path())
             .arg(dir)
             .spawn()
             .map_err(|e| FileError::ExplorerFailed(e.to_string()))?;
@@ -180,5 +193,18 @@ fn sanitize_filename_stem(stem: &str) -> String {
         format!("_{}", cleaned)
     } else {
         cleaned
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn open_in_explorer_rejects_file_path_as_directory() {
+        let tmp = tempfile::NamedTempFile::new().expect("create temp file");
+        let err = open_in_explorer(tmp.path(), None)
+            .expect_err("open_in_explorer must reject non-directory paths");
+        assert!(matches!(err, FileError::NotFound(_)));
     }
 }

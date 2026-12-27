@@ -23,6 +23,7 @@ export function Navbar() {
         <div className="links">
           <a href="#tools">Tools</a>
           <a href="#privacy">Privacy</a>
+          <a href="#security">Security</a>
           <a href="#faq">FAQ</a>
         </div>
         <a

@@ -152,7 +152,10 @@ pub fn extract_embedded_payload(exe_path: &Path, dest_path: &Path) -> Result<boo
         fs::create_dir_all(parent)
             .map_err(|e| format!("Failed to create temporary setup directory: {e}"))?;
     }
-    let mut out = File::create(dest_path)
+    let mut out = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(dest_path)
         .map_err(|e| format!("Failed to create temporary engine file: {e}"))?;
 
     let mut hasher = Sha256::new();
@@ -210,12 +213,16 @@ fn prepare_engine_binary(temp_dir: &Path) -> Result<PathBuf, String> {
     if !side_engine.is_file() {
         return Err("Installer payload (JettKit-Engine.exe) not found.".to_string());
     }
-    if manifest_path.is_file() {
-        let expected = fs::read_to_string(&manifest_path)
-            .map_err(|e| format!("Failed to read payload.sha256: {e}"))?;
-        let expected_hash = expected.split_whitespace().next().unwrap_or("");
-        verify_payload_sha256(&side_engine, expected_hash)?;
+    if !manifest_path.is_file() {
+        return Err(
+            "Installer integrity manifest (payload.sha256) is missing for side-by-side engine."
+                .to_string(),
+        );
     }
+    let expected = fs::read_to_string(&manifest_path)
+        .map_err(|e| format!("Failed to read payload.sha256: {e}"))?;
+    let expected_hash = expected.split_whitespace().next().unwrap_or("");
+    verify_payload_sha256(&side_engine, expected_hash)?;
     Ok(side_engine)
 }
 
@@ -421,8 +428,14 @@ pub fn detect_webview2_runtime() -> Option<String> {
         r"HKLM\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}",
         r"HKCU\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}",
     ];
+    let reg_exe = std::env::var("SystemRoot")
+        .map(|sr| PathBuf::from(sr).join("System32").join("reg.exe"))
+        .ok()
+        .filter(|p| p.is_file())
+        .unwrap_or_else(|| PathBuf::from("reg"));
+
     for key in KEYS {
-        if let Ok(output) = Command::new("reg")
+        if let Ok(output) = Command::new(&reg_exe)
             .args(["query", key, "/v", "pv"])
             .creation_flags(CREATE_NO_WINDOW)
             .output()
@@ -761,7 +774,16 @@ fn run_hybrid_webview_ui(temp_dir: PathBuf) {
                             ));
                             return;
                         }
-                        let target_dir = PathBuf::from(&install_path);
+                        let target_dir = match validate_windows_path_syntax(&install_path) {
+                            Ok(p) => p,
+                            Err(err) => {
+                                let msg = serde_json::to_string(&err).unwrap_or_default();
+                                let _ = webview.evaluate_script(&format!(
+                                    "window.__JETTKIT_INSTALLER__.onInstallFailed({msg});"
+                                ));
+                                return;
+                            }
+                        };
                         if let Ok(mut guard) = installed_path.lock() {
                             *guard = target_dir.clone();
                         }
@@ -905,6 +927,26 @@ fn run_hybrid_webview_ui(temp_dir: PathBuf) {
     });
 }
 
+/// Creates a uniquely named, non-preexisting temporary directory inside `%TEMP%`
+/// to avoid predictable temp-dir hijacking before UAC-elevated engine execution.
+fn create_secure_temp_dir() -> Result<PathBuf, String> {
+    let base = std::env::temp_dir();
+    let pid = std::process::id();
+    for attempt in 0u32..32 {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let candidate = base.join(format!("jettkit-setup-{pid}-{nanos:x}-{attempt}"));
+        match fs::create_dir(&candidate) {
+            Ok(()) => return Ok(candidate),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("Failed to create temporary setup directory: {e}")),
+        }
+    }
+    Err("Failed to allocate unique temporary setup directory after 32 attempts.".to_string())
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let force_native = args.iter().any(|a| a == "--native-fallback");
@@ -923,7 +965,13 @@ fn main() {
         return;
     }
 
-    let temp_dir = std::env::temp_dir().join(format!("jettkit-setup-{}", std::process::id()));
+    let temp_dir = match create_secure_temp_dir() {
+        Ok(d) => d,
+        Err(err) => {
+            eprintln!("[ERROR] {err}");
+            std::process::exit(2);
+        }
+    };
 
     // Silent /S pass-through mode (used by automated tests & enterprise silent deployment)
     if silent_mode {
@@ -1046,5 +1094,16 @@ mod tests {
         assert_eq!(args[2], "/STARTMENU=0");
         assert_eq!(args[3], r"/PROGRESS_FILE=C:\Temp\progress.json");
         assert_eq!(args[4], r"/D=D:\Apps\JettKit");
+    }
+
+    #[test]
+    fn creates_unique_non_preexisting_temp_dirs() {
+        let d1 = create_secure_temp_dir().expect("create temp dir 1");
+        let d2 = create_secure_temp_dir().expect("create temp dir 2");
+        assert_ne!(d1, d2);
+        assert!(d1.is_dir());
+        assert!(d2.is_dir());
+        let _ = fs::remove_dir_all(&d1);
+        let _ = fs::remove_dir_all(&d2);
     }
 }

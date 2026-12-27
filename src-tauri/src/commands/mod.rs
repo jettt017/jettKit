@@ -298,7 +298,7 @@ pub fn get_capabilities() -> Vec<EngineCapability> {
 #[tauri::command]
 pub fn inspect_input(app: tauri::AppHandle, path: String) -> Result<InspectedInputDto, String> {
     let pb = PathBuf::from(&path);
-    if !pb.exists() {
+    if !pb.is_file() {
         return Err(format!("File not found: {}", path));
     }
     allow_asset_file(&app, &pb);

@@ -140,6 +140,19 @@ if ($makensisPath) {
     throw "File lisensi wajib tidak ditemukan di $gplLicensePath."
   }
 
+  # 5a. Provenance & Pinned SHA-256 Gate for all bundled sidecars (fails on mismatch/missing)
+  Write-Host "`nMenjalankan Provenance & SHA-256 Sidecar Gate..."
+  $securityVerifyScript = Join-Path $PSScriptRoot 'security-verify.ps1'
+  & powershell -ExecutionPolicy Bypass -File $securityVerifyScript -SidecarDir $sidecarDir -RequireSidecars -SkipNpmAudit -SkipCargoAudit -SkipDefender
+  if ($LASTEXITCODE -ne 0) { throw "Sidecar provenance & SHA-256 verification gate GAGAL." }
+
+  # 5b. Optional Authenticode signing of jettkit.exe prior to NSIS packaging (safe no-op if unsigned)
+  $signScript = Join-Path $PSScriptRoot 'sign-artifact.ps1'
+  if (Test-Path $signScript) {
+    & powershell -ExecutionPolicy Bypass -File $signScript -Path (Join-Path $releaseDir 'jettkit.exe')
+    if ($LASTEXITCODE -ne 0) { throw "Authenticode signing untuk jettkit.exe gagal." }
+  }
+
   Write-Host "Mengompilasi NSIS Engine: $engineExe (v$appVersion / $winNumericVersion) ..."
   & $makensisPath `
     "/DAPP_VERSION=$appVersion" `
@@ -176,6 +189,17 @@ if ($makensisPath) {
 
   # Remove intermediate engine binary so dist/ stays clean
   Remove-Item $engineExe -Force -ErrorAction SilentlyContinue
+
+  # 5c. Optional Authenticode signing of final single-file installer (safe no-op if unsigned)
+  if (Test-Path $signScript) {
+    & powershell -ExecutionPolicy Bypass -File $signScript -Path $installerExe
+    if ($LASTEXITCODE -ne 0) { throw "Authenticode signing untuk $installerFileName gagal." }
+  }
+
+  # 5d. Microsoft Defender scan gate on final installer (fails on any detected threat)
+  Write-Host "`nMenjalankan Microsoft Defender scan pada $installerFileName..."
+  & powershell -ExecutionPolicy Bypass -File $securityVerifyScript -SidecarDir $sidecarDir -ScanTargets @($installerExe) -SkipNpmAudit -SkipCargoAudit
+  if ($LASTEXITCODE -ne 0) { throw "Microsoft Defender scan gate GAGAL untuk $installerFileName." }
 
   $hash = Get-FileSha256Hex $installerExe
   $shaFile = Join-Path $outDir 'payload.sha256'

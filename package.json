@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "check:version": "powershell -ExecutionPolicy Bypass -File scripts/check-version.ps1",
-    "check:release-metadata": "powershell -ExecutionPolicy Bypass -File scripts/check-release-metadata.ps1"
+    "check:release-metadata": "powershell -ExecutionPolicy Bypass -File scripts/check-release-metadata.ps1",
+    "check:security": "powershell -ExecutionPolicy Bypass -File scripts/security-verify.ps1"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",

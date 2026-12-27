@@ -3,6 +3,7 @@ import { Navbar } from './components/Navbar';
 import { Hero } from './components/Hero';
 import { ToolsDemo } from './components/ToolsDemo';
 import { PrivacySection } from './components/PrivacySection';
+import { SecuritySection } from './components/SecuritySection';
 import { FaqSection } from './components/FaqSection';
 import { Footer } from './components/Footer';
 import { ReleaseDialog } from './components/ReleaseDialog';
@@ -56,6 +57,7 @@ export default function App() {
           onSelectIndex={setActiveToolIndex}
         />
         <PrivacySection />
+        <SecuritySection />
         <FaqSection />
       </main>
       <Footer onOpenRelease={() => setReleaseOpen(true)} />
