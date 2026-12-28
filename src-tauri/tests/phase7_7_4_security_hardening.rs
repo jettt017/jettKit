@@ -79,9 +79,11 @@ fn bundled_yt_dlp_takes_priority_over_path() {
     .expect("bundled yt-dlp.exe should resolve cleanly");
 
     assert_eq!(resolved.source, "local_bin");
+    let resolved_canon = fs::canonicalize(&resolved.path).expect("canonicalize resolved path");
+    let bundled_canon = fs::canonicalize(&bundled_exe).expect("canonicalize bundled path");
     assert_eq!(
-        resolved.path.to_string_lossy().to_ascii_lowercase(),
-        bundled_exe.to_string_lossy().to_ascii_lowercase()
+        resolved_canon.to_string_lossy().to_ascii_lowercase(),
+        bundled_canon.to_string_lossy().to_ascii_lowercase()
     );
     assert!(resolved.path.is_absolute());
     assert!(resolved.version.as_deref().unwrap_or("").starts_with("202"));
