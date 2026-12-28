@@ -1,11 +1,13 @@
-import { useState, type CSSProperties } from 'react';
+import { useRef, useState } from 'react';
 import { TitleInk } from './TitleInk';
 import { FAQ_ITEMS } from '../data/content';
-import { useReveal } from '../hooks/useMotion';
+import { useSectionReveal } from '../motion';
 
 export function FaqSection() {
-  const { ref, visible } = useReveal<HTMLElement>();
+  const sectionRef = useRef<HTMLElement>(null);
   const [openIndices, setOpenIndices] = useState<Set<number>>(() => new Set());
+
+  useSectionReveal(sectionRef);
 
   const toggleItem = (index: number) => {
     setOpenIndices((prev) => {
@@ -20,14 +22,20 @@ export function FaqSection() {
   };
 
   return (
-    <section id="faq" ref={ref} className={visible ? 'is-visible' : ''}>
-      <h2
-        className="reveal"
-        style={{ '--reveal-delay': '0ms' } as CSSProperties}
-      >
-        <TitleInk kind="wave">Common</TitleInk>
-        <br />
-        <em><TitleInk kind="line">questions.</TitleInk></em>
+    <section id="faq" ref={sectionRef}>
+      <h2>
+        <span className="reveal-mask">
+          <span className="reveal-line" data-reveal-mask="">
+            <TitleInk kind="wave">Common</TitleInk>
+          </span>
+        </span>
+        <span className="reveal-mask">
+          <span className="reveal-line" data-reveal-mask="">
+            <em>
+              <TitleInk kind="line">questions.</TitleInk>
+            </em>
+          </span>
+        </span>
       </h2>
       <div>
         {FAQ_ITEMS.map((item, index) => {
@@ -36,12 +44,8 @@ export function FaqSection() {
           return (
             <div
               key={item.question}
-              className={`faq-item reveal${isOpen ? ' is-open' : ''}`}
-              style={
-                {
-                  '--reveal-delay': `${Math.min(index * 55, 280)}ms`,
-                } as CSSProperties
-              }
+              className={`faq-item${isOpen ? ' is-open' : ''}`}
+              data-reveal-item=""
             >
               <button
                 type="button"
@@ -51,22 +55,10 @@ export function FaqSection() {
                 onClick={() => toggleItem(index)}
               >
                 <span>{item.question}</span>
-                <svg
-                  className="faq-chevron"
-                  viewBox="0 0 20 20"
-                  width="20"
-                  height="20"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M5.5 7.75L10 12.25L14.5 7.75"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.75"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
+                <span className="faq-plusminus" aria-hidden="true">
+                  <span className="faq-bar faq-bar-h" />
+                  <span className="faq-bar faq-bar-v" />
+                </span>
               </button>
               <div id={panelId} className="faq-content" role="region">
                 <div className="faq-content-inner">

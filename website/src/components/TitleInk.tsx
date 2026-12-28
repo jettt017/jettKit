@@ -6,7 +6,13 @@ const FINE_MOTION_QUERY =
 
 function track(event: PointerEvent<HTMLSpanElement>) {
   if (event.pointerType === 'touch') return;
-  if (!window.matchMedia(FINE_MOTION_QUERY).matches) return;
+  if (
+    typeof window === 'undefined' ||
+    typeof window.matchMedia !== 'function' ||
+    !window.matchMedia(FINE_MOTION_QUERY).matches
+  ) {
+    return;
+  }
   const el = event.currentTarget;
   const box = el.getBoundingClientRect();
   if (!box.width) return;

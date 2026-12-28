@@ -1,164 +1,99 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type PointerEvent as ReactPointerEvent,
-} from 'react';
+import { useRef, useState } from 'react';
 import { TitleInk } from './TitleInk';
-import { TOOLS_DEMO } from '../data/content';
 import { RELEASE_METADATA } from '../data/release';
-import { usePrefersReducedMotion } from '../hooks/useMotion';
+import { GlassObject3D } from './three/GlassObject3D';
+import { useMagnetic, useSectionReveal } from '../motion';
 
 interface HeroProps {
   onOpenRelease: () => void;
-  onSelectStudio: (index: number) => void;
 }
 
-const DEFAULT_HINT = 'Choose a glass panel to explore';
+export function Hero({ onOpenRelease }: HeroProps) {
+  const sectionRef = useRef<HTMLElement>(null);
+  const downloadBtnRef = useRef<HTMLAnchorElement>(null);
+  const [folderOpen, setFolderOpen] = useState(true);
 
-const TILE_PALETTES: readonly [string, string][] = [
-  ['#ff9572d9', '#ffc7a899'],
-  ['#fa7ebacb', '#ffbbceab'],
-  ['#be8affed', '#ecbaf9ad'],
-  ['#6889ffda', '#99cbffaf'],
-  ['#40ead5db', '#58b3ffdb'],
-];
+  useSectionReveal(sectionRef, { immediate: true });
+  useMagnetic(downloadBtnRef, 0.18);
 
-export function Hero({ onOpenRelease, onSelectStudio }: HeroProps) {
-  const stageRef = useRef<HTMLDivElement>(null);
-  const fanRef = useRef<HTMLDivElement>(null);
-  const rafRef = useRef<number | null>(null);
-  const reducedMotion = usePrefersReducedMotion();
-  const [activeHint, setActiveHint] = useState(DEFAULT_HINT);
-
-  useEffect(() => {
-    return () => {
-      if (rafRef.current !== null) {
-        window.cancelAnimationFrame(rafRef.current);
-      }
-    };
-  }, []);
-
-  const handleFanPointerMove = useCallback(
-    (event: ReactPointerEvent<HTMLDivElement>) => {
-      if (reducedMotion || event.pointerType === 'touch') return;
-      const stage = stageRef.current;
-      const fan = fanRef.current;
-      if (!stage || !fan) return;
-
-      const clientX = event.clientX;
-      const clientY = event.clientY;
-
-      if (rafRef.current !== null) {
-        window.cancelAnimationFrame(rafRef.current);
-      }
-
-      rafRef.current = window.requestAnimationFrame(() => {
-        const rect = stage.getBoundingClientRect();
-        if (!rect.width || !rect.height) return;
-        const x = (clientX - rect.left) / rect.width;
-        const y = (clientY - rect.top) / rect.height;
-        fan.style.setProperty('--rx', `${((0.5 - y) * 11).toFixed(2)}deg`);
-        fan.style.setProperty('--ry', `${((x - 0.5) * 18).toFixed(2)}deg`);
-        fan.style.setProperty('--x', `${(x * 100).toFixed(2)}%`);
-        fan.style.setProperty('--y', `${(y * 100).toFixed(2)}%`);
-        rafRef.current = null;
-      });
-    },
-    [reducedMotion]
-  );
-
-  const handleFanPointerLeave = useCallback(() => {
-    const fan = fanRef.current;
-    if (rafRef.current !== null) {
-      window.cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-    }
-    if (fan) {
-      fan.style.removeProperty('--rx');
-      fan.style.removeProperty('--ry');
-      fan.style.removeProperty('--x');
-      fan.style.removeProperty('--y');
-    }
-    setActiveHint(DEFAULT_HINT);
-  }, []);
+  const toggleFolder = () => {
+    setFolderOpen((prev) => !prev);
+  };
 
   return (
-    <section className="hero">
-      <div>
-        <h1 className="hero-enter" style={{ '--enter-delay': '0ms' } as CSSProperties}>
-          <TitleInk kind="wave">One app.</TitleInk>
-          <br />
-          <em><TitleInk kind="ink">Every tool.</TitleInk></em>
+    <section ref={sectionRef} className="hero">
+      <div className="hero-copy">
+        <h1>
+          <span className="reveal-mask">
+            <span className="reveal-line" data-reveal-mask="">
+              <TitleInk kind="wave">One app.</TitleInk>
+            </span>
+          </span>
+          <span className="reveal-mask">
+            <span className="reveal-line" data-reveal-mask="">
+              <em>
+                <TitleInk kind="ink">Every tool.</TitleInk>
+              </em>
+            </span>
+          </span>
         </h1>
-        <p className="hero-enter" style={{ '--enter-delay': '85ms' } as CSSProperties}>
+        <p data-reveal-item="">
           Download videos, compress images, edit audio, and organize PDFs right
           on your Windows PC.
         </p>
-        <div
-          className="cta hero-enter"
-          style={{ '--enter-delay': '160ms' } as CSSProperties}
-        >
+        <div className="cta" data-reveal-item="">
           <a
+            ref={downloadBtnRef}
             className="pill"
             href={RELEASE_METADATA.downloadUrl}
             download={RELEASE_METADATA.installerFileName}
           >
-            <img width={16} src="assets/icons/windows.svg" alt="" />
+            <img width={16} height={16} src="assets/icons/windows.svg" alt="" />
             Download for Windows
           </a>
           <button type="button" className="release" onClick={onOpenRelease}>
             SHA-256 &amp; SmartScreen info
           </button>
         </div>
-        <div
-          className="meta hero-enter"
-          style={{ '--enter-delay': '230ms' } as CSSProperties}
-        >
+        <div className="meta" data-reveal-item="">
           {RELEASE_METADATA.versionTag} &nbsp;&middot;&nbsp;{' '}
           {RELEASE_METADATA.channel} &nbsp;&middot;&nbsp;{' '}
           {RELEASE_METADATA.installerSizeMiB}
         </div>
       </div>
 
-      <div ref={stageRef} className="stage">
-        <div
-          ref={fanRef}
-          className="fan"
-          onPointerMove={handleFanPointerMove}
-          onPointerLeave={handleFanPointerLeave}
-          onPointerCancel={handleFanPointerLeave}
+      <div className="hero-art" data-reveal-item="">
+        <GlassObject3D
+          model="folder"
+          interactive
+          isOpen={folderOpen}
+          ariaExpanded={folderOpen}
+          ariaLabel={folderOpen ? 'Close 3D glass folder' : 'Open 3D glass folder'}
+          onToggle={toggleFolder}
         >
-          {TOOLS_DEMO.map((tool, index) => {
-            const [edge, glow] = TILE_PALETTES[index] ?? TILE_PALETTES[0];
-            return (
-              <button
-                key={tool.id}
-                type="button"
-                className="tile"
-                aria-label={`Explore ${tool.name}`}
-                style={
-                  {
-                    '--k': index - 2,
-                    '--edge': edge,
-                    '--glow': glow,
-                  } as CSSProperties
-                }
-                onPointerEnter={() => setActiveHint(tool.name)}
-                onFocus={() => setActiveHint(tool.name)}
-                onPointerLeave={() => setActiveHint(DEFAULT_HINT)}
-                onBlur={() => setActiveHint(DEFAULT_HINT)}
-                onClick={() => onSelectStudio(index)}
-              >
-                <img src={tool.icon} alt="" />
-              </button>
-            );
-          })}
-        </div>
-        <span id="hint" aria-live="polite">
-          {activeHint}
+          <img
+            className="glass-fallback-img glass-folder-back"
+            src="assets/webp/folder-back.webp"
+            alt=""
+            decoding="async"
+          />
+          <img
+            className="glass-fallback-img glass-folder-item"
+            src="assets/webp/video.webp"
+            alt=""
+            decoding="async"
+          />
+          <img
+            className="glass-fallback-img glass-folder-front"
+            src="assets/webp/folder-front.webp"
+            alt=""
+            decoding="async"
+          />
+        </GlassObject3D>
+        <span className="hero-art-hint" aria-live="polite">
+          {folderOpen
+            ? 'Click the folder to close it'
+            : 'Click the folder to open it'}
         </span>
       </div>
     </section>
