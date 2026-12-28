@@ -112,6 +112,7 @@ jobs:
     needs: frontend-and-audit
     permissions:
       contents: read
+      actions: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -140,9 +141,12 @@ jobs:
         shell: pwsh
         run: powershell -ExecutionPolicy Bypass -File scripts/build-hybrid-installer.ps1 -UiOnly
 
-      - name: Download, stage & strictly verify pinned sidecars (SHA-256)
+      - name: Download, stage & strictly verify pinned sidecars (SHA-256, custom-minimal FFmpeg)
         shell: pwsh
-        run: powershell -ExecutionPolicy Bypass -File scripts/fetch-sidecars.ps1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: powershell -ExecutionPolicy Bypass -File scripts/fetch-sidecars.ps1 -FfmpegProfile custom-minimal
 
       - name: Run cargo clippy --all-targets (src-tauri)
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets
@@ -174,6 +178,7 @@ jobs:
       - rust-test-and-clippy
     permissions:
       contents: read
+      actions: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -221,9 +226,12 @@ jobs:
             Write-Host "[OK] Found makensis at $($makensis.Source)"
           }
 
-      - name: Download, stage & strictly verify pinned sidecars (SHA-256)
+      - name: Download, stage & strictly verify pinned sidecars (SHA-256, custom-minimal FFmpeg)
         shell: pwsh
-        run: powershell -ExecutionPolicy Bypass -File scripts/fetch-sidecars.ps1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: powershell -ExecutionPolicy Bypass -File scripts/fetch-sidecars.ps1 -FfmpegProfile custom-minimal
 
       - name: Build Tauri release binary (--features custom-protocol)
         run: cargo build --manifest-path src-tauri/Cargo.toml --release --features custom-protocol
@@ -271,9 +279,12 @@ jobs:
           $ver = (Get-Content version.json -Raw -Encoding UTF8 | ConvertFrom-Json).semver
           $installerPath = "installer\hybrid\dist\JettKit-Setup-$ver-x64.exe"
           $appExePath = "src-tauri\target\release\jettkit.exe"
+          $ffmpegPath = "src-tauri\resources\sidecars\ffmpeg.exe"
+          $ffprobePath = "src-tauri\resources\sidecars\ffprobe.exe"
           powershell -ExecutionPolicy Bypass -File scripts/security-verify.ps1 `
             -SidecarDir src-tauri\resources\sidecars `
-            -ScanTargets @($appExePath, $installerPath) `
+            -FfmpegProfile custom-minimal `
+            -ScanTargets @($appExePath, $ffmpegPath, $ffprobePath, $installerPath) `
             -RequireSidecars `
             -RequireDefender `
             -SkipNpmAudit `

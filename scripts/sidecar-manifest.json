@@ -1,14 +1,109 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "releaseVersion": "1.0.0-rc.2",
-  "description": "Pinned SHA-256 provenance manifest for JettKit Windows x64 bundled sidecars (0 binaries committed in Git).",
-  "components": [
-    {
+  "defaultFfmpegProfile": "custom-minimal",
+  "description": "Pinned SHA-256 provenance manifest for JettKit Windows x64 bundled sidecars (0 binaries committed in Git). Default profile uses JettKit Custom Minimal FFmpeg (GPLv3 COMPLIANT_COMPLETE); legacy BtbN profile is retained for explicit rollback.",
+  "ffmpegProfiles": {
+    "custom-minimal": {
+      "id": "ffmpeg-custom-minimal-gpl-shared",
+      "name": "FFmpeg & FFprobe (JettKit Custom Minimal win64-gpl-shared)",
+      "upstream": "https://github.com/jettt017/jettKit",
+      "ffmpegSource": "https://ffmpeg.org/releases/ffmpeg-7.1.3.tar.xz",
+      "version": "7.1.3",
+      "license": "GPL-3.0-only",
+      "complianceStatus": "COMPLIANT_COMPLETE",
+      "buildWorkflow": ".github/workflows/build-ffmpeg-windows.yml",
+      "githubRepo": "jettt017/jettKit",
+      "githubRunId": "52218307406",
+      "githubSha": "0997a3d306fbefd51c143b59d55ce2d9929163ea",
+      "binaryArtifactName": "jettkit-ffmpeg-minimal-win64-gpl",
+      "binaryArtifactId": "18019157957",
+      "binaryZipName": "JettKit-FFmpeg-Minimal-win64-gpl.zip",
+      "binaryZipSizeBytes": 17712674,
+      "binaryZipSha256": "501dc49ca2b0d485e7ecdc777885b34b8c4ca1f3f856c6061d0e0652756cb9ac",
+      "correspondingSourceArtifactName": "jettkit-ffmpeg-corresponding-source-minimal",
+      "correspondingSourceArtifactId": "18018364514",
+      "correspondingSourceArchiveName": "JettKit-FFmpeg-Corresponding-Source-minimal.tar.gz",
+      "correspondingSourceSizeBytes": 50298994,
+      "correspondingSourceSha256": "d2ab7d1a03807a21700f479e9db8b14efbc8992a7280bd83c12627c6b34afe92",
+      "totalUncompressedBytes": 45133794,
+      "files": [
+        {
+          "name": "ffmpeg.exe",
+          "sizeBytes": 386560,
+          "sha256": "573d6c690adec50b0ca3d5bd8f6d413314a173d83aed8683ad3d5d515052a442"
+        },
+        {
+          "name": "ffprobe.exe",
+          "sizeBytes": 203776,
+          "sha256": "6333052479205ccebf4621e912b4076075b604c21773aaff6d1297b849c561e8"
+        },
+        {
+          "name": "avcodec-61.dll",
+          "sizeBytes": 32031232,
+          "sha256": "e5257ad3a2b5519f658e22f441edbb9d368bfd050c6d86ccc0ad3290817d7a4f"
+        },
+        {
+          "name": "avdevice-61.dll",
+          "sizeBytes": 65536,
+          "sha256": "47cc1348aa5c8d1c83a71107b300d5582cec9c701d594b2bef66d0f53602501c"
+        },
+        {
+          "name": "avfilter-10.dll",
+          "sizeBytes": 4915200,
+          "sha256": "d0e08b8a6c2db6d21e6019e2d2a0e096914041feceec99124771a6ba12a4c225"
+        },
+        {
+          "name": "avformat-61.dll",
+          "sizeBytes": 2353152,
+          "sha256": "6c0af664aa88df74e0fba9172dcd4055f7c9206e121406fc2a4a8c3834e05781"
+        },
+        {
+          "name": "avutil-59.dll",
+          "sizeBytes": 1444352,
+          "sha256": "b6c1b13c8547c9cc7203973c36afd2ea763c8d9a7562a5e538a95dadee2df42c"
+        },
+        {
+          "name": "postproc-58.dll",
+          "sizeBytes": 80384,
+          "sha256": "ef612382398952fa4551d928fd8a8ca80d3b547af87e3a9050dde9ede6324f79"
+        },
+        {
+          "name": "swresample-5.dll",
+          "sizeBytes": 119808,
+          "sha256": "f87c500a998e7c2b1348ef771320dd10d8b9c32d0a602bdb4e87d8d9ef5be980"
+        },
+        {
+          "name": "swscale-8.dll",
+          "sizeBytes": 658432,
+          "sha256": "3d182d6628262596ef13c14ef846c9bc2a294058daa09513180002cd0d1c34e3"
+        },
+        {
+          "name": "libgcc_s_seh-1.dll",
+          "sizeBytes": 142827,
+          "sha256": "be9b0aba1ac0da55fd899a0467281e0617091d0e6800f669a62bea75e02b07d7"
+        },
+        {
+          "name": "libstdc++-6.dll",
+          "sizeBytes": 2659194,
+          "sha256": "5dddfa2e7086725b427e9953e1462fc28bde40caff50882a6db583e5c4509708"
+        },
+        {
+          "name": "libwinpthread-1.dll",
+          "sizeBytes": 73341,
+          "sha256": "1070b545a15ba4a15b03b5dd2a20052a2536099a9c6e1aa189db38726231e060"
+        }
+      ]
+    },
+    "btbn": {
       "id": "ffmpeg-btbn-gpl-shared",
-      "name": "FFmpeg & FFprobe (win64-gpl-shared)",
+      "name": "FFmpeg & FFprobe (BtbN win64-gpl-shared — Legacy Rollback)",
       "upstream": "https://github.com/BtbN/FFmpeg-Builds",
       "version": "N-130772-g8f210b5753-20261225",
       "license": "GPL-3.0-only",
+      "complianceStatus": "BLOCKED_FOR_PUBLIC_GPLV3_DISTRIBUTION",
+      "downloadUrl": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-25-12-42/ffmpeg-N-130772-g8f210b5753-win64-gpl-shared.zip",
+      "totalUncompressedBytes": 202741248,
       "files": [
         {
           "name": "ffmpeg.exe",
@@ -47,6 +142,69 @@
           "sha256": "7177f47b8ca93721a56783a08c22ab5f9ed94d9cfd80a03db764b6d731d781a8"
         }
       ]
+    }
+  },
+  "components": [
+    {
+      "id": "ffmpeg-custom-minimal-gpl-shared",
+      "name": "FFmpeg & FFprobe (JettKit Custom Minimal win64-gpl-shared)",
+      "upstream": "https://github.com/jettt017/jettKit",
+      "version": "7.1.3",
+      "license": "GPL-3.0-only",
+      "files": [
+        {
+          "name": "ffmpeg.exe",
+          "sha256": "573d6c690adec50b0ca3d5bd8f6d413314a173d83aed8683ad3d5d515052a442"
+        },
+        {
+          "name": "ffprobe.exe",
+          "sha256": "6333052479205ccebf4621e912b4076075b604c21773aaff6d1297b849c561e8"
+        },
+        {
+          "name": "avcodec-61.dll",
+          "sha256": "e5257ad3a2b5519f658e22f441edbb9d368bfd050c6d86ccc0ad3290817d7a4f"
+        },
+        {
+          "name": "avdevice-61.dll",
+          "sha256": "47cc1348aa5c8d1c83a71107b300d5582cec9c701d594b2bef66d0f53602501c"
+        },
+        {
+          "name": "avfilter-10.dll",
+          "sha256": "d0e08b8a6c2db6d21e6019e2d2a0e096914041feceec99124771a6ba12a4c225"
+        },
+        {
+          "name": "avformat-61.dll",
+          "sha256": "6c0af664aa88df74e0fba9172dcd4055f7c9206e121406fc2a4a8c3834e05781"
+        },
+        {
+          "name": "avutil-59.dll",
+          "sha256": "b6c1b13c8547c9cc7203973c36afd2ea763c8d9a7562a5e538a95dadee2df42c"
+        },
+        {
+          "name": "postproc-58.dll",
+          "sha256": "ef612382398952fa4551d928fd8a8ca80d3b547af87e3a9050dde9ede6324f79"
+        },
+        {
+          "name": "swresample-5.dll",
+          "sha256": "f87c500a998e7c2b1348ef771320dd10d8b9c32d0a602bdb4e87d8d9ef5be980"
+        },
+        {
+          "name": "swscale-8.dll",
+          "sha256": "3d182d6628262596ef13c14ef846c9bc2a294058daa09513180002cd0d1c34e3"
+        },
+        {
+          "name": "libgcc_s_seh-1.dll",
+          "sha256": "be9b0aba1ac0da55fd899a0467281e0617091d0e6800f669a62bea75e02b07d7"
+        },
+        {
+          "name": "libstdc++-6.dll",
+          "sha256": "5dddfa2e7086725b427e9953e1462fc28bde40caff50882a6db583e5c4509708"
+        },
+        {
+          "name": "libwinpthread-1.dll",
+          "sha256": "1070b545a15ba4a15b03b5dd2a20052a2536099a9c6e1aa189db38726231e060"
+        }
+      ]
     },
     {
       "id": "pdfium-binaries",
@@ -66,7 +224,7 @@
       "name": "yt-dlp (Windows x64)",
       "upstream": "https://github.com/yt-dlp/yt-dlp",
       "version": "2026.08.19",
-      "license": "Unlicense",
+      "license": "Composite (Unlicense + PyInstaller bundled libs: GPL-2.0+ mutagen, PSF-2.0, OpenSSL)",
       "files": [
         {
           "name": "yt-dlp.exe",

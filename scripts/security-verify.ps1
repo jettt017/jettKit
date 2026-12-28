@@ -37,6 +37,8 @@
 
 param(
   [string]$SidecarDir = (Join-Path $PSScriptRoot '..\src-tauri\resources\sidecars'),
+  [ValidateSet('', 'custom-minimal', 'btbn')]
+  [string]$FfmpegProfile = '',
   [string[]]$ScanTargets = @(),
   [switch]$RequireSidecars,
   [switch]$RequireCargoAudit,
@@ -190,23 +192,58 @@ if (-not $SkipCargoAudit) {
 # ------------------------------------------------------------------
 # 3. Sidecar Provenance & Pinned SHA-256 Gate
 # ------------------------------------------------------------------
-Write-Host "`n[3/4] Verifying sidecar provenance & pinned SHA-256 manifest..."
 $manifest = Get-Content -Path $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+$activeFfmpegProfile = if (-not [string]::IsNullOrWhiteSpace($FfmpegProfile)) {
+  $FfmpegProfile
+} elseif ($manifest.PSObject.Properties['defaultFfmpegProfile'] -and -not [string]::IsNullOrWhiteSpace([string]$manifest.defaultFfmpegProfile)) {
+  [string]$manifest.defaultFfmpegProfile
+} else {
+  'custom-minimal'
+}
+
+Write-Host "`n[3/4] Verifying sidecar provenance & pinned SHA-256 manifest (FFmpeg profile: $activeFfmpegProfile)..."
 $pinnedFiles = @()
-foreach ($comp in $manifest.components) {
-  foreach ($f in $comp.files) {
+if ($manifest.PSObject.Properties['ffmpegProfiles'] -and $manifest.ffmpegProfiles.PSObject.Properties[$activeFfmpegProfile]) {
+  $ffComp = $manifest.ffmpegProfiles.$activeFfmpegProfile
+  foreach ($f in $ffComp.files) {
     $pinnedFiles += @{
-      Component = $comp.name
-      Version   = $comp.version
-      License   = $comp.license
+      Component = $ffComp.name
+      Version   = $ffComp.version
+      License   = $ffComp.license
       Name      = [string]$f.name
       Sha256    = ([string]$f.sha256).ToLowerInvariant()
+    }
+  }
+  foreach ($comp in $manifest.components) {
+    if ([string]$comp.id -match '^ffmpeg-') { continue }
+    foreach ($f in $comp.files) {
+      $pinnedFiles += @{
+        Component = $comp.name
+        Version   = $comp.version
+        License   = $comp.license
+        Name      = [string]$f.name
+        Sha256    = ([string]$f.sha256).ToLowerInvariant()
+      }
+    }
+  }
+} else {
+  foreach ($comp in $manifest.components) {
+    foreach ($f in $comp.files) {
+      $pinnedFiles += @{
+        Component = $comp.name
+        Version   = $comp.version
+        License   = $comp.license
+        Name      = [string]$f.name
+        Sha256    = ([string]$f.sha256).ToLowerInvariant()
+      }
     }
   }
 }
 
 $verifiedCount = 0
 $missingStaged = @()
+$expectedFileSet = @{}
+foreach ($entry in $pinnedFiles) { $expectedFileSet[$entry.Name.ToLowerInvariant()] = $true }
 
 if (Test-Path $SidecarDir) {
   Write-Host "  Staged sidecar directory found: $SidecarDir"
@@ -226,6 +263,14 @@ if (Test-Path $SidecarDir) {
       $verifiedCount++
       Write-Host "  [PASS] $($entry.Name) -> $actual ($($entry.Component) $($entry.Version))" -ForegroundColor Green
     }
+  }
+  # Fail-closed check: reject unexpected .exe/.dll binaries left over from another FFmpeg profile
+  $unexpectedBins = Get-ChildItem -Path $SidecarDir -File -ErrorAction SilentlyContinue | Where-Object {
+    ($_.Name -match '\.(exe|dll)$') -and (-not $expectedFileSet.ContainsKey($_.Name.ToLowerInvariant()))
+  }
+  foreach ($extra in $unexpectedBins) {
+    $failures.Add("Unexpected unpinned binary in $($SidecarDir): $($extra.Name) (not in profile '$activeFfmpegProfile')")
+    Write-Host "  [FAIL] UNEXPECTED BINARY $($extra.Name) (not in profile '$activeFfmpegProfile')" -ForegroundColor Red
   }
 } else {
   if ($RequireSidecars) {

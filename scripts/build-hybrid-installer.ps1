@@ -9,6 +9,8 @@
 #>
 
 param(
+  [ValidateSet('custom-minimal', 'btbn')]
+  [string]$FfmpegProfile = 'custom-minimal',
   [switch]$SkipAppBuild,
   [switch]$SkipRustBuild,
   [switch]$UiOnly
@@ -147,9 +149,9 @@ if ($makensisPath) {
   }
 
   # 5a. Provenance & Pinned SHA-256 Gate for all bundled sidecars (fails on mismatch/missing)
-  Write-Host "`nMenjalankan Provenance & SHA-256 Sidecar Gate..."
+  Write-Host "`nMenjalankan Provenance & SHA-256 Sidecar Gate (FFmpeg profile: $FfmpegProfile)..."
   $securityVerifyScript = Join-Path $PSScriptRoot 'security-verify.ps1'
-  & powershell -ExecutionPolicy Bypass -File $securityVerifyScript -SidecarDir $sidecarDir -RequireSidecars -SkipNpmAudit -SkipCargoAudit -SkipDefender
+  & powershell -ExecutionPolicy Bypass -File $securityVerifyScript -SidecarDir $sidecarDir -FfmpegProfile $FfmpegProfile -RequireSidecars -SkipNpmAudit -SkipCargoAudit -SkipDefender
   if ($LASTEXITCODE -ne 0) { throw "Sidecar provenance & SHA-256 verification gate GAGAL." }
 
   # 5b. Optional Authenticode signing of jettkit.exe prior to NSIS packaging (safe no-op if unsigned)
@@ -204,7 +206,7 @@ if ($makensisPath) {
 
   # 5d. Microsoft Defender scan gate on final installer (fails on any detected threat)
   Write-Host "`nMenjalankan Microsoft Defender scan pada $installerFileName..."
-  & powershell -ExecutionPolicy Bypass -File $securityVerifyScript -SidecarDir $sidecarDir -ScanTargets @($installerExe) -SkipNpmAudit -SkipCargoAudit
+  & powershell -ExecutionPolicy Bypass -File $securityVerifyScript -SidecarDir $sidecarDir -FfmpegProfile $FfmpegProfile -ScanTargets @($installerExe) -SkipNpmAudit -SkipCargoAudit
   if ($LASTEXITCODE -ne 0) { throw "Microsoft Defender scan gate GAGAL untuk $installerFileName." }
 
   $hash = Get-FileSha256Hex $installerExe
