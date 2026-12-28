@@ -593,10 +593,13 @@ $auditPy = Join-Path $auditVenv 'Scripts\python.exe'
 & $auditPy -m pip install --quiet pip-audit
 if ($LASTEXITCODE -ne 0) { throw "Failed to install pip-audit" }
 
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
 $auditOut = & $auditPy -m pip_audit -r $runtimeReqPath --disable-pip --format json 2>&1
 $auditExit = $LASTEXITCODE
-# Extract pure JSON portion (pip-audit prints JSON to stdout, status lines to stderr)
-$jsonLines = @($auditOut | Where-Object { $_ -is [string] -and $_.Trim().StartsWith('{') })
+$ErrorActionPreference = $prevEap
+# Extract pure JSON portion (pip-audit prints JSON to stdout, status lines like "No known vulnerabilities found" to stderr)
+$jsonLines = @($auditOut | ForEach-Object { "$_" } | Where-Object { $_.Trim().StartsWith('{') })
 if ($jsonLines.Count -gt 0) {
   [System.IO.File]::WriteAllText($pipAuditJsonPath, ($jsonLines -join "`n"), [System.Text.UTF8Encoding]::new($false))
 } else {
@@ -641,10 +644,13 @@ if (-not $mpCmd) {
   Write-Host "  [WARN] MpCmdRun.exe not found (skipped; not required)." -ForegroundColor Yellow
 } else {
   $defenderResult.mpCmdRunPath = $mpCmd
+  $prevEap = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
   $scanOut = & $mpCmd -Scan -ScanType 3 -File $exeA -DisableRemediation 2>&1
   $scanExit = $LASTEXITCODE
+  $ErrorActionPreference = $prevEap
   $defenderResult.exitCode = $scanExit
-  $defenderResult.output = ($scanOut -join "`n").Trim()
+  $defenderResult.output = (($scanOut | ForEach-Object { "$_" }) -join "`n").Trim()
   if ($scanExit -eq 0) {
     $defenderResult.status = 'CLEAN'
     Write-Host "  [PASS] Microsoft Defender scan CLEAN (exit=0, 0 threats)." -ForegroundColor Green
