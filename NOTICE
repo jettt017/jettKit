@@ -71,48 +71,48 @@ B. FFmpeg & FFprobe — JettKit Custom Minimal Build (Default for v1.0.0-rc.3+)
      child processes (CLI aggregate) and does not link against libav*/libsw*.
 
 --------------------------------------------------------------------------------
-C. yt-dlp (Windows x64 PyInstaller Composite Standalone Executable)
+C. yt-dlp — JettKit Custom Minimal Build (Default for v1.0.0-rc.3+)
 --------------------------------------------------------------------------------
    - Upstream: https://github.com/yt-dlp/yt-dlp
-   - Pinned Build: 2026.08.19 (commit 594bd50c2, win_exe on CPython 3.10.11)
-   - Files: yt-dlp.exe
-   - License: Composite — yt-dlp source code itself is dedicated to the public
-     domain under The Unlicense, but the official PyInstaller standalone
-     executable bundles third-party runtime, native DLL/.pyd, and Python library
-     components verified by direct CArchive/PYZ inspection:
-       * mutagen 1.48.1 (GPL-2.0-or-later — Strong Copyleft)
-       * PyInstaller 6.22.0 bootloader & runtime (GPL-2.0-or-later WITH
+               Built reproducibly via .github/workflows/build-minimal-ytdlp.yml
+               (Run 52242861600, Artifact 18029500636 & Source Archive 18027883683,
+               BYTE_FOR_BYTE_REPRODUCIBLE, --noupx)
+   - Version: yt-dlp 2026.12.12 (commit 86991dfea6bcfd83eb25c29579026f60460aed13,
+              CPython 3.13.17, OpenSSL 3.5.9 Apache-2.0, PyInstaller 6.22.3)
+   - Files: yt-dlp.exe (19,437,990 B; SHA-256 bf35c22ae2e9c926f4923b90631a52c4a5801c3724ae5949ae36ad477227c2dd)
+   - Removed Components (0 present in binary): mutagen (GPL-2.0-or-later),
+     curl_cffi / libcurl-impersonate, websockets, secretstorage, cryptography,
+     OpenSSL 1.1.1t EOL, UPX.
+   - License: Composite — yt-dlp source code is dedicated to the public domain
+     under The Unlicense; the standalone Windows executable bundles pinned
+     components verified by direct CArchive/PYZ inspection, CycloneDX SBOM, and
+     Source Archive (SHA-256 5b0a48f1364e29ddedbdb35c2cd9fce10df8646eb8a2021f6f6fd3ba2f7cdb89):
+       * PyInstaller 6.22.3 bootloader & runtime (GPL-2.0-or-later WITH
          Bootloader-exception)
-       * certifi 2026.07.22 / cacert.pem (MPL-2.0 — Weak Copyleft)
-       * CPython 3.10.11 (PSF-2.0) and bundled C extensions:
-           - OpenSSL 1.1.1t (libcrypto-1_1.dll, libssl-1_1.dll — OpenSSL &
-             Original SSLeay License)
-           - SQLite 3.40.1 (sqlite3.dll — Public Domain)
-           - libffi (libffi-7.dll — MIT)
-           - zlib (Zlib), bzip2 (_bz2.pyd — bzip2-1.0.6), xz/liblzma
-             (_lzma.pyd — 0BSD), Expat (pyexpat.pyd — MIT),
-             mpdecimal (_decimal.pyd — BSD-2-Clause)
-       * Microsoft Distributable Code (VCRUNTIME140.dll, ucrtbase.dll, and 42
-         api-ms-win-core-*/api-ms-win-crt-* DLLs — Microsoft Distributable Code
-         Terms)
-       * pycryptodomex / Cryptodome 3.23.0 (BSD-2-Clause AND Public Domain)
-       * brotli 1.2.0 (MIT)
-       * websockets 16.1.1 (BSD-3-Clause)
-       * requests 2.34.2 (Apache-2.0)
-       * urllib3 2.7.0 (MIT)
-       * charset-normalizer (MIT), idna (BSD-3-Clause), cffi (MIT),
-         pycparser (BSD-3-Clause), typing_extensions (PSF-2.0)
-       * curl_cffi 0.16.0 (MIT) bundling libcurl-impersonate (8.21.0-IMPERSONATE,
-         statically linking curl-impersonate MIT, curl, BoringSSL, nghttp2 MIT,
-         ngtcp2 MIT, nghttp3 MIT, zstd BSD-3-Clause, brotli MIT)
-       * yt_dlp_ejs 0.8.0 (Unlicense; bundles Meriyah ISC & Astring MIT)
+       * certifi 2026.11.20 / cacert.pem (MPL-2.0 — Weak Copyleft)
+       * CPython 3.13.17 (PSF-2.0) and bundled stdlib C extensions:
+           - OpenSSL 3.5.9 (libcrypto-3.dll, libssl-3.dll — Apache-2.0)
+           - SQLite (sqlite3.dll — Public Domain)
+           - libffi (libffi-8.dll — MIT)
+           - zlib (Zlib), bzip2 (bzip2-1.0.6), xz/liblzma (0BSD), Expat (MIT),
+             mpdecimal (BSD-2-Clause)
+       * Microsoft Distributable Code (VCRUNTIME140.dll, VCRUNTIME140_1.dll,
+         ucrtbase.dll, api-ms-win-core-*/api-ms-win-crt-* — Microsoft
+         Distributable Code Terms)
+       * requests 2.34.2 (Apache-2.0), urllib3 2.8.0 (MIT),
+         charset-normalizer 3.5.3 (MIT), idna 3.21 (BSD-3-Clause),
+         pycryptodomex 3.24.2 (BSD-2-Clause AND Public-Domain),
+         brotli 1.2.1 (MIT), yt-dlp-ejs 0.9.0 (Unlicense AND MIT AND ISC)
    - License Texts: licenses/yt-dlp-THIRD_PARTY_LICENSES.txt (extracted from
-     yt-dlp.exe), licenses/LICENSE.GPLv2.txt, licenses/LICENSE.PYINSTALLER.txt,
-     licenses/LICENSE.MPL-2.0.txt, licenses/LICENSE.APACHE-2.0.txt
+     yt-dlp.exe), licenses/LICENSE.APACHE-2.0.txt, licenses/LICENSE.MPL-2.0.txt,
+     licenses/LICENSE.PYINSTALLER.txt, licenses/LICENSE.GPLv2.txt
    - Notice: JettKit invokes yt-dlp.exe strictly as a separate child process
-     (CLI aggregate) and does not link against it. Compliance provenance status
-     is PARTIAL_UPSTREAM_BINARY_PROVENANCE (see docs/DEPENDENCY_LICENSE_AUDIT.md
-     and scripts/ytdlp-compliance-sources.json).
+     (CLI aggregate) and does not link against it.
+   - Legacy Upstream Rollback (v1.0.0-rc.1 / v1.0.0-rc.2 & `-YtDlpProfile upstream`):
+     Upstream prebuilt yt-dlp 2026.08.19 (CPython 3.10.11, OpenSSL 1.1.1t EOL,
+     mutagen 1.48.1 GPL-2.0-or-later, curl_cffi 0.16.0; status
+     PARTIAL_UPSTREAM_BINARY_PROVENANCE) is retained solely for historical RC.2
+     documentation and explicit local rollback (see scripts/ytdlp-compliance-sources.json).
 
 --------------------------------------------------------------------------------
 D. Other Bundled / System Components

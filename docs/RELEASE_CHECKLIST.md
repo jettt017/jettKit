@@ -1,6 +1,6 @@
 # Release Readiness Checklist — JettKit v1.0.0-rc.2
 
-**Tanggal:** 26 Desember 2026 (WIB)  
+**Tanggal:** 28 Desember 2026 (WIB · diperbarui pada Phase 7.7.4 Stage 3)  
 **Status Rilis:** **Internal Release Candidate (`v1.0.0-rc.2`) — Feature Freeze**  
 **Keputusan Go/No-Go:** **GO untuk Internal RC Testing · NO-GO untuk Public Release `v1.0.0`** (menunggu penutupan item *Blocked* di bawah & Code Signing Authenticode).
 
@@ -53,12 +53,15 @@
 - [x] **Install Unicode+Spasi Drive D, In-Place Upgrade & Clean Uninstall**: lulus penuh pada M7.3.1 (`jettkit.db` utuh saat upgrade & uninstall).
 - [x] **9 Dokumen Rilis Lengkap**: `README.md`, `CHANGELOG.md`, `THIRD_PARTY_LICENSES.md`, `PRIVACY.md`, `KNOWN_ISSUES.md`, `docs/INSTALLATION.md`, `docs/TROUBLESHOOTING.md`, `docs/ROLLBACK.md`, `docs/RELEASE_CHECKLIST.md`.
 
+- [x] **Automated Release Compliance Gate & 9 Negative Tests (Phase 7.7.4):** `scripts/check-release-compliance.ps1 -Target public-release` lulus `26/26 PASS` (`COMPLIANT_COMPLETE`) dengan artefak CI nyata Run `52218307406` (Custom Minimal FFmpeg `7.1.3`) + Run `52242861600` (Custom Minimal `yt-dlp.exe` `2026.12.12`, CPython `3.13.17`, OpenSSL `3.5.9` `Apache-2.0`, `0` `mutagen`, `BYTE_FOR_BYTE_REPRODUCIBLE`, Source Archive `5b0a48f1...`, CycloneDX SBOM). Seluruh 9/9 negative test wajib lulus (`test-ytdlp-compliance-gate.ps1` `15/15`, `test-release-compliance-gate.ps1` `15/15`).
+- [x] **Hybrid Installer Rebuild (`40,37 MiB`) & Clean-Env Verification Drive D (Phase 7.7.4):** Fresh silent install, upgrade dari versi sebelumnya (mempertahankan `jettkit.db`), Unicode+spasi path (`JettKit Uji Spasi Café 日本語`), stripped-PATH launch & engine status, `15/15` sidecar SHA-256, `LICENSE`/`NOTICE`/`THIRD_PARTY_LICENSES.md`/`9` file `licenses/`, dan uninstall `0` leftover seluruhnya lulus. *(Catatan jujur: host dev & GitHub Actions `windows-latest` BUKAN pengganti clean Windows 10/11 end-user VM.)*
+
 ### B. BLOCKED / WAJIB SEBELUM PUBLIC RELEASE `v1.0.0`
-- [ ] **Clean Windows 10 x64 VM Test** (tanpa Rust, Node.js, FFmpeg, yt-dlp global).
+- [ ] **Clean Windows 10 x64 VM Test** (tanpa Rust, Node.js, FFmpeg, yt-dlp global — host dev & GitHub Actions `windows-latest` bukan pengganti clean end-user VM).
 - [ ] **Clean Windows 11 x64 VM Test** (tanpa Rust, Node.js, FFmpeg, yt-dlp global).
 - [ ] **Fallback Installer Test saat WebView2 Runtime Absen**.
 - [ ] **Air-Gapped UI Desktop Test** (NIC fisik dimatikan total).
 - [ ] **Soak Test 30–60 Menit Penuh** *(profiling 60s idle sudah stabil, namun klaim bebas memory leak jangka panjang hanya boleh diberikan setelah soak test 30–60 menit lulus)*.
-- [ ] **Code Signing Authenticode** (OV/EV) pada `jettkit.exe` & `JettKit-Setup-1.0.0-x64.exe`.
+- [ ] **Code Signing Authenticode** (SignPath Foundation — formulir siap di `docs/SIGNPATH_APPLICATION.md`, menunggu pengiriman & persetujuan eksternal).
 - [ ] **Review Visual Pemilik** (2 tema pada ukuran layar laptop).
-- [ ] **Kewajiban Redistribusi Publik GPL v3 (Corresponding Source / Written Source Offer)** sesuai Pasal 6 GPL v3 pada halaman rilis publik untuk binary FFmpeg (`BtbN/FFmpeg-Builds` `win64-gpl-shared`).
+- [ ] **Eksekusi Opsi A Remediasi Historis RC.1/RC.2 saat `v1.0.0-rc.3` Terbit** (takedown aset binary lama RC.1/RC.2 + publikasi arsip Corresponding Source FFmpeg minimal & yt-dlp minimal pada `v1.0.0-rc.3`; lihat [`docs/RC2_CORRESPONDING_SOURCE_OBLIGATION.md`](RC2_CORRESPONDING_SOURCE_OBLIGATION.md)).

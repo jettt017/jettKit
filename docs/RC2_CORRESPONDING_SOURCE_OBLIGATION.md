@@ -1,55 +1,104 @@
-# Kewajiban Distribusi & Opsi Remediasi Pre-release `v1.0.0-rc.2` (dan `v1.0.0-rc.1`)
+# Kewajiban Distribusi & Prosedur Remediasi Historis Pre-release `v1.0.0-rc.1` & `v1.0.0-rc.2` (Opsi A — Keputusan Resmi Pemilik)
 
-**Tanggal:** 28 Desember 2026 (WIB · diperbarui pada Phase 7.7.3.1 Stage 1)  
-**Status Dokumen:** Analisis risiko aktual & rekomendasi remediasi untuk keputusan pemilik — **tanpa memodifikasi GitHub Release `v1.0.0-rc.2` maupun `website/src/data/release.ts` pada tahap ini.**
+**Tanggal:** 28 Desember 2026 (WIB · diperbarui pada Phase 7.7.4 Stage 3)  
+**Keputusan Resmi Pemilik:** **Opsi A — Unpublish / Takedown Aset Binary `v1.0.0-rc.1` dan `v1.0.0-rc.2` saat `v1.0.0-rc.3` Diterbitkan**  
+**Status Eksekusi Saat Ini:** **DIPERSIAPKAN / BELUM DIEKSEKUSI** — Sesuai batasan Phase 7.7.4, tidak ada aset GitHub Release, tag, maupun `website/src/data/release.ts` yang dihapus atau diubah pada tahap ini.
 
 > [!IMPORTANT]
-> **Pemisahan Verifikasi Teknis vs Interpretasi Hukum:** Dokumen ini berisi analisis fakta teknis dan prosedur tata kelola rilis open-source, bukan nasihat hukum resmi (*not formal legal advice*).
+> **Pemisahan Verifikasi Teknis vs Interpretasi Hukum:** Dokumen ini memuat inventaris teknis terverifikasi dan prosedur tata kelola rilis open-source, bukan nasihat hukum resmi (*not formal legal advice*).
 
 ---
 
-## 1. Fakta Teknis & Analisis Risiko Aktual Pre-release `v1.0.0-rc.1` dan `v1.0.0-rc.2`
+## 1. Inventaris Lengkap Aset Publik Lama (`v1.0.0-rc.1` & `v1.0.0-rc.2`)
 
-Beralih ke **Custom Minimal FFmpeg 7.1.3** pada rilis mendatang (`v1.0.0-rc.3`+) **tidak secara otomatis menghapus** kewajiban lisensi atas binary pre-release `v1.0.0-rc.1` dan `v1.0.0-rc.2` yang sudah pernah terpublikasi di GitHub Releases. Dua risiko kepatuhan aktual yang masih terbuka pada aset binary `v1.0.0-rc.1` dan `v1.0.0-rc.2`:
+Diambil secara *read-only* via `gh release view --repo jettt017/jettKit` pada **28 Desember 2026**:
 
-| Komponen pada Binary RC.1 / RC.2 | Fakta Teknis Terverifikasi | Risiko Kepatuhan Terbuka |
-| --- | --- | --- |
-| **FFmpeg `BtbN win64-gpl-shared`** (`N-130772-g8f210b5753-20261225`, commit `a205323295fe2ab7b3b7c459c73cd5b025fdce48`) | Terkompilasi `--enable-gpl --enable-version3 --pkg-config-flags=--static`, menautkan statis `~70` pustaka eksternal ke 7 DLL FFmpeg. GitHub Release RC.1 & RC.2 tidak menyertakan arsip *Corresponding Source* lengkap untuk `~65` pustaka eksternal BtbN tersebut. | **Tinggi (GPLv3 Pasal 6):** Selama binary RC.1/RC.2 terus tersedia untuk diunduh publik tanpa arsip *Corresponding Source* penuh, distribusi lanjutan tetap berstatus `BLOCKED_FOR_PUBLIC_GPLV3_DISTRIBUTION`. |
-| **`yt-dlp.exe` (`2026.08.19`)** (PyInstaller standalone executable) | Hasil inspeksi CArchive/PYZ membuktikan executable membundel `mutagen 1.48.1` (`GPL-2.0-or-later`), `PyInstaller 6.22.0` bootloader (`GPL-2.0-or-later WITH Bootloader-exception`), `certifi 2026.07.22` (`MPL-2.0`), `CPython 3.10.11` (`PSF-2.0`), `OpenSSL 1.1.1t` (`OpenSSL/SSLeay`), `curl_cffi 0.16.0` (`libcurl-impersonate`/BoringSSL), `libffi-7.dll`, dll. Installer RC.1/RC.2 belum memasang `NOTICE` maupun `yt-dlp-THIRD_PARTY_LICENSES.txt` ke `$INSTDIR`. | **Sedang–Tinggi (GPL-2.0+ / MPL-2.0 / Notice):** Selain kekurangan notice di direktori instalasi RC.1/RC.2, binary prebuilt upstream belum memiliki bukti *binary-to-source provenance* 100% (`PARTIAL_UPSTREAM_BINARY_PROVENANCE`) dan memuat friksi lisensi OpenSSL 1.1.1t vs GPL. |
+| Tag / Release | Status | Published (UTC) | Nama Aset | Asset ID | Ukuran | SHA-256 | Unduhan |
+| --- | --- | --- | --- | --- | ---: | --- | ---: |
+| `v1.0.0-rc.1` | Pre-release (Publik) | `2026-12-26T05:48:02Z` | `JettKit-Setup-1.0.0-rc.1-x64.exe` | `944723304` | `87.027.469` B (`83,00 MiB`) | `527419080d51d39f7e82caee7d48cfc5b09e4095fdfeb4646879c78072d9802e` | `4` |
+| `v1.0.0-rc.1` | Pre-release (Publik) | `2026-12-26T05:48:02Z` | `JettKit-Setup-1.0.0-rc.1-x64.exe.sha256` | `944723305` | `99` B | `f7dd4460ffc467265dfdf8e4215af09f11d7d1fa50a1b9b65d2d61ec497548ba` | `1` |
+| `v1.0.0-rc.2` | Pre-release (Publik) | `2026-12-26T11:39:56Z` | `JettKit-Setup-1.0.0-rc.2-x64.exe` | `946129778` | `87.015.031` B (`82,98 MiB`) | `4f6142f9d0e6b6e1a18244eec670e9b6aa479249b744effb57f39ea820a5afb4` | `4` |
+| `v1.0.0-rc.2` | Pre-release (Publik) | `2026-12-26T11:39:56Z` | `JettKit-Setup-1.0.0-rc.2-x64.exe.sha256` | `946129755` | `99` B | `e3a45730568a5629da5fe105b1b8dbd09a74a8fd3fa4295959895bb65ee31bf4` | `2` |
 
-**Paparan Aktual Saat Ini (metrik `gh api` 28 Desember 2026):**
-- Total unduhan historis lintas `v1.0.0-rc.1` dan `v1.0.0-rc.2` masih sangat kecil (`< 15` unduhan), keduanya bertanda *Pre-release* (bukan rilis stabil `v1.0.0`).
-- Semakin cepat distribusi lanjutan binary RC.1/RC.2 dihentikan saat `v1.0.0-rc.3` terbit, semakin kecil paparan kepatuhan dan semakin selaras dengan prinsip pemulihan (*cure*) GPLv3 Pasal 8.
+**Total paparan unduhan historis installer lama:** **`8` unduhan** (`4` untuk RC.1 + `4` untuk RC.2).
 
----
+### Akar Masalah Kepatuhan pada Aset Lama RC.1 / RC.2
+1. **FFmpeg `BtbN win64-gpl-shared` (`N-130772-g8f210b5753-20261225`, commit `a205323295fe2ab7b3b7c459c73cd5b025fdce48`):** Menautkan statis `~70` pustaka eksternal ke 7 DLL FFmpeg tanpa arsip *Corresponding Source* lengkap di GitHub Releases RC.1/RC.2 (`BLOCKED_FOR_PUBLIC_GPLV3_DISTRIBUTION`).
+2. **Upstream Prebuilt `yt-dlp.exe` (`2026.08.19`):** Membundel `mutagen 1.48.1` (`GPL-2.0-or-later`), `OpenSSL 1.1.1t` EOL (`OpenSSL/SSLeay`), dan `curl_cffi`/`libcurl-impersonate` (`3,88 MiB`) dengan status `PARTIAL_UPSTREAM_BINARY_PROVENANCE`; installer RC.1/RC.2 juga belum memasang `NOTICE` maupun `licenses/yt-dlp-THIRD_PARTY_LICENSES.txt` di `$INSTDIR`.
 
-## 2. Status Saat Ini (Tidak Ada Perubahan pada RC.2 Publik)
-
-Sesuai batasan Stage 1:
-- Aset GitHub Release `v1.0.0-rc.2` (`JettKit-Setup-1.0.0-rc.2-x64.exe`, `82,98 MiB`, SHA-256 `4f6142f9d0e6b6e1a18244eec670e9b6aa479249b744effb57f39ea820a5afb4`) dan `website/src/data/release.ts` **tidak diubah** pada tahap ini.
-- `npm run check:release-metadata` tetap **100% konsisten** dengan published RC.2.
-- Status kepatuhan RC.2 tetap tercatat jujur sebagai **`BLOCKED_FOR_PUBLIC_GPLV3_DISTRIBUTION`** pada `docs/DEPENDENCY_LICENSE_AUDIT.md`, `THIRD_PARTY_LICENSES.md`, dan `scripts/verify-corresponding-source.ps1 -Mode legacy-btbn -FailOnBlockedCompliance`.
+> Kedua masalah di atas telah diselesaikan secara teknis pada pipeline rilis berikutnya (`v1.0.0-rc.3`+) melalui **JettKit Custom Minimal FFmpeg 7.1.3** (`COMPLIANT_COMPLETE`, Run `52218307406`) dan **JettKit Custom Minimal `yt-dlp.exe` 2026.12.12** (`CPython 3.13.17`, **OpenSSL `3.5.9` Apache-2.0**, `0` `mutagen`, `0` `curl_cffi`, `BYTE_FOR_BYTE_REPRODUCIBLE`, Run `52242861600`, Source Archive `5b0a48f1...`).
 
 ---
 
-## 3. Matriks Opsi Remediasi Konkret untuk Keputusan Pemilik
+## 2. Keputusan Resmi Pemilik: Opsi A
 
-Pemilik proyek perlu memilih salah satu opsi berikut saat mempublikasikan `v1.0.0-rc.3` (yang membawa **Custom Minimal FFmpeg 7.1.3** `COMPLIANT_COMPLETE` + notice installer lengkap):
+Pemilik proyek telah memilih **Opsi A**: menghentikan distribusi lanjutan installer lama `v1.0.0-rc.1` dan `v1.0.0-rc.2` begitu `v1.0.0-rc.3` (dibangun dari CI dengan Custom Minimal FFmpeg + Custom Minimal yt-dlp + seluruh arsip sumber & notice lengkap) diterbitkan.
 
-| Opsi | Tindakan Konkret | Kelebihan | Kekurangan / Batasan | Rekomendasi |
-| --- | --- | --- | --- | --- |
-| **Opsi A — Unpublish / Takedown Binary RC.1 & RC.2 saat RC.3 Terbit** | 1. Publikasikan `v1.0.0-rc.3` (Custom Minimal FFmpeg + `JettKit-FFmpeg-Corresponding-Source-minimal.tar.gz` + `.sha256` + arsip `yt-dlp` compliance sources/notices).<br>2. Arahkan `website/src/data/release.ts` ke `v1.0.0-rc.3`.<br>3. Hapus aset `.exe` dari GitHub Release `v1.0.0-rc.1` dan `v1.0.0-rc.2` (atau ubah status rilis menjadi *draft/unpublished*), sambil menyisakan catatan rilis historis + tautan ke `v1.0.0-rc.3` serta pernyataan kesediaan menyediakan sumber BtbN bagi pengunduh historis.<br>4. Simpan commit provenance BtbN (`a205323295fe2ab7b3b7c459c73cd5b025fdce48`) & skrip `prepare-corresponding-source.ps1 -Mode legacy-btbn`. | Menghentikan distribusi lanjutan binary BtbN tak-patuh secara tuntas (selaras prinsip remediasi GPLv3 Pasal 8); beban pemeliharaan paling rendah; tidak perlu mirror ~70 repositori BtbN. | Tautan unduhan langsung lama (`.../v1.0.0-rc.2/JettKit-Setup-1.0.0-rc.2-x64.exe`) tidak lagi dapat diunduh; pengunduh historis tetap berhak meminta sumber bila pernah mengunduh. | **DIREKOMENDASIKAN** |
-| **Opsi B — Supersede dengan RC.3 + Notice Eksplisit (Aset RC.2 Tetap Ada Sementara)** | 1. Publikasikan `v1.0.0-rc.3` & arahkan website ke RC.3.<br>2. Tambahkan banner peringatan `DEPRECATED / SUPERSEDED — DO NOT REDISTRIBUTE` di release notes RC.1 & RC.2, sementara file `.exe` tetap ada. | Tidak mematahkan tautan historis RC.2. | **Risiko tetap aktif:** Selama file `.exe` RC.1/RC.2 masih dapat diunduh publik tanpa *Corresponding Source* ~70 pustaka BtbN, kewajiban GPLv3 Pasal 6 terus berjalan setiap kali ada unduhan baru. | **TIDAK DIREKOMENDASIKAN** untuk jangka panjang |
-| **Opsi C — Retroactive Full Mirror BtbN (~70 Resep) pada RC.1 & RC.2** | Jalankan job khusus untuk mem-mirror seluruh ~70 resep `scripts.d/` milik `BtbN/FFmpeg-Builds@a205323295fe2ab7b3b7c459c73cd5b025fdce48` (termasuk `xvidcore` SVN rev `2204`, seluruh submodule git, dan `cargo vendor` untuk `librav1e`/`librsvg`), lalu unggah arsip sumber raksasa tersebut ke halaman GitHub Release `v1.0.0-rc.1` dan `v1.0.0-rc.2`. | Memenuhi *Corresponding Source* FFmpeg RC.1/RC.2 secara penuh tanpa menghapus aset lama. | Upaya rekayasa & ukuran arsip sangat besar (ratusan MiB–GiB), rentan URL upstream berubah, dan tetap tidak menutup gap `PARTIAL_UPSTREAM_BINARY_PROVENANCE` pada `yt-dlp.exe` lama. | Hanya jika pemilik wajib mempertahankan unduhan RC.1/RC.2 |
-
-### Catatan Tambahan Khusus `yt-dlp.exe` Sebelum `v1.0.0` Stabil
-Baik Opsi A, B, maupun C menyelesaikan masalah **FFmpeg BtbN RC.2**. Untuk **`yt-dlp.exe`**, arsip `dist-compliance/JettKit-ytdlp-Compliance-Sources-2026.08.19.tar.gz` dan notice installer Stage 1 meningkatkan transparansi & pemenuhan notice secara signifikan, tetapi statusnya tetap jujur **`PARTIAL_UPSTREAM_BINARY_PROVENANCE`** selama menggunakan binary prebuilt `yt-dlp.exe` (Python 3.10 / OpenSSL 1.1.1t / `mutagen` GPL-2.0+ / prebuilt `curl_cffi` wheel). Sebelum rilis publik stabil `v1.0.0`, pemilik perlu memutuskan apakah akan:
-1. **Membangun `yt-dlp.exe` sendiri di GitHub Actions** (Python 3.11+ dengan OpenSSL 3.x `Apache-2.0`, **tanpa `mutagen`** karena JettKit tidak memakai `--embed-metadata`/`--embed-thumbnail`, dan dengan arsip source lengkap), atau
-2. Menerima risiko residu distribusi binary upstream `yt-dlp.exe` (dengan arsip source + notice lengkap yang dihasilkan `scripts/prepare-ytdlp-compliance.ps1`) hanya untuk pre-release sambil tetap mempertahankan instalasi standalone.
+Ringkasan alasan pemilihan Opsi A dibanding Opsi B (membiarkan aset lama tetap aktif) dan Opsi C (mirror retroaktif ~70 repositori BtbN):
+- Menghentikan distribusi lanjutan binary tak-patuh secara tuntas, selaras dengan prinsip pemulihan (*cure*) GPLv3 Pasal 8.
+- Menghindari beban pemeliharaan mirror ~70 repositori eksternal BtbN yang tidak lagi digunakan oleh JettKit.
+- Mempertahankan catatan rilis & tag historis `v1.0.0-rc.1` / `v1.0.0-rc.2` sebagai jejak audit sambil menghapus tautan unduhan binary lama.
 
 ---
 
-## 4. Fail-Closed Release Gate untuk Rilis Berikutnya
+## 3. Prosedur Langkah demi Langkah Penghentian Distribusi RC.1/RC.2 & Migrasi ke `v1.0.0-rc.3`
 
-- **FFmpeg Custom Minimal (`v1.0.0-rc.3`+):** `scripts/verify-corresponding-source.ps1 -Mode minimal -RequireArchive -FailOnBlockedCompliance` wajib lulus (`0` failures, `COMPLIANT_COMPLETE`).
-- **yt-dlp Compliance (`v1.0.0-rc.3`+):** `scripts/verify-ytdlp-compliance.ps1 -RequireArchive` memverifikasi integritas arsip source & notice `yt-dlp`, sementara flag ketat `-FailOnUnprovenBinary` sengaja fail-closed hingga binary-to-source provenance `yt-dlp.exe` mencapai 100% `PROVEN`.
+> [!WARNING]
+> **JANGAN dijalankan sebelum pemilik menyetujui pembuatan rilis `v1.0.0-rc.3`!** Seluruh perintah di bawah adalah *runbook* siap eksekusi saat jendela rilis `v1.0.0-rc.3` dibuka.
+
+### Tahap 1 — Persiapan & Build Kanonik `v1.0.0-rc.3` di GitHub Actions
+1. Bump versi melalui Single Source of Truth `version.json` (`1.0.0-rc.2` → `1.0.0-rc.3`, `1.0.0.2` → `1.0.0.3`), sinkronkan seluruh target, dan pastikan `npm run check:version` lulus 100%.
+2. Push ke `origin/main` dan tunggu workflow `.github/workflows/ci-windows.yml` lulus **100% HIJAU** (termasuk `cargo-audit`, `npm audit`, `cargo clippy`, `cargo test`, build Tauri + Hybrid NSIS Installer, dan Microsoft Defender scan clean).
+3. Unduh artefak kanonik dari GitHub Actions (jangan gunakan binary build lokal untuk publikasi):
+   - `JettKit-Setup-1.0.0-rc.3-x64.exe` + `.sha256` (dari run `ci-windows.yml` terbaru)
+   - `JettKit-FFmpeg-Corresponding-Source-minimal.tar.gz` + `.sha256` + `source-manifest.json` (dari Run `52218307406` atau rebuild FFmpeg terbaru)
+   - `JettKit-ytdlp-Minimal-Source-Archive.tar.gz` + `.sha256` + `source-manifest.json` + metadata provenance/SBOM (`build-provenance.json`, `sbom.cdx.json`, `license-inventory.json`, `inspection-report.json`, `binary-to-source-mapping.json`) (dari Run `52242861600` atau rebuild yt-dlp terbaru)
+4. Jalankan fail-closed compliance gate secara penuh terhadap direktori staging rilis sebelum publikasi:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts/check-release-compliance.ps1 `
+     -Target public-release `
+     -FfmpegProfile custom-minimal `
+     -YtDlpProfile custom-minimal `
+     -ComplianceDir <staging-compliance-dir> `
+     -SidecarDir src-tauri\resources\sidecars
+   ```
+   **Syarat wajib:** Exit code `0` (`Verdict: COMPLIANT_COMPLETE`, `0` failures).
+
+### Tahap 2 — Publikasi GitHub Pre-release `v1.0.0-rc.3` (Lengkap dengan Arsip Sumber)
+1. Buat tag `v1.0.0-rc.3` dan publikasikan GitHub Pre-release `v1.0.0-rc.3` yang melampirkan seluruh aset berikut secara berdampingan:
+   - `JettKit-Setup-1.0.0-rc.3-x64.exe`
+   - `JettKit-Setup-1.0.0-rc.3-x64.exe.sha256`
+   - `JettKit-FFmpeg-Corresponding-Source-minimal.tar.gz`
+   - `JettKit-FFmpeg-Corresponding-Source-minimal.tar.gz.sha256`
+   - `JettKit-ytdlp-Minimal-Source-Archive.tar.gz`
+   - `JettKit-ytdlp-Minimal-Source-Archive.tar.gz.sha256`
+   - `ytdlp-sbom.cdx.json` dan `ytdlp-build-provenance.json` (opsional/direkomendasikan untuk transparansi penuh)
+2. Verifikasi seluruh URL unduhan dan SHA-256 pada halaman GitHub Release `v1.0.0-rc.3`.
+
+### Tahap 3 — Pengalihan Website ke `v1.0.0-rc.3`
+1. Perbarui `website/src/data/release.ts` (versi, ukuran, SHA-256, dan URL unduhan) ke aset kanonik `v1.0.0-rc.3`.
+2. Jalankan `npm run check:release-metadata` dan `website/` `npm run build` + `npm test`, pastikan 100% lulus dan deploy website.
+
+### Tahap 4 — Penghentian Distribusi Aset Binary Lama `v1.0.0-rc.1` & `v1.0.0-rc.2` (Eksekusi Opsi A)
+Setelah `v1.0.0-rc.3` aktif dan dapat diunduh publik:
+1. Hapus aset installer lama dari GitHub Release `v1.0.0-rc.1` dan `v1.0.0-rc.2` (tetap pertahankan tag & halaman release sebagai catatan historis):
+   ```powershell
+   gh release delete-asset v1.0.0-rc.1 JettKit-Setup-1.0.0-rc.1-x64.exe --repo jettt017/jettKit --yes
+   gh release delete-asset v1.0.0-rc.1 JettKit-Setup-1.0.0-rc.1-x64.exe.sha256 --repo jettt017/jettKit --yes
+   gh release delete-asset v1.0.0-rc.2 JettKit-Setup-1.0.0-rc.2-x64.exe --repo jettt017/jettKit --yes
+   gh release delete-asset v1.0.0-rc.2 JettKit-Setup-1.0.0-rc.2-x64.exe.sha256 --repo jettt017/jettKit --yes
+   ```
+2. Perbarui deskripsi (release notes) `v1.0.0-rc.1` dan `v1.0.0-rc.2` dengan banner eksplisit:
+   > **SUPERSEDED / BINARY REMOVED:** Pre-release installer assets for `v1.0.0-rc.1` / `v1.0.0-rc.2` have been withdrawn to stop ongoing distribution of legacy third-party prebuilt FFmpeg/yt-dlp bundles. Please download **[`v1.0.0-rc.3`](https://github.com/jettt017/jettKit/releases/tag/v1.0.0-rc.3)** (custom minimal FFmpeg + custom minimal yt-dlp with full corresponding source archives). Historical downloaders of RC.1/RC.2 may request corresponding source details via GitHub Issues referencing commit `a205323295fe2ab7b3b7c459c73cd5b025fdce48`.
+3. Verifikasi via `gh release view v1.0.0-rc.1` dan `gh release view v1.0.0-rc.2` bahwa `assets` sudah kosong (`[]`).
+
+---
+
+## 4. Kewajiban Historis yang Tersisa
+
+Menghentikan distribusi baru via Opsi A menghentikan pelanggaran berkelanjutan, namun **tidak menghapus** kewajiban historis terhadap **`8` pengunduh sebelumnya** (`4` RC.1 + `4` RC.2) apabila salah satu dari mereka mengajukan permintaan sumber secara tertulis:
+1. **Simpan jejak provenance historis di repositori:**
+   - Commit BtbN FFmpeg RC.1/RC.2 (`BtbN/FFmpeg-Builds@a205323295fe2ab7b3b7c459c73cd5b025fdce48`) dan profil rollback `btbn` di `scripts/sidecar-manifest.json` + `scripts/prepare-corresponding-source.ps1 -Mode legacy-btbn`.
+   - Manifest `scripts/ytdlp-compliance-sources.json` (yt-dlp `2026.08.19`) dan profil rollback `upstream` di `scripts/sidecar-manifest.json`.
+2. **Komitmen respons cepat:** Jika ada penerima historis RC.1/RC.2 yang meminta *Corresponding Source* atas binary lama yang telah mereka unduh, pemilik proyek berkomitmen merespons dan menyusun/mengirimkan arsip sumber historis atau memandu migrasi ke `v1.0.0-rc.3`+ dalam kerangka waktu pemulihan (*cure*) GPLv3 Pasal 8.
+3. **Retensi dokumen:** Dokumen ini (`docs/RC2_CORRESPONDING_SOURCE_OBLIGATION.md`) dan `docs/DEPENDENCY_LICENSE_AUDIT.md` dipertahankan di repositori sebagai bukti itikad baik (*good-faith compliance record*).

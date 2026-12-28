@@ -2,17 +2,19 @@
 .SYNOPSIS
   Automated Fail-Closed Release Compliance Gate for JettKit.
   Validates:
-    1. Manifest presence & completeness (sidecar-manifest.json, ffmpeg-build-sources.json, ytdlp-compliance-sources.json)
+    1. Manifest presence & completeness (sidecar-manifest.json, ffmpeg-build-sources.json, ytdlp-build-sources.json / ytdlp-compliance-sources.json)
     2. Required license & notice files in repo AND in NSIS installer script (jettkit-installer.nsi)
     3. FFmpeg Corresponding Source compliance (fail-closed for custom-minimal; btbn blocked for public-release)
-    4. yt-dlp composite executable compliance manifest/archive & honest provenance status
+    4. yt-dlp compliance manifest/archive, SBOM, build provenance, license inventory, live executable check & honest provenance status
+       - custom-minimal (default): JettKit Custom Minimal yt-dlp (Run 52242861600, CPython 3.13.17, OpenSSL 3.5.9 Apache-2.0,
+         no mutagen/curl_cffi, byte-for-byte reproducible, source archive 5b0a48f1...).
+       - upstream (rollback): Upstream prebuilt yt-dlp 2026.08.19 (PARTIAL_UPSTREAM_BINARY_PROVENANCE; fail-closed for public-release).
     5. Target-specific policy:
-       - internal-rc    : passes when all notices, manifests, FFmpeg COMPLIANT_COMPLETE, and yt-dlp compliance
-                          integrity checks pass, while emitting explicit warnings for PARTIAL_UPSTREAM_BINARY_PROVENANCE
-                          (or legacy btbn profile if selected).
-       - public-release : FAIL-CLOSED (exits non-zero) if ANY source archive, license notice, manifest,
-                          or public distribution provenance (such as yt-dlp PARTIAL_UPSTREAM_BINARY_PROVENANCE
-                          or btbn profile) is not 100% proven complete.
+       - internal-rc    : passes when all notices, manifests, FFmpeg COMPLIANT_COMPLETE, and yt-dlp checks pass;
+                          emits explicit warnings if legacy btbn/upstream profiles are selected or archives are not staged locally.
+       - public-release : FAIL-CLOSED (exits non-zero) if ANY source archive, license notice, manifest, SBOM, provenance,
+                          live executable hash/version (when -SidecarDir provided), or public distribution provenance
+                          (such as btbn or upstream yt-dlp) is missing or fails verification.
 
 .PARAMETER Target
   'internal-rc' (default) or 'public-release'.
@@ -20,14 +22,20 @@
 .PARAMETER FfmpegProfile
   'custom-minimal' (default) or 'btbn'.
 
+.PARAMETER YtDlpProfile
+  'custom-minimal' (default) or 'upstream'.
+
 .PARAMETER ComplianceDir
   Directory containing generated compliance archives (defaults to <repoRoot>\dist-compliance).
 
+.PARAMETER YtDlpMetadataDir
+  Optional directory containing custom-minimal yt-dlp verification metadata (defaults to ComplianceDir).
+
 .PARAMETER SidecarDir
-  Optional directory containing live sidecars (e.g. ffmpeg.exe) for live -buildconf cross-check.
+  Optional directory containing live sidecars (ffmpeg.exe, yt-dlp.exe) for live verification.
 
 .PARAMETER RequireArchives
-  Requires both FFmpeg Corresponding Source archive and yt-dlp compliance archive to exist on disk.
+  Requires both FFmpeg Corresponding Source archive and yt-dlp source archive (+ metadata for custom-minimal) on disk.
   Always enforced automatically when -Target public-release is specified.
 #>
 
@@ -36,7 +44,10 @@ param(
   [string]$Target = 'internal-rc',
   [ValidateSet('custom-minimal', 'btbn')]
   [string]$FfmpegProfile = 'custom-minimal',
+  [ValidateSet('custom-minimal', 'upstream')]
+  [string]$YtDlpProfile = 'custom-minimal',
   [string]$ComplianceDir = '',
+  [string]$YtDlpMetadataDir = '',
   [string]$SidecarDir = '',
   [switch]$RequireArchives
 )
@@ -46,6 +57,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 if ([string]::IsNullOrWhiteSpace($ComplianceDir)) {
   $ComplianceDir = Join-Path $root 'dist-compliance'
+}
+if ([string]::IsNullOrWhiteSpace($YtDlpMetadataDir)) {
+  $YtDlpMetadataDir = $ComplianceDir
 }
 
 $isPublicRelease = ($Target -eq 'public-release')
@@ -72,6 +86,7 @@ Write-Host "=================================================================="
 Write-Host "  JettKit Automated Release Compliance Gate"
 Write-Host "  Target         : $Target"
 Write-Host "  FFmpeg Profile : $FfmpegProfile"
+Write-Host "  yt-dlp Profile : $YtDlpProfile"
 Write-Host "  Compliance Dir : $ComplianceDir"
 Write-Host "  Require Archive: $mustHaveArchives"
 Write-Host "=================================================================="
@@ -83,35 +98,42 @@ Write-Host "`n[1/4] Checking Compliance & Provenance Manifests..."
 
 $sidecarManifestPath = Join-Path $PSScriptRoot 'sidecar-manifest.json'
 $ffmpegSourcesPath   = Join-Path $PSScriptRoot 'ffmpeg-build-sources.json'
-$ytdlpSourcesPath    = Join-Path $PSScriptRoot 'ytdlp-compliance-sources.json'
+$ytdlpBuildPath      = Join-Path $PSScriptRoot 'ytdlp-build-sources.json'
+$ytdlpUpstreamPath   = Join-Path $PSScriptRoot 'ytdlp-compliance-sources.json'
 
 $sidecarManifest = $null
 $ffmpegSources   = $null
-$ytdlpSources    = $null
+$ytdlpUpstream   = $null
 
 if (-not (Test-Path $sidecarManifestPath)) {
   Fail "Missing manifest: scripts/sidecar-manifest.json"
 } else {
   try {
     $sidecarManifest = Get-Content $sidecarManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ([int]$sidecarManifest.schemaVersion -lt 2) {
-      Fail "scripts/sidecar-manifest.json schemaVersion must be >= 2 (got $($sidecarManifest.schemaVersion))"
+    if ([int]$sidecarManifest.schemaVersion -lt 3) {
+      Fail "scripts/sidecar-manifest.json schemaVersion must be >= 3 (got $($sidecarManifest.schemaVersion))"
     } elseif (-not $sidecarManifest.ffmpegProfiles -or -not $sidecarManifest.ffmpegProfiles.PSObject.Properties[$FfmpegProfile]) {
       Fail "scripts/sidecar-manifest.json missing ffmpegProfiles.$FfmpegProfile"
+    } elseif (-not $sidecarManifest.ytDlpProfiles -or -not $sidecarManifest.ytDlpProfiles.PSObject.Properties[$YtDlpProfile]) {
+      Fail "scripts/sidecar-manifest.json missing ytDlpProfiles.$YtDlpProfile"
     } else {
       $profileObj = $sidecarManifest.ffmpegProfiles.$FfmpegProfile
+      $ytProfileObj = $sidecarManifest.ytDlpProfiles.$YtDlpProfile
       $badSidecarHashes = 0
       foreach ($f in @($profileObj.files)) {
+        if ($f.sha256 -notmatch '^[0-9a-fA-F]{64}$') { $badSidecarHashes++ }
+      }
+      foreach ($f in @($ytProfileObj.files)) {
         if ($f.sha256 -notmatch '^[0-9a-fA-F]{64}$') { $badSidecarHashes++ }
       }
       $pdfComp = $sidecarManifest.components | Where-Object { $_.id -eq 'pdfium-binaries' } | Select-Object -First 1
       $ytComp  = $sidecarManifest.components | Where-Object { $_.id -eq 'yt-dlp' } | Select-Object -First 1
       if ($badSidecarHashes -gt 0) {
-        Fail "scripts/sidecar-manifest.json has $badSidecarHashes invalid SHA-256 entries in profile $FfmpegProfile"
+        Fail "scripts/sidecar-manifest.json has $badSidecarHashes invalid SHA-256 entries"
       } elseif (-not $pdfComp -or -not $ytComp) {
         Fail "scripts/sidecar-manifest.json missing pdfium-binaries or yt-dlp component"
       } else {
-        Pass "sidecar-manifest.json valid (schemaVersion=$($sidecarManifest.schemaVersion), profile=$FfmpegProfile, $($profileObj.files.Count) FFmpeg files + pdfium + yt-dlp)"
+        Pass "sidecar-manifest.json valid (schemaVersion=$($sidecarManifest.schemaVersion), ffmpeg=$FfmpegProfile, yt-dlp=$YtDlpProfile)"
       }
     }
   } catch {
@@ -137,29 +159,55 @@ if (-not (Test-Path $ffmpegSourcesPath)) {
   }
 }
 
-if (-not (Test-Path $ytdlpSourcesPath)) {
-  Fail "Missing manifest: scripts/ytdlp-compliance-sources.json"
-} else {
-  try {
-    $ytdlpSources = Get-Content $ytdlpSourcesPath -Raw -Encoding UTF8 | ConvertFrom-Json
-    $reqIds = @('yt-dlp', 'mutagen', 'certifi', 'pyinstaller')
-    $missingReq = @()
-    foreach ($rid in $reqIds) {
-      $found = $ytdlpSources.sources | Where-Object { $_.id -eq $rid -and $_.sha256 -match '^[0-9a-fA-F]{64}$' } | Select-Object -First 1
-      if (-not $found) { $missingReq += $rid }
-    }
-    if ($missingReq.Count -gt 0) {
-      Fail "scripts/ytdlp-compliance-sources.json missing/invalid required sources: $($missingReq -join ', ')"
-    } elseif ($sidecarManifest) {
-      $ytSidecar = $sidecarManifest.components | Where-Object { $_.id -eq 'yt-dlp' } | Select-Object -First 1
-      if ($ytSidecar -and ($ytSidecar.files[0].sha256.ToLowerInvariant() -ne $ytdlpSources.ytdlpBinarySha256.ToLowerInvariant())) {
-        Fail "yt-dlp.exe SHA-256 mismatch between sidecar-manifest.json and ytdlp-compliance-sources.json"
-      } else {
-        Pass "ytdlp-compliance-sources.json valid (yt-dlp $($ytdlpSources.ytdlpVersion), status=$($ytdlpSources.overallComplianceStatus), $(@($ytdlpSources.sources).Count) pinned sources)"
+if ($YtDlpProfile -eq 'custom-minimal') {
+  if (-not (Test-Path $ytdlpBuildPath)) {
+    Fail "Missing manifest: scripts/ytdlp-build-sources.json"
+  } else {
+    try {
+      $ytBuild = Get-Content $ytdlpBuildPath -Raw -Encoding UTF8 | ConvertFrom-Json
+      $missingLic = @($ytBuild.runtimePackages | Where-Object { [string]::IsNullOrWhiteSpace($_.license) }).Count
+      $hasMutagen = @($ytBuild.runtimePackages | Where-Object { $_.id -eq 'mutagen' }).Count
+      if ($missingLic -gt 0) {
+        Fail "scripts/ytdlp-build-sources.json has $missingLic runtimePackage(s) missing license"
+      } elseif ($hasMutagen -gt 0) {
+        Fail "scripts/ytdlp-build-sources.json must not include mutagen in custom-minimal profile"
+      } elseif ($sidecarManifest) {
+        $ytProf = $sidecarManifest.ytDlpProfiles.'custom-minimal'
+        if ($ytProf.version -ne $ytBuild.ytdlp.version -or $ytProf.ytdlpCommit -ne $ytBuild.ytdlp.commit) {
+          Fail "yt-dlp custom-minimal version/commit mismatch between sidecar-manifest.json and ytdlp-build-sources.json"
+        } else {
+          Pass "ytdlp-build-sources.json valid (yt-dlp $($ytBuild.ytdlp.version), Python $($ytBuild.pythonRuntime.version), OpenSSL 3.x Apache-2.0, 0 mutagen, $(@($ytBuild.runtimePackages).Count) runtimePackages)"
+        }
       }
+    } catch {
+      Fail "Failed to parse scripts/ytdlp-build-sources.json: $($_.Exception.Message)"
     }
-  } catch {
-    Fail "Failed to parse scripts/ytdlp-compliance-sources.json: $($_.Exception.Message)"
+  }
+} else {
+  if (-not (Test-Path $ytdlpUpstreamPath)) {
+    Fail "Missing manifest: scripts/ytdlp-compliance-sources.json"
+  } else {
+    try {
+      $ytdlpUpstream = Get-Content $ytdlpUpstreamPath -Raw -Encoding UTF8 | ConvertFrom-Json
+      $reqIds = @('yt-dlp', 'mutagen', 'certifi', 'pyinstaller')
+      $missingReq = @()
+      foreach ($rid in $reqIds) {
+        $found = $ytdlpUpstream.sources | Where-Object { $_.id -eq $rid -and $_.sha256 -match '^[0-9a-fA-F]{64}$' } | Select-Object -First 1
+        if (-not $found) { $missingReq += $rid }
+      }
+      if ($missingReq.Count -gt 0) {
+        Fail "scripts/ytdlp-compliance-sources.json missing/invalid required sources: $($missingReq -join ', ')"
+      } elseif ($sidecarManifest) {
+        $ytSidecar = $sidecarManifest.ytDlpProfiles.upstream
+        if ($ytSidecar -and ($ytSidecar.files[0].sha256.ToLowerInvariant() -ne $ytdlpUpstream.ytdlpBinarySha256.ToLowerInvariant())) {
+          Fail "upstream yt-dlp.exe SHA-256 mismatch between sidecar-manifest.json and ytdlp-compliance-sources.json"
+        } else {
+          Pass "ytdlp-compliance-sources.json valid (upstream yt-dlp $($ytdlpUpstream.ytdlpVersion), status=$($ytdlpUpstream.overallComplianceStatus))"
+        }
+      }
+    } catch {
+      Fail "Failed to parse scripts/ytdlp-compliance-sources.json: $($_.Exception.Message)"
+    }
   }
 }
 
@@ -259,7 +307,6 @@ if (-not (Test-Path $verifyFfmpegScript)) {
       Pass "FFmpeg custom-minimal manifest status is COMPLIANT_COMPLETE (Corresponding Source SHA-256 pinned: $($profileObj.correspondingSourceSha256))"
     }
   } else {
-    # btbn legacy profile
     if ($isPublicRelease) {
       Fail "FAIL-CLOSED (public-release): FFmpeg profile 'btbn' has status '$ffmpegStatus' and is BLOCKED for public GPLv3 distribution."
     } else {
@@ -294,17 +341,18 @@ if (-not (Test-Path $verifyFfmpegScript)) {
 }
 
 # ------------------------------------------------------------------
-# 4. yt-dlp Composite Executable Compliance Verification
+# 4. yt-dlp Compliance Verification
 # ------------------------------------------------------------------
-Write-Host "`n[4/4] Verifying yt-dlp Compliance Manifest, Archive & Provenance..."
+Write-Host "`n[4/4] Verifying yt-dlp Compliance ($YtDlpProfile)..."
 
 $verifyYtdlpScript = Join-Path $PSScriptRoot 'verify-ytdlp-compliance.ps1'
 if (-not (Test-Path $verifyYtdlpScript)) {
   Fail "Missing script: scripts/verify-ytdlp-compliance.ps1"
-} elseif ($ytdlpSources) {
-  $ytStatus = [string]$ytdlpSources.overallComplianceStatus
-
-  $ytArgs = @('-ExecutionPolicy', 'Bypass', '-File', $verifyYtdlpScript, '-OutputDir', $ComplianceDir)
+} else {
+  $ytArgs = @('-ExecutionPolicy', 'Bypass', '-File', $verifyYtdlpScript, '-Profile', $YtDlpProfile, '-OutputDir', $ComplianceDir, '-MetadataDir', $YtDlpMetadataDir)
+  if (-not [string]::IsNullOrWhiteSpace($SidecarDir)) {
+    $ytArgs += @('-SidecarDir', $SidecarDir)
+  }
   if ($mustHaveArchives) {
     $ytArgs += '-RequireArchive'
   } else {
@@ -318,37 +366,48 @@ if (-not (Test-Path $verifyYtdlpScript)) {
   $ytExit = $LASTEXITCODE
 
   if ($ytExit -ne 0) {
-    Fail "verify-ytdlp-compliance.ps1 (Target=$Target, RequireArchive=$mustHaveArchives) FAILED (exit=$ytExit)"
+    Fail "verify-ytdlp-compliance.ps1 (Profile=$YtDlpProfile, Target=$Target, RequireArchive=$mustHaveArchives) FAILED (exit=$ytExit)"
     foreach ($line in $ytOutput) {
       if ("$line" -match '\[FAIL\]') { Write-Host "    $line" -ForegroundColor Red }
     }
   } else {
-    Pass "verify-ytdlp-compliance.ps1 integrity verification PASSED"
+    Pass "verify-ytdlp-compliance.ps1 (Profile=$YtDlpProfile) PASSED"
   }
 
-  # Explicit provenance gate & warning policy
-  $unprovenList = New-Object System.Collections.Generic.List[string]
-  foreach ($s in @($ytdlpSources.sources)) {
-    if ($s.provenanceStatus -in @('PARTIAL_UPSTREAM_BINARY', 'UNPROVEN_UPSTREAM_BINARY')) {
-      $unprovenList.Add("$($s.id) ($($s.provenanceStatus))")
-    }
-  }
-  foreach ($a in @($ytdlpSources.additionalBundledComponents)) {
-    if ($a.provenanceStatus -in @('PARTIAL_UPSTREAM_BINARY', 'UNPROVEN_UPSTREAM_BINARY')) {
-      $unprovenList.Add("$($a.id) ($($a.provenanceStatus))")
-    }
-  }
-
-  if ($ytStatus -ne 'COMPLIANT_COMPLETE' -or $unprovenList.Count -gt 0) {
-    if ($isPublicRelease) {
-      if ($ytExit -eq 0) {
-        Fail "FAIL-CLOSED (public-release): yt-dlp overallComplianceStatus is '$ytStatus' with $($unprovenList.Count) partial/unproven upstream binary components ($($unprovenList -join ', ')). Public stable release requires 100% PROVEN binary-to-source provenance."
+  if ($YtDlpProfile -eq 'upstream' -and $ytdlpUpstream) {
+    $ytStatus = [string]$ytdlpUpstream.overallComplianceStatus
+    $unprovenList = New-Object System.Collections.Generic.List[string]
+    foreach ($s in @($ytdlpUpstream.sources)) {
+      if ($s.provenanceStatus -in @('PARTIAL_UPSTREAM_BINARY', 'UNPROVEN_UPSTREAM_BINARY')) {
+        $unprovenList.Add("$($s.id) ($($s.provenanceStatus))")
       }
-    } else {
-      Warn "yt-dlp.exe provenance status is '$ytStatus' ($($unprovenList.Count) upstream prebuilt components: $($unprovenList -join ', ')). Allowed ONLY for internal-rc pre-release; public-release target WILL FAIL CLOSED until yt-dlp.exe is built from source or provenance is 100% PROVEN."
     }
-  } else {
-    Pass "yt-dlp compliance provenance is 100% COMPLIANT_COMPLETE"
+    foreach ($a in @($ytdlpUpstream.additionalBundledComponents)) {
+      if ($a.provenanceStatus -in @('PARTIAL_UPSTREAM_BINARY', 'UNPROVEN_UPSTREAM_BINARY')) {
+        $unprovenList.Add("$($a.id) ($($a.provenanceStatus))")
+      }
+    }
+
+    if ($ytStatus -ne 'COMPLIANT_COMPLETE' -or $unprovenList.Count -gt 0) {
+      if ($isPublicRelease) {
+        if ($ytExit -eq 0) {
+          Fail "FAIL-CLOSED (public-release): upstream yt-dlp overallComplianceStatus is '$ytStatus' with $($unprovenList.Count) partial/unproven upstream binary components ($($unprovenList -join ', '))."
+        }
+      } else {
+        Warn "upstream yt-dlp.exe provenance status is '$ytStatus' ($($unprovenList.Count) upstream prebuilt components). Allowed ONLY for internal-rc rollback; public-release target WILL FAIL CLOSED."
+      }
+    }
+  } elseif ($YtDlpProfile -eq 'custom-minimal' -and $ytExit -eq 0) {
+    if ($isPublicRelease) {
+      Pass "yt-dlp custom-minimal full source archive, SBOM, build provenance, license inventory & inspection PASSED for public-release"
+    } else {
+      $archiveCheck = Join-Path $ComplianceDir 'JettKit-ytdlp-Minimal-Source-Archive.tar.gz'
+      if (-not (Test-Path $archiveCheck)) {
+        Warn "custom-minimal yt-dlp source archive is not staged locally in $ComplianceDir (internal-rc manifest verification passed; -Target public-release requires staged archives & metadata)."
+      } else {
+        Pass "yt-dlp custom-minimal compliance verified with staged source archive"
+      }
+    }
   }
 }
 
@@ -365,6 +424,7 @@ $verdict = if ($failures -gt 0) {
 
 Write-Host "`n=================================================================="
 Write-Host "  Release Compliance Gate Summary (Target: $Target)"
+Write-Host "  FFmpeg Profile : $FfmpegProfile | yt-dlp Profile : $YtDlpProfile"
 Write-Host "  Passes   : $passes"
 Write-Host "  Warnings : $warnings"
 Write-Host "  Failures : $failures"

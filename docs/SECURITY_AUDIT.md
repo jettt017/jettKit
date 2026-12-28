@@ -1,6 +1,6 @@
 # Security Audit & Supply-Chain Verification Report — JettKit (`v1.0.0-rc.2`)
 
-**Tanggal Audit:** 27 Desember 2026 (WIB)  
+**Tanggal Audit:** 28 Desember 2026 (WIB · diperbarui pada Phase 7.7.4 Stage 3)  
 **Cakupan:** Backend Rust (`src-tauri/`), Konfigurasi Tauri v2 (`tauri.conf.json`, `capabilities/default.json`), Frontend (`src/`), Hybrid Installer Launcher (`installer/hybrid/launcher/`), Skrip NSIS (`installer/hybrid/nsis/jettkit-installer.nsi`), Website (`website/`), Dependensi Eksternal (`npm` & `Cargo`), Provenance Sidecar, dan Pemindaian Microsoft Defender.  
 **Versi:** `v1.0.0-rc.2` (tetap, tanpa perubahan versi)
 
@@ -18,7 +18,8 @@
 | **SQLite Storage (`rusqlite`)** | **PASSED** | Seluruh query menggunakan *parameterized queries* (`params![...]`), `0` interpolasi SQL string dari input pengguna. |
 | **Dependensi Frontend (`npm audit`)** | **PASSED** | Root (`174` paket): **0 vulnerabilities**. Website (`159` paket): **0 vulnerabilities**. |
 | **Dependensi Rust (`cargo audit`)** | **PASSED (CI `windows-latest`)** | Run GitHub Actions [`#52123609822`](https://github.com/jettt017/jettKit/actions/runs/52123609822) (commit `d25f7b6`): `src-tauri/Cargo.lock` (`453` crates) **0 vulnerabilities** (`1` allowed warning: `chrono 0.4.46` unmaintained `RUSTSEC-2026-0543`, no fixed upgrade); `installer/hybrid/launcher/Cargo.lock` (`293` crates) **0 vulnerabilities**, `0` warnings. *(Menutup 2 temuan pada run awal `#52120888358`: `libsqlite3-sys 0.30.1` `RUSTSEC-2026-0459` & `lopdf 0.34.0` `RUSTSEC-2026-0187` via bump `rusqlite 0.44` & `lopdf 0.48`.)* |
-| **Provenance & SHA-256 Sidecar** | **PASSED (CI `windows-latest`, 11/11 cocok)** | Manifest pinned `scripts/sidecar-manifest.json` diverifikasi ketat (`-RequireSidecars`) oleh `scripts/fetch-sidecars.ps1` & `scripts/security-verify.ps1` pada CI Run [`#52123609822`](https://github.com/jettt017/jettKit/actions/runs/52123609822): seluruh **11/11 file** (`ffmpeg.exe`, `ffprobe.exe`, 7 FFmpeg shared DLL, `pdfium.dll`, `yt-dlp.exe`) **PASSED 100% cocok** dengan `0` binary di Git. |
+| **Provenance & SHA-256 Sidecar** | **PASSED (15/15 cocok, Schema v3)** | Manifest pinned `scripts/sidecar-manifest.json` (`schemaVersion: 3`) memverifikasi ketat **15/15 file** (`custom-minimal` FFmpeg `7.1.3` Run `52218307406` 13 file + `custom-minimal` `yt-dlp.exe` `2026.12.12` Run `52242861600` 1 file + `pdfium.dll` `chromium/8230` 1 file) dengan `0` binary di Git. |
+| **Custom Minimal `yt-dlp.exe` Hardening (Phase 7.7.4)** | **PASSED** | Menghapus **OpenSSL `1.1.1t` EOL**, `mutagen` (`GPL-2.0+`), `curl_cffi`/`libcurl-impersonate`, `websockets`, dan UPX; bermigrasi ke **CPython `3.13.17` + OpenSSL `3.5.9` (`Apache-2.0`)**, `BYTE_FOR_BYTE_REPRODUCIBLE` (Run `52242861600`), `pip-audit` `0` vuln, Defender CLEAN, CycloneDX SBOM, dan 7/7 Rust security hardening tests (`phase7_7_4_security_hardening.rs`: no CWD lookup, bundled-first, arg injection, stderr redaction, path traversal, HTTP 429 taxonomy). |
 | **Microsoft Defender Scan (`MpCmdRun.exe -Scan -ScanType 3`)** | **PASSED (CI `windows-latest`, 0 ancaman)** | Diverifikasi nyata pada runner `windows-latest` (Run [`#52123609822`](https://github.com/jettt017/jettKit/actions/runs/52123609822), `-RequireDefender`, `Failures: 0`, `Blocked: 0`): `[PASS] Defender clean` untuk `JettKit-Setup-1.0.0-rc.2-x64.exe` (`83.25 MiB`) dan `jettkit.exe` (`16.93 MiB`). *(Pada mesin dev lokal, service `WinDefend` tetap `Stopped/Manual` sehingga berstatus `BLOCKED` lokal.)* |
 
 ---

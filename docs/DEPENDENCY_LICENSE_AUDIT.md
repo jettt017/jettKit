@@ -1,12 +1,13 @@
 # Dependency License Audit & Distribution Compliance Report (JettKit v1.0.0-rc.2 → Pre-RC.3)
 
-**Audit Date:** 28 Desember 2026 (WIB · diperbarui pada Phase 7.7.3.1 Stage 1)  
+**Audit Date:** 28 Desember 2026 (WIB · diperbarui pada Phase 7.7.4 Stage 3)  
 **Target Baseline:** `v1.0.0-rc.2` (published) → Pre-RC.3 Readiness (Windows x64)  
 **Project License (Original Code):** MIT License (`LICENSE`, `Copyright (c) 2026 Gani Abi Saputra Van Sigu`)  
 **Public Distribution License Compliance Status:**
-- **Published `v1.0.0-rc.2` (BtbN FFmpeg):** **`BLOCKED_FOR_PUBLIC_GPLV3_DISTRIBUTION`** *(lihat §2A & [`docs/RC2_CORRESPONDING_SOURCE_OBLIGATION.md`](RC2_CORRESPONDING_SOURCE_OBLIGATION.md))*
-- **Pre-RC.3 Custom Minimal FFmpeg (`7.1.3`):** **`COMPLIANT_COMPLETE` (13/13 sources + MinGW runtime notices)** *(lihat §2B)*
-- **`yt-dlp.exe` (`2026.08.19` PyInstaller composite):** **`PARTIAL_UPSTREAM_BINARY_PROVENANCE`** *(lihat §2C — kesiapan teknis & notice lengkap, tetapi provenance 100% binary-to-source & friksi OpenSSL 1.1.1t/mutagen masih terbuka untuk `v1.0.0` stabil)*
+- **Published `v1.0.0-rc.2` (BtbN FFmpeg + Upstream `yt-dlp`):** **`BLOCKED_FOR_PUBLIC_GPLV3_DISTRIBUTION`** *(Keputusan resmi pemilik: **Opsi A** — takedown aset binary RC.1/RC.2 saat `v1.0.0-rc.3` terbit; lihat §2A & [`docs/RC2_CORRESPONDING_SOURCE_OBLIGATION.md`](RC2_CORRESPONDING_SOURCE_OBLIGATION.md))*
+- **Pre-RC.3 Custom Minimal FFmpeg (`7.1.3`):** **`COMPLIANT_COMPLETE` (13/13 sources + MinGW runtime notices)** *(Run `52218307406`, lihat §2B)*
+- **Pre-RC.3 Custom Minimal `yt-dlp.exe` (`2026.12.12`, Default):** **`TECHNICALLY_VERIFIED_CUSTOM_MINIMAL` — Lulus `check-release-compliance.ps1 -Target public-release`** *(Run `52242861600`, CPython `3.13.17`, OpenSSL `3.5.9` `Apache-2.0`, `0` `mutagen`, `0` `curl_cffi`, `BYTE_FOR_BYTE_REPRODUCIBLE`, Source Archive `5b0a48f1...`, CycloneDX SBOM & build provenance; lihat §2D)*
+- **Legacy Rollback `yt-dlp.exe` (`2026.08.19`, `-YtDlpProfile upstream`):** **`PARTIAL_UPSTREAM_BINARY_PROVENANCE`** *(fail-closed pada `-Target public-release`; lihat §2C)*
 
 > [!IMPORTANT]
 > **Pemisahan Verifikasi Teknis vs Interpretasi Hukum:**  
@@ -22,7 +23,8 @@
 | **FFmpeg BtbN (Historis RC.2 / Rollback)** | 9 file (`193,35 MiB`) | `GPL-3.0-only`, `--pkg-config-flags=--static`, `76` flag `--enable-*` (`~70` pustaka eksternal static-linked ke 7 DLL) | **`BLOCKED`** *(hanya historis RC.2 & rollback; lihat §2A)* |
 | **FFmpeg Custom Minimal (Default RC.3+)** | 13 file (`43,04 MiB`) | FFmpeg `7.1.3` (`GPL-3.0-only`), 13/13 source tarball + SHA-256 + lisensi terverifikasi Run `52218307406` + 3 MinGW-w64 runtime DLLs (`GCC-exception-3.1` & `MIT/BSD-3-Clause-Clear`) | **`COMPLIANT_COMPLETE`** *(13/13 FFmpeg/codec + notice MinGW runtime di installer; lihat §2B)* |
 | **PDFium (`pdfium.dll`)** | 1 file (`7,51 MiB`) | `chromium/8230`, `Apache-2.0 AND BSD-3-Clause`, SHA-256 cocok | **READY** *(notice & `LICENSE.APACHE-2.0.txt` terpasang di installer)* |
-| **yt-dlp (`yt-dlp.exe`)** | 1 file (`17,01 MiB`, 151 CArchive entries + PYZ) | `2026.08.19` (`594bd50c2`), PyInstaller `6.22.0` `win_exe` (CPython `3.10.11`, OpenSSL `1.1.1t`, `mutagen 1.48.1` `GPL-2.0-or-later`, `certifi 2026.07.22` `MPL-2.0`, `curl_cffi 0.16.0` + `libcurl-impersonate 8.21.0`, `pycryptodomex 3.23.0`, `brotli 1.2.0`, `websockets 16.1.1`, `requests`, `urllib3`, `libffi-7.dll`, `sqlite3.dll`, `VCRUNTIME140.dll`/`ucrtbase.dll`, dll.) | **`PARTIAL_UPSTREAM_BINARY_PROVENANCE`** *(notice & arsip source terotomasi, tetapi 100% binary-to-source provenance & friksi OpenSSL 1.1.1t/GPL belum tuntas tanpa rebuild sendiri; lihat §2C)* |
+| **yt-dlp Custom Minimal (Default RC.3+)** | 1 file (`18,54 MiB`, 130 CArchive entries + PYZ) | `2026.12.12` (`86991dfea...`), Run `52242861600`, `CPython 3.13.17`, **OpenSSL `3.5.9` (`Apache-2.0`)**, `PyInstaller 6.22.3` (`--noupx`, **`BYTE_FOR_BYTE_REPRODUCIBLE`**), 8 runtime packages (`certifi`, `requests`, `urllib3`, `charset-normalizer`, `idna`, `pycryptodomex`, `brotli`, `yt-dlp-ejs`), **`0` `mutagen`, `0` `curl_cffi`, `0` `websockets`, `0` OpenSSL 1.1** | **`COMPLIANT_COMPLETE` (Teknis & Gate `public-release` PASS)** *(11/11 source archive `5b0a48f1...`, CycloneDX SBOM, build provenance, `0` strong-copyleft runtime; lihat §2D)* |
+| **yt-dlp Upstream (Historis RC.2 / Rollback)** | 1 file (`17,01 MiB`, 151 CArchive entries + PYZ) | `2026.08.19` (`594bd50c2`), PyInstaller `6.22.0` `win_exe` (CPython `3.10.11`, OpenSSL `1.1.1t`, `mutagen 1.48.1` `GPL-2.0-or-later`, `certifi 2026.07.22` `MPL-2.0`, `curl_cffi 0.16.0` + `libcurl-impersonate 8.21.0`) | **`PARTIAL_UPSTREAM_BINARY_PROVENANCE` (`BLOCKED` untuk `public-release`)** *(hanya historis RC.2 & rollback `-YtDlpProfile upstream`; lihat §2C)* |
 | **Rust Backend (`src-tauri`, win64)** | 291 crate eksternal | `286` permisif + `5` transitif `MPL-2.0` tak termodifikasi, `0` GPL/LGPL/AGPL | **READY** *(atribusi MPL-2.0 di `NOTICE` & `licenses/LICENSE.MPL-2.0.txt`)* |
 | **Hybrid Launcher (`installer/hybrid/launcher`)** | 93 crate eksternal | `93` permisif (`MIT`/`Apache-2.0`/`Unicode-3.0`/dll.), `0` copyleft | **READY** |
 | **npm Frontend Root (`package-lock.json`)** | 174 paket (`6` runtime) | Runtime: `MIT`, `ISC`, `Apache-2.0 OR MIT`; `MPL-2.0`/`CC-BY-4.0` hanya `dev=true` | **READY** |
@@ -114,7 +116,19 @@ Inspeksi binary langsung terhadap `src-tauri/resources/sidecars/yt-dlp.exe` (`17
 2. **Yang BELUM DAPAT DIBUKTIKAN 100% Tanpa Rebuild `yt-dlp.exe` Sendiri (Masih Terbuka untuk `v1.0.0` Stabil):**
    - Menambahkan tarball source `mutagen 1.48.1` saja **tidak** otomatis membuktikan 100% *exact binary-to-source provenance* untuk seluruh executable komposit `yt-dlp.exe` (bootloader PyInstaller `188 KB`, MSVC CPython/OpenSSL DLLs, prebuilt wheel `libcurl-impersonate`).
    - Kombinasi **`mutagen 1.48.1` (`GPL-2.0-or-later`)** dan **`OpenSSL 1.1.1t` (`OpenSSL/SSLeay` tanpa Apache-2.0)** dalam satu binary PyInstaller menyisakan friksi lisensi historis.
-   - **Rekomendasi Bersih Sebelum `v1.0.0` Stabil (tetap mempertahankan instalasi standalone tanpa Engine Manager):** Bangun `yt-dlp.exe` sendiri di GitHub Actions berbasis Python 3.11+ (OpenSSL 3.x `Apache-2.0`) **tanpa `mutagen`** (karena `src-tauri/src/engines/downloader.rs` tidak memakai `--embed-metadata`/`--embed-thumbnail`) sehingga menghilangkan kewajiban strong-copyleft GPL pada binary `yt-dlp.exe` sekaligus mempertahankan pengalaman instalasi standalone 1-klik.
+   - **Resolusi Phase 7.7.4 (TERLAKSANA):** Rekomendasi di atas telah diimplementasikan penuh melalui `.github/workflows/build-minimal-ytdlp.yml` (Run [`52242861600`](https://github.com/jettt017/jettKit/actions/runs/52242861600)) dan menjadi profil default `custom-minimal` (lihat §2D di bawah).
+
+---
+
+## 2D. Audit Custom Minimal `yt-dlp.exe` (`2026.12.12` — Run `52242861600`, Default untuk `v1.0.0-rc.3`+)
+
+- **Identitas & Provenance CI:** Dibangun mandiri di GitHub Actions `windows-latest` via `.github/workflows/build-minimal-ytdlp.yml` (Run [`52242861600`](https://github.com/jettt017/jettKit/actions/runs/52242861600), commit `e187ac778d3687047376a7fb722d9f754cc16aaa`, Artifact `18029500636` `18,30 MiB` SHA-256 `fa5c42cb...`, Source Archive Artifact `18027883683` `45,06 MiB` SHA-256 `5b0a48f1364e29ddedbdb35c2cd9fce10df8646eb8a2021f6f6fd3ba2f7cdb89`).
+- **Reproducibility:** Build A vs Build B (dua direktori & virtualenv terpisah) menghasilkan **`0` byte perbedaan** (`BYTE_FOR_BYTE_REPRODUCIBLE`, SHA-256 `bf35c22ae2e9c926f4923b90631a52c4a5801c3724ae5949ae36ad477227c2dd`, ukuran `19.437.990` B / `18,54 MiB`).
+- **Inspeksi Binary Langsung (`inspection-report.json`):**
+  - **0 Komponen Terlarang:** `mutagen` (`GPL-2.0-or-later`), `curl_cffi`/`libcurl-impersonate`, `websockets`, `secretstorage`, `cryptography`, `libcrypto-1_1.dll`/`libssl-1_1.dll` (`OpenSSL 1.1.1t` EOL), dan `UPX` seluruhnya **0 hit** (terhapus total).
+  - **Komponen Wajib Terverifikasi:** `yt-dlp 2026.12.12` (`Unlicense`), `CPython 3.13.17` (`PSF-2.0`), **OpenSSL `3.5.9` (`Apache-2.0`, `libcrypto-3.dll` & `libssl-3.dll`)**, `PyInstaller 6.22.3` (`GPL-2.0-or-later WITH Bootloader-exception`, `--noupx`), `certifi 2026.11.20` (`MPL-2.0`), `requests 2.34.2` (`Apache-2.0`), `urllib3 2.8.0` (`MIT`), `charset-normalizer 3.5.3` (`MIT`), `idna 3.21` (`BSD-3-Clause`), `pycryptodomex 3.24.2` (`BSD-2-Clause AND Public-Domain`), `brotli 1.2.1` (`MIT`), `yt-dlp-ejs 0.9.0` (`Unlicense AND MIT AND ISC`), serta `THIRD_PARTY_LICENSES.txt` internal.
+- **Keamanan & Validasi:** `pip-audit` **`0` vulnerabilities**, Microsoft Defender `MpCmdRun.exe` **`CLEAN` (`0` ancaman)**, dan `scripts/check-release-compliance.ps1 -Target public-release` terhadap artefak nyata Run `52218307406` + `52242861600` lulus **`COMPLIANT_COMPLETE` (26/26 PASS, 0 failures)** bersama 15/15 unit & negative test gate (`test-ytdlp-compliance-gate.ps1` + `test-release-compliance-gate.ps1`).
+- **Catatan Jujur Runtime:** `CPython 3.13.17` + `OpenSSL 3.5.9` berasal dari distribusi resmi `python.org` via `actions/setup-python` (klasifikasi `UPSTREAM_OFFICIAL_RUNTIME_BINARY`) dengan tarball sumber resmi `Python-3.13.17.tar.xz` (`6020bd10...`) ikut diarsipkan di `JettKit-ytdlp-Minimal-Source-Archive.tar.gz`, sementara `VCRUNTIME140*.dll`/`ucrtbase.dll` adalah Microsoft Distributable Code (`SYSTEM_RUNTIME_PROPRIETARY_NOTICE`). Tidak ada lagi komponen strong-copyleft runtime (`mutagen`) maupun friksi OpenSSL 1.1.1t di dalam `yt-dlp.exe`.
 
 ---
 

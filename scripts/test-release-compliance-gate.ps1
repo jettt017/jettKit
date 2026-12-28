@@ -1,12 +1,11 @@
 <#
 .SYNOPSIS
   Unit & negative-case validation suite for scripts/check-release-compliance.ps1.
-  Proves both:
-    - internal-rc mode passes when notices, manifests, FFmpeg COMPLIANT_COMPLETE, and yt-dlp archive are valid
-      (while printing explicit warning on PARTIAL_UPSTREAM_BINARY_PROVENANCE).
-    - public-release mode FAILS CLOSED (exit != 0) whenever ANY source archive, license notice, manifest,
-      btbn profile, or unproven binary provenance (yt-dlp PARTIAL_UPSTREAM_BINARY_PROVENANCE) exists.
-    - public-release mode PASSES when a synthetic repo + archives achieve 100% COMPLIANT_COMPLETE / PROVEN.
+  Covers both custom-minimal (default) and legacy btbn/upstream rollback policies,
+  including end-to-end verification of all 9 mandatory negative tests:
+    (1) Missing source archive, (2) Invalid checksum, (3) Missing dependency license,
+    (4) Unknown bundled dependency, (5) Incorrect binary version, (6) Source-to-binary mismatch,
+    (7) Missing notices, (8) Invalid build provenance, (9) Unverified executable.
   Runs entirely in $env:TEMP and cleans up after itself.
 #>
 
@@ -32,8 +31,14 @@ function New-SyntheticRepo {
   param(
     [string]$CaseName,
     [switch]$CreateFfmpegArchive,
-    [switch]$CreateYtdlpArchive,
-    [switch]$ForceAllYtdlpProven,
+    [switch]$CreateYtdlpCustomArchive,
+    [switch]$CorruptYtdlpChecksum,
+    [switch]$MissingDepLicense,
+    [switch]$UnknownBundledDep,
+    [switch]$IncorrectBinaryVersion,
+    [switch]$SourceToBinaryMismatch,
+    [switch]$InvalidBuildProvenance,
+    [switch]$UnverifiedExecutable,
     [string]$OmitLicenseFile = '',
     [switch]$BreakNsisNotice
   )
@@ -43,21 +48,18 @@ function New-SyntheticRepo {
   $licensesDir = Join-Path $repoDir 'licenses'
   $nsisDir = Join-Path $repoDir 'installer\hybrid\nsis'
   $compDir = Join-Path $repoDir 'dist-compliance'
+  $sidecarDir = Join-Path $repoDir 'sidecars'
 
-  New-Item -ItemType Directory -Path $scriptsDir, $licensesDir, $nsisDir, $compDir -Force | Out-Null
+  New-Item -ItemType Directory -Path $scriptsDir, $licensesDir, $nsisDir, $compDir, $sidecarDir -Force | Out-Null
 
-  # Copy required root files
   foreach ($f in @('version.json', 'LICENSE', 'NOTICE', 'THIRD_PARTY_LICENSES.md')) {
     Copy-Item (Join-Path $root $f) (Join-Path $repoDir $f) -Force
   }
-
-  # Copy licenses/
   foreach ($lf in (Get-ChildItem (Join-Path $root 'licenses') -File)) {
     if ($lf.Name -eq $OmitLicenseFile) { continue }
     Copy-Item $lf.FullName (Join-Path $licensesDir $lf.Name) -Force
   }
 
-  # Copy NSIS script
   $nsisDst = Join-Path $nsisDir 'jettkit-installer.nsi'
   Copy-Item (Join-Path $root 'installer\hybrid\nsis\jettkit-installer.nsi') $nsisDst -Force
   if ($BreakNsisNotice) {
@@ -66,30 +68,22 @@ function New-SyntheticRepo {
     [System.IO.File]::WriteAllText($nsisDst, $rawNsis, [System.Text.UTF8Encoding]::new($false))
   }
 
-  # Copy compliance scripts & manifests
   $scriptFiles = @(
     'check-release-compliance.ps1',
     'verify-corresponding-source.ps1',
     'verify-ytdlp-compliance.ps1',
     'sidecar-manifest.json',
     'ffmpeg-build-sources.json',
+    'ytdlp-build-sources.json',
     'ytdlp-compliance-sources.json'
   )
   foreach ($sf in $scriptFiles) {
     Copy-Item (Join-Path $PSScriptRoot $sf) (Join-Path $scriptsDir $sf) -Force
   }
 
-  # Optionally update ytdlp-compliance-sources.json to 100% PROVEN
-  $ytSpecPath = Join-Path $scriptsDir 'ytdlp-compliance-sources.json'
-  $ytSpec = Get-Content $ytSpecPath -Raw -Encoding UTF8 | ConvertFrom-Json
-  if ($ForceAllYtdlpProven) {
-    $ytSpec.overallComplianceStatus = 'COMPLIANT_COMPLETE'
-    foreach ($s in $ytSpec.sources) { $s.provenanceStatus = 'PROVEN' }
-    $ytSpec.additionalBundledComponents = @()
-    $ytSpec | ConvertTo-Json -Depth 10 | Set-Content $ytSpecPath -Encoding UTF8
-  }
+  $sidecarManifestPath = Join-Path $scriptsDir 'sidecar-manifest.json'
+  $sidecarManifest = Get-Content $sidecarManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
 
-  # Optionally synthesize valid FFmpeg minimal Corresponding Source archive
   if ($CreateFfmpegArchive) {
     $ffSpec = Get-Content (Join-Path $scriptsDir 'ffmpeg-build-sources.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     $stageParent = Join-Path $repoDir '_stage_ff'
@@ -132,10 +126,7 @@ function New-SyntheticRepo {
       "dummy-$($s.id)" | Set-Content (Join-Path $bDir ("sources\" + $s.fileName)) -Encoding ASCII
       "lic-$($s.id)" | Set-Content (Join-Path $bDir ("licenses\" + $s.id + "-LICENSE.txt")) -Encoding ASCII
       $inc += [ordered]@{
-        id = $s.id
-        name = $s.name
-        version = $s.version
-        license = $s.license
+        id = $s.id; name = $s.name; version = $s.version; license = $s.license
         ffmpegEnableFlag = $s.ffmpegEnableFlag
         additionalEnableFlags = if ($s.PSObject.Properties['additionalEnableFlags']) { $s.additionalEnableFlags } else { @() }
         archivePath = "sources/$($s.fileName)"
@@ -144,12 +135,8 @@ function New-SyntheticRepo {
       }
     }
     $ffManifest = [ordered]@{
-      schemaVersion = 2
-      mode = 'minimal'
-      releaseVersion = '1.0.0-rc.2'
-      complianceStatus = 'COMPLIANT_COMPLETE'
-      includedSources = $inc
-      blockedGap = $null
+      schemaVersion = 2; mode = 'minimal'; releaseVersion = '1.0.0-rc.2'
+      complianceStatus = 'COMPLIANT_COMPLETE'; includedSources = $inc; blockedGap = $null
     }
     $ffManifest | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $bDir 'source-manifest.json') -Encoding UTF8
 
@@ -163,51 +150,97 @@ function New-SyntheticRepo {
     $ffManifest | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $compDir 'source-manifest.json') -Encoding UTF8
   }
 
-  # Optionally synthesize valid yt-dlp compliance archive
-  if ($CreateYtdlpArchive) {
-    $stageParent = Join-Path $repoDir '_stage_yt'
-    $bundleRootName = "JettKit-ytdlp-Compliance-Sources-$($ytSpec.ytdlpVersion)"
-    $bDir = Join-Path $stageParent $bundleRootName
-    New-Item -ItemType Directory -Path (Join-Path $bDir 'sources'), (Join-Path $bDir 'licenses'), (Join-Path $bDir 'metadata') -Force | Out-Null
+  if ($CreateYtdlpCustomArchive) {
+    $ytBuildSpec = Get-Content (Join-Path $scriptsDir 'ytdlp-build-sources.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    $cmProf = $sidecarManifest.ytDlpProfiles.'custom-minimal'
+    $pinnedExeSha = $cmProf.files[0].sha256.ToLowerInvariant()
 
-    "status" | Set-Content (Join-Path $bDir 'YTDLP_COMPLIANCE_STATUS.md') -Encoding UTF8
-    Copy-Item $ytSpecPath (Join-Path $bDir 'metadata\ytdlp-compliance-sources.json') -Force
-    "THIRD-PARTY LICENSES" | Set-Content (Join-Path $bDir 'licenses\yt-dlp-THIRD_PARTY_LICENSES.txt') -Encoding UTF8
-
-    $inc = @()
-    foreach ($s in $ytSpec.sources) {
-      "dummy-$($s.id)" | Set-Content (Join-Path $bDir ("sources\" + $s.fileName)) -Encoding ASCII
-      $inc += [ordered]@{
-        id = $s.id
-        name = $s.name
-        version = $s.version
-        license = $s.license
-        provenanceStatus = $s.provenanceStatus
-        archivePath = "sources/$($s.fileName)"
-        sha256 = $s.sha256
-      }
+    $stageYt = Join-Path $repoDir '_stage_yt_cm'
+    New-Item -ItemType Directory -Path (Join-Path $stageYt 'sources'), (Join-Path $stageYt 'licenses') -Force | Out-Null
+    $srcFiles = @($ytBuildSpec.ytdlp.fileName, $ytBuildSpec.pythonRuntime.fileName)
+    foreach ($p in $ytBuildSpec.runtimePackages) { $srcFiles += $p.sdistFileName }
+    foreach ($t in $ytBuildSpec.buildTools) { $srcFiles += $t.sdistFileName }
+    foreach ($sf in $srcFiles) { "src-$sf" | Set-Content (Join-Path $stageYt "sources\$sf") -Encoding ASCII }
+    foreach ($nf in @('THIRD_PARTY_LICENSES.txt', 'LICENSE.MPL-2.0.txt', 'LICENSE.APACHE-2.0.txt', 'LICENSE.PYINSTALLER.txt', 'LICENSE.GPLv2.txt')) {
+      "notice-$nf" | Set-Content (Join-Path $stageYt "licenses\$nf") -Encoding UTF8
     }
-    $ytManifest = [ordered]@{
-      schemaVersion = 1
-      ytdlpVersion = $ytSpec.ytdlpVersion
-      ytdlpBinarySha256 = $ytSpec.ytdlpBinarySha256
-      overallComplianceStatus = $ytSpec.overallComplianceStatus
-      includedSources = $inc
-      additionalBundledComponents = @($ytSpec.additionalBundledComponents)
-    }
-    $ytManifest | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $bDir 'ytdlp-compliance-manifest.json') -Encoding UTF8
 
-    $archName = "$bundleRootName.tar.gz"
-    $archPath = Join-Path $compDir $archName
-    & tar.exe -czf $archPath -C $stageParent $bundleRootName
+    $ytArchName = 'JettKit-ytdlp-Minimal-Source-Archive.tar.gz'
+    $ytArchPath = Join-Path $compDir $ytArchName
+    & tar.exe -czf $ytArchPath -C $stageYt .
     if ($LASTEXITCODE -ne 0) { throw "tar failed for yt-dlp archive in $CaseName" }
-    $sha = Get-Sha256Hex $archPath
-    "$sha  $archName" | Set-Content "$archPath.sha256" -Encoding ASCII
-    $ytManifest['outputArchive'] = [ordered]@{ fileName = $archName; sizeBytes = (Get-Item $archPath).Length; sha256 = $sha }
-    $ytManifest | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $compDir 'ytdlp-compliance-manifest.json') -Encoding UTF8
+    $ytArchSha = Get-Sha256Hex $ytArchPath
+    $sidecarManifest.ytDlpProfiles.'custom-minimal'.sourceArchiveSha256 = $ytArchSha
+    $sidecarManifest | ConvertTo-Json -Depth 12 | Set-Content $sidecarManifestPath -Encoding UTF8
+
+    $writtenYtSha = if ($CorruptYtdlpChecksum) { '0' * 64 } else { $ytArchSha }
+    "$writtenYtSha  $ytArchName" | Set-Content "$ytArchPath.sha256" -Encoding ASCII
+    ([ordered]@{
+      schemaVersion = 1; profile = $ytBuildSpec.profile; ytdlpVersion = $cmProf.version; ytdlpCommit = $cmProf.ytdlpCommit
+      outputArchive = [ordered]@{ fileName = $ytArchName; sha256 = $writtenYtSha }
+    }) | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $compDir 'ytdlp-source-manifest.json') -Encoding UTF8
+
+    $provVer = if ($IncorrectBinaryVersion) { '2025.01.01' } else { $cmProf.version }
+    $provRun = if ($InvalidBuildProvenance) { '00000000000' } else { $cmProf.githubRunId }
+    $provShaA = if ($SourceToBinaryMismatch) { 'a' * 64 } else { $pinnedExeSha }
+    ([ordered]@{
+      schemaVersion = 1; profile = $ytBuildSpec.profile
+      builder = [ordered]@{ githubRepository = $cmProf.githubRepo; githubRunId = $provRun; githubWorkflow = $cmProf.buildWorkflow; githubSha = $cmProf.githubSha }
+      inputs = [ordered]@{ ytdlpVersion = $provVer; ytdlpCommit = $cmProf.ytdlpCommit; ytdlpTarballSha256 = $ytBuildSpec.ytdlp.sha256; pythonVersion = $cmProf.pythonVersion; opensslVersion = $cmProf.opensslVersion; pyinstallerVersion = $cmProf.pyinstallerVersion; upxEnabled = $false }
+      outputs = [ordered]@{ buildA = [ordered]@{ sha256 = $provShaA }; buildB = [ordered]@{ sha256 = $pinnedExeSha }; reproducibility = [ordered]@{ sha256Identical = $true; reproducibilityClassification = 'BYTE_FOR_BYTE_REPRODUCIBLE' } }
+    }) | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $compDir 'build-provenance.json') -Encoding UTF8
+
+    $mappings = @(
+      [ordered]@{ component = 'yt-dlp'; sourceArchiveFile = $ytBuildSpec.ytdlp.fileName; sourceSha256 = $ytBuildSpec.ytdlp.sha256 },
+      [ordered]@{ component = 'cpython'; sourceArchiveFile = $ytBuildSpec.pythonRuntime.fileName; sourceSha256 = $ytBuildSpec.pythonRuntime.sha256 }
+    )
+    foreach ($p in $ytBuildSpec.runtimePackages) { $mappings += [ordered]@{ component = $p.name; sourceArchiveFile = $p.sdistFileName; sourceSha256 = $p.sdistSha256 } }
+    ([ordered]@{
+      schemaVersion = 1; targetBinary = 'yt-dlp.exe'; targetSha256 = if ($SourceToBinaryMismatch) { 'b' * 64 } else { $pinnedExeSha }; mappings = $mappings
+    }) | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $compDir 'binary-to-source-mapping.json') -Encoding UTF8
+
+    $licComps = @(
+      [ordered]@{ id = 'yt-dlp'; license = 'Unlicense'; provenanceStatus = 'PROVEN_SOURCE_BUILT' },
+      [ordered]@{ id = 'cpython'; license = 'PSF-2.0'; provenanceStatus = 'UPSTREAM_OFFICIAL_RUNTIME_BINARY' },
+      [ordered]@{ id = 'openssl'; license = 'Apache-2.0'; provenanceStatus = 'UPSTREAM_OFFICIAL_RUNTIME_BINARY' },
+      [ordered]@{ id = 'pyinstaller-bootloader'; license = 'GPL-2.0-or-later WITH Bootloader-exception'; provenanceStatus = 'PROVEN_PINNED_PYPI_WHEEL_WITH_SDIST' },
+      [ordered]@{ id = 'microsoft-crt'; license = 'Microsoft Distributable Code Terms'; provenanceStatus = 'SYSTEM_RUNTIME_PROPRIETARY_NOTICE' }
+    )
+    foreach ($p in $ytBuildSpec.runtimePackages) {
+      $licComps += [ordered]@{ id = $p.id; license = if ($MissingDepLicense -and $p.id -eq 'urllib3') { '' } else { $p.license }; provenanceStatus = if ($p.nativeExtension) { 'PROVEN_PINNED_PYPI_WHEEL_WITH_SDIST' } else { 'PROVEN_PURE_PYTHON_WITH_SDIST' } }
+    }
+    if ($UnknownBundledDep) { $licComps += [ordered]@{ id = 'rogue-dep'; license = 'MIT'; provenanceStatus = 'PROVEN_PURE_PYTHON_WITH_SDIST' } }
+    ([ordered]@{
+      schemaVersion = 1; strongCopyleftRuntimePresent = $false; mutagenPresent = $false; openssl11Present = $false; openssl3Apache20Present = $true; components = $licComps
+    }) | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $compDir 'license-inventory.json') -Encoding UTF8
+
+    ([ordered]@{
+      buildA = [ordered]@{ sha256 = $pinnedExeSha; distInfos = @('certifi-2026.11.20.dist-info') }
+      forbiddenChecks = [ordered]@{ passed = $true; hits = @() }; requiredChecks = [ordered]@{ passed = $true }; allPassed = $true
+    }) | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $compDir 'inspection-report.json') -Encoding UTF8
+
+    $sbomComps = @()
+    foreach ($p in $ytBuildSpec.runtimePackages) {
+      $sbomComps += [ordered]@{ type = 'library'; name = $p.name; version = $p.version; licenses = @([ordered]@{ expression = $p.license }) }
+    }
+    ([ordered]@{
+      bomFormat = 'CycloneDX'; specVersion = '1.5'
+      metadata = [ordered]@{ component = [ordered]@{ type = 'application'; name = 'jettkit-yt-dlp-minimal'; version = $provVer; hashes = @([ordered]@{ alg = 'SHA-256'; content = $pinnedExeSha }) } }
+      components = $sbomComps
+    }) | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $compDir 'sbom.cdx.json') -Encoding UTF8
   }
 
-  return $repoDir
+  $useSidecar = ''
+  if ($UnverifiedExecutable) {
+    'TAMPERED-YTDLP' | Set-Content (Join-Path $sidecarDir 'yt-dlp.exe') -Encoding ASCII
+    $useSidecar = $sidecarDir
+  }
+
+  return [pscustomobject]@{
+    RepoDir    = $repoDir
+    GateScript = (Join-Path $scriptsDir 'check-release-compliance.ps1')
+    SidecarDir = $useSidecar
+  }
 }
 
 function Invoke-ComplianceGate {
@@ -215,19 +248,15 @@ function Invoke-ComplianceGate {
     [string]$GateScript,
     [string]$Target = 'internal-rc',
     [string]$FfmpegProfile = 'custom-minimal',
-    [string]$ComplianceDir = '',
+    [string]$YtDlpProfile = 'custom-minimal',
+    [string]$SidecarDir = '',
     [switch]$RequireArchives
   )
-  $argsList = @('-ExecutionPolicy', 'Bypass', '-File', $GateScript, '-Target', $Target, '-FfmpegProfile', $FfmpegProfile)
-  if (-not [string]::IsNullOrWhiteSpace($ComplianceDir)) {
-    $argsList += @('-ComplianceDir', $ComplianceDir)
-  }
+  $argsList = @('-ExecutionPolicy', 'Bypass', '-File', $GateScript, '-Target', $Target, '-FfmpegProfile', $FfmpegProfile, '-YtDlpProfile', $YtDlpProfile)
+  if (-not [string]::IsNullOrWhiteSpace($SidecarDir)) { $argsList += @('-SidecarDir', $SidecarDir) }
   if ($RequireArchives) { $argsList += '-RequireArchives' }
   $out = & powershell @argsList 2>&1
-  return [pscustomobject]@{
-    ExitCode = $LASTEXITCODE
-    Output   = ($out -join "`n")
-  }
+  return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = ($out -join "`n") }
 }
 
 $passed = 0
@@ -244,68 +273,73 @@ function Assert-Case([string]$name, [bool]$condition, [string]$detail = '') {
 
 try {
   Write-Host "=================================================================="
-  Write-Host "  Automated Release Compliance Gate Unit Tests"
+  Write-Host "  Automated Release Compliance Gate Unit & Negative Tests"
   Write-Host "=================================================================="
 
-  # 1. Real repo in internal-rc mode -> PASS (0) AND prints explicit warning on yt-dlp PARTIAL_UPSTREAM_BINARY_PROVENANCE
+  # 1. Real repo in internal-rc mode (custom-minimal default) -> PASS (0)
   $r1 = Invoke-ComplianceGate -GateScript $realGateScript -Target 'internal-rc'
-  Assert-Case '1. Real repo passes -Target internal-rc with explicit yt-dlp PARTIAL warning' `
-    ($r1.ExitCode -eq 0 -and $r1.Output -match '\[WARN\].*PARTIAL_UPSTREAM_BINARY_PROVENANCE') `
-    "(exit=$($r1.ExitCode))"
+  Assert-Case '1. Real repo passes -Target internal-rc (custom-minimal FFmpeg + custom-minimal yt-dlp)' `
+    ($r1.ExitCode -eq 0) "(exit=$($r1.ExitCode))"
 
-  # 2. Real repo in public-release mode -> FAIL (1) (fail-closed)
-  $r2 = Invoke-ComplianceGate -GateScript $realGateScript -Target 'public-release'
-  Assert-Case '2. Real repo FAILS CLOSED in -Target public-release' `
-    ($r2.ExitCode -ne 0 -and $r2.Output -match 'FAILED_BLOCKED') `
-    "(exit=$($r2.ExitCode))"
+  # 2. Real repo in upstream rollback internal-rc mode -> PASS with PARTIAL warning; public-release -> FAIL CLOSED
+  $r2a = Invoke-ComplianceGate -GateScript $realGateScript -Target 'internal-rc' -YtDlpProfile 'upstream'
+  Assert-Case '2a. Upstream rollback passes -Target internal-rc with PARTIAL warning' `
+    ($r2a.ExitCode -eq 0 -and $r2a.Output -match '\[WARN\].*PARTIAL_UPSTREAM_BINARY_PROVENANCE') "(exit=$($r2a.ExitCode))"
+  $r2b = Invoke-ComplianceGate -GateScript $realGateScript -Target 'public-release' -YtDlpProfile 'upstream'
+  Assert-Case '2b. Upstream rollback FAILS CLOSED in -Target public-release' `
+    ($r2b.ExitCode -ne 0 -and $r2b.Output -match 'FAILED_BLOCKED') "(exit=$($r2b.ExitCode))"
 
-  # 3. Synthetic repo with valid FFmpeg COMPLIANT_COMPLETE + honest yt-dlp PARTIAL archive -> internal-rc -RequireArchives PASS (0)
-  $repo3 = New-SyntheticRepo -CaseName 'full-archives-partial-ytdlp' -CreateFfmpegArchive -CreateYtdlpArchive
-  $g3 = Join-Path $repo3 'scripts\check-release-compliance.ps1'
-  $r3 = Invoke-ComplianceGate -GateScript $g3 -Target 'internal-rc' -RequireArchives
-  Assert-Case '3. Valid FFmpeg + yt-dlp archives pass -Target internal-rc -RequireArchives' `
-    ($r3.ExitCode -eq 0 -and $r3.Output -match 'INTERNAL_RC_PASS_WITH_WARNINGS') `
-    "(exit=$($r3.ExitCode))"
+  # 3. Legacy btbn FFmpeg profile in public-release -> FAIL CLOSED
+  $r3 = Invoke-ComplianceGate -GateScript $realGateScript -Target 'public-release' -FfmpegProfile 'btbn'
+  Assert-Case '3. Legacy btbn FFmpeg profile FAILS CLOSED in -Target public-release' `
+    ($r3.ExitCode -ne 0 -and $r3.Output -match 'BLOCKED for public GPLv3 distribution') "(exit=$($r3.ExitCode))"
 
-  # 4. Same synthetic repo (FFmpeg COMPLIANT_COMPLETE + yt-dlp PARTIAL) -> public-release FAILS CLOSED (1)
-  $r4 = Invoke-ComplianceGate -GateScript $g3 -Target 'public-release'
-  Assert-Case '4. yt-dlp PARTIAL_UPSTREAM_BINARY_PROVENANCE FAILS CLOSED in -Target public-release' `
-    ($r4.ExitCode -ne 0 -and $r4.Output -match 'FAILED_BLOCKED') `
-    "(exit=$($r4.ExitCode))"
+  # 4. Positive end-to-end public-release with FFmpeg minimal + yt-dlp custom-minimal archives & metadata -> PASS (0)
+  $okRepo = New-SyntheticRepo -CaseName 'full-public-pass' -CreateFfmpegArchive -CreateYtdlpCustomArchive
+  $rOk = Invoke-ComplianceGate -GateScript $okRepo.GateScript -Target 'public-release'
+  Assert-Case '4. Complete custom-minimal FFmpeg + yt-dlp archives & metadata PASSES -Target public-release' `
+    ($rOk.ExitCode -eq 0 -and $rOk.Output -match 'COMPLIANT_COMPLETE') "(exit=$($rOk.ExitCode))"
 
-  # 5. Legacy btbn profile in public-release -> FAILS CLOSED (1)
-  $r5 = Invoke-ComplianceGate -GateScript $g3 -Target 'public-release' -FfmpegProfile 'btbn'
-  Assert-Case '5. Legacy btbn profile FAILS CLOSED in -Target public-release' `
-    ($r5.ExitCode -ne 0 -and $r5.Output -match 'BLOCKED for public GPLv3 distribution') `
-    "(exit=$($r5.ExitCode))"
+  # --- All 9 Mandatory Negative Tests through check-release-compliance.ps1 -Target public-release ---
+  $n1 = New-SyntheticRepo -CaseName 'neg1-missing-archive' -CreateFfmpegArchive
+  $rn1 = Invoke-ComplianceGate -GateScript $n1.GateScript -Target 'public-release'
+  Assert-Case 'Neg #1. Missing source archive FAILS CLOSED in public-release' ($rn1.ExitCode -ne 0) "(exit=$($rn1.ExitCode))"
 
-  # 6. Missing required license file (licenses/LICENSE.PYINSTALLER.txt) -> FAILS in internal-rc (1)
-  $repo6 = New-SyntheticRepo -CaseName 'missing-license' -OmitLicenseFile 'LICENSE.PYINSTALLER.txt'
-  $r6 = Invoke-ComplianceGate -GateScript (Join-Path $repo6 'scripts\check-release-compliance.ps1') -Target 'internal-rc'
-  Assert-Case '6. Missing licenses/LICENSE.PYINSTALLER.txt fails gate' `
-    ($r6.ExitCode -ne 0 -and $r6.Output -match 'LICENSE\.PYINSTALLER\.txt') `
-    "(exit=$($r6.ExitCode))"
+  $n2 = New-SyntheticRepo -CaseName 'neg2-invalid-checksum' -CreateFfmpegArchive -CreateYtdlpCustomArchive -CorruptYtdlpChecksum
+  $rn2 = Invoke-ComplianceGate -GateScript $n2.GateScript -Target 'public-release'
+  Assert-Case 'Neg #2. Invalid checksum FAILS CLOSED in public-release' ($rn2.ExitCode -ne 0) "(exit=$($rn2.ExitCode))"
 
-  # 7. NSIS script missing NOTICE_PATH packaging -> FAILS in internal-rc (1)
-  $repo7 = New-SyntheticRepo -CaseName 'broken-nsis-notice' -BreakNsisNotice
-  $r7 = Invoke-ComplianceGate -GateScript (Join-Path $repo7 'scripts\check-release-compliance.ps1') -Target 'internal-rc'
-  Assert-Case '7. NSIS script missing NOTICE packaging fails gate' `
-    ($r7.ExitCode -ne 0 -and $r7.Output -match 'NSIS installs NOTICE_PATH') `
-    "(exit=$($r7.ExitCode))"
+  $n3 = New-SyntheticRepo -CaseName 'neg3-missing-dep-license' -CreateFfmpegArchive -CreateYtdlpCustomArchive -MissingDepLicense
+  $rn3 = Invoke-ComplianceGate -GateScript $n3.GateScript -Target 'public-release'
+  Assert-Case 'Neg #3. Missing dependency license FAILS CLOSED in public-release' ($rn3.ExitCode -ne 0) "(exit=$($rn3.ExitCode))"
 
-  # 8. Missing FFmpeg archive in public-release (even with 100% PROVEN yt-dlp) -> FAILS CLOSED (1)
-  $repo8 = New-SyntheticRepo -CaseName 'missing-ffmpeg-archive' -CreateYtdlpArchive -ForceAllYtdlpProven
-  $r8 = Invoke-ComplianceGate -GateScript (Join-Path $repo8 'scripts\check-release-compliance.ps1') -Target 'public-release'
-  Assert-Case '8. Missing FFmpeg Corresponding Source archive FAILS CLOSED in -Target public-release' `
-    ($r8.ExitCode -ne 0) `
-    "(exit=$($r8.ExitCode))"
+  $n4 = New-SyntheticRepo -CaseName 'neg4-unknown-dep' -CreateFfmpegArchive -CreateYtdlpCustomArchive -UnknownBundledDep
+  $rn4 = Invoke-ComplianceGate -GateScript $n4.GateScript -Target 'public-release'
+  Assert-Case 'Neg #4. Unknown bundled dependency FAILS CLOSED in public-release' ($rn4.ExitCode -ne 0) "(exit=$($rn4.ExitCode))"
 
-  # 9. 100% COMPLIANT_COMPLETE FFmpeg + 100% PROVEN yt-dlp + all notices -> public-release PASSES (0)
-  $repo9 = New-SyntheticRepo -CaseName 'fully-compliant-public' -CreateFfmpegArchive -CreateYtdlpArchive -ForceAllYtdlpProven
-  $r9 = Invoke-ComplianceGate -GateScript (Join-Path $repo9 'scripts\check-release-compliance.ps1') -Target 'public-release'
-  Assert-Case '9. 100% COMPLIANT_COMPLETE synthetic release PASSES -Target public-release' `
-    ($r9.ExitCode -eq 0 -and $r9.Output -match 'COMPLIANT_COMPLETE') `
-    "(exit=$($r9.ExitCode))"
+  $n5 = New-SyntheticRepo -CaseName 'neg5-wrong-version' -CreateFfmpegArchive -CreateYtdlpCustomArchive -IncorrectBinaryVersion
+  $rn5 = Invoke-ComplianceGate -GateScript $n5.GateScript -Target 'public-release'
+  Assert-Case 'Neg #5. Incorrect binary version FAILS CLOSED in public-release' ($rn5.ExitCode -ne 0) "(exit=$($rn5.ExitCode))"
+
+  $n6 = New-SyntheticRepo -CaseName 'neg6-src-bin-mismatch' -CreateFfmpegArchive -CreateYtdlpCustomArchive -SourceToBinaryMismatch
+  $rn6 = Invoke-ComplianceGate -GateScript $n6.GateScript -Target 'public-release'
+  Assert-Case 'Neg #6. Source-to-binary mismatch FAILS CLOSED in public-release' ($rn6.ExitCode -ne 0) "(exit=$($rn6.ExitCode))"
+
+  $n7a = New-SyntheticRepo -CaseName 'neg7a-missing-license-file' -OmitLicenseFile 'LICENSE.PYINSTALLER.txt'
+  $rn7a = Invoke-ComplianceGate -GateScript $n7a.GateScript -Target 'internal-rc'
+  Assert-Case 'Neg #7a. Missing notices (licenses/LICENSE.PYINSTALLER.txt) FAILS gate' ($rn7a.ExitCode -ne 0) "(exit=$($rn7a.ExitCode))"
+
+  $n7b = New-SyntheticRepo -CaseName 'neg7b-broken-nsis-notice' -BreakNsisNotice
+  $rn7b = Invoke-ComplianceGate -GateScript $n7b.GateScript -Target 'internal-rc'
+  Assert-Case 'Neg #7b. Missing notices in NSIS packaging FAILS gate' ($rn7b.ExitCode -ne 0) "(exit=$($rn7b.ExitCode))"
+
+  $n8 = New-SyntheticRepo -CaseName 'neg8-invalid-provenance' -CreateFfmpegArchive -CreateYtdlpCustomArchive -InvalidBuildProvenance
+  $rn8 = Invoke-ComplianceGate -GateScript $n8.GateScript -Target 'public-release'
+  Assert-Case 'Neg #8. Invalid build provenance FAILS CLOSED in public-release' ($rn8.ExitCode -ne 0) "(exit=$($rn8.ExitCode))"
+
+  $n9 = New-SyntheticRepo -CaseName 'neg9-unverified-exe' -CreateFfmpegArchive -CreateYtdlpCustomArchive -UnverifiedExecutable
+  $rn9 = Invoke-ComplianceGate -GateScript $n9.GateScript -Target 'public-release' -SidecarDir $n9.SidecarDir
+  Assert-Case 'Neg #9. Unverified executable FAILS CLOSED in public-release' ($rn9.ExitCode -ne 0) "(exit=$($rn9.ExitCode))"
 
   Write-Host "`n=================================================================="
   Write-Host "  Release Compliance Gate Unit Tests: $passed passed, $failed failed"
