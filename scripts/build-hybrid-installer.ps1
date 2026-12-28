@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Skrip build & audit Production Hybrid Installer JettKit v1.0 (D009 Pendekatan 3):
   - Meng-embed aset resmi (installer/assets/icon.png & installer/assets/welcome.webp) ke UI offline standalone
@@ -39,6 +39,61 @@ function Get-FileSha256Hex([string]$Path) {
     $sha256.Dispose()
   }
   return ([BitConverter]::ToString($hashBytes)).Replace('-', '').ToLowerInvariant()
+}
+
+function Read-Int32BE([byte[]]$buf, [int]$offset) {
+  return ([int]$buf[$offset] -shl 24) -bor ([int]$buf[$offset + 1] -shl 16) -bor ([int]$buf[$offset + 2] -shl 8) -bor ([int]$buf[$offset + 3])
+}
+
+function Extract-PyInstallerEntry([string]$ExePath, [string]$EntryName, [string]$OutFile) {
+  $data = [System.IO.File]::ReadAllBytes($ExePath)
+  $magic = [byte[]](0x4d, 0x45, 0x49, 0x0c, 0x0b, 0x0a, 0x0b, 0x0e)
+  $idx = -1
+  for ($i = $data.Length - 88; $i -ge 0; $i--) {
+    $match = $true
+    for ($j = 0; $j -lt 8; $j++) {
+      if ($data[$i + $j] -ne $magic[$j]) { $match = $false; break }
+    }
+    if ($match) { $idx = $i; break }
+  }
+  if ($idx -lt 0) { return $false }
+
+  $pkgLen = Read-Int32BE $data ($idx + 8)
+  $tocOffset = Read-Int32BE $data ($idx + 12)
+  $tocLen = Read-Int32BE $data ($idx + 16)
+  $overlayPos = $idx + 88 - $pkgLen
+  $tocStart = $overlayPos + $tocOffset
+  $tocEnd = $tocStart + $tocLen
+
+  $pos = $tocStart
+  while ($pos -lt $tocEnd) {
+    $entrySize = Read-Int32BE $data $pos
+    $dpos = Read-Int32BE $data ($pos + 4)
+    $dlen = Read-Int32BE $data ($pos + 8)
+    $cflag = $data[$pos + 16]
+    $name = [System.Text.Encoding]::UTF8.GetString($data, $pos + 18, $entrySize - 18).TrimEnd([char]0)
+    if ($name -eq $EntryName) {
+      $rawStart = $overlayPos + $dpos
+      if ($cflag -ne 0) {
+        $ms = New-Object System.IO.MemoryStream($data, ($rawStart + 2), ($dlen - 2))
+        $ds = New-Object System.IO.Compression.DeflateStream($ms, [System.IO.Compression.CompressionMode]::Decompress)
+        $outMs = New-Object System.IO.MemoryStream
+        try {
+          $ds.CopyTo($outMs)
+          [System.IO.File]::WriteAllBytes($OutFile, $outMs.ToArray())
+        } finally {
+          $outMs.Dispose(); $ds.Dispose(); $ms.Dispose()
+        }
+      } else {
+        $slice = New-Object byte[] $dlen
+        [Array]::Copy($data, $rawStart, $slice, 0, $dlen)
+        [System.IO.File]::WriteAllBytes($OutFile, $slice)
+      }
+      return $true
+    }
+    $pos += $entrySize
+  }
+  return $false
 }
 
 Write-Host "=== JettKit Production Hybrid Installer Build & Security Audit ==="
@@ -133,8 +188,12 @@ if ($makensisPath) {
   $nsiScript = Join-Path $root 'installer\hybrid\nsis\jettkit-installer.nsi'
   $releaseDir = Join-Path $root 'src-tauri\target\release'
   $sidecarDir = Join-Path $root 'src-tauri\resources\sidecars'
+  $rootLicensePath = Join-Path $root 'LICENSE'
+  $noticePath = Join-Path $root 'NOTICE'
   $licensePath = Join-Path $root 'THIRD_PARTY_LICENSES.md'
-  $gplLicensePath = Join-Path $root 'licenses\LICENSE.GPLv3'
+  $licensesRepoDir = Join-Path $root 'licenses'
+  $gplLicensePath = Join-Path $licensesRepoDir 'LICENSE.GPLv3'
+  $stagedLicensesDir = Join-Path $outDir 'staged-licenses'
   $engineExe = Join-Path $outDir 'JettKit-Engine.exe'
   $installerExe = Join-Path $outDir $installerFileName
 
@@ -144,8 +203,10 @@ if ($makensisPath) {
   if (-not (Test-Path $launcherExe)) {
     throw "Hybrid Launcher binary tidak ditemukan di $launcherExe."
   }
-  if (-not (Test-Path $gplLicensePath)) {
-    throw "File lisensi wajib tidak ditemukan di $gplLicensePath."
+  foreach ($reqLic in @($rootLicensePath, $noticePath, $licensePath, $gplLicensePath)) {
+    if (-not (Test-Path $reqLic)) {
+      throw "File lisensi/notice wajib tidak ditemukan di $reqLic."
+    }
   }
 
   # 5a. Provenance & Pinned SHA-256 Gate for all bundled sidecars (fails on mismatch/missing)
@@ -161,7 +222,55 @@ if ($makensisPath) {
     if ($LASTEXITCODE -ne 0) { throw "Authenticode signing untuk jettkit.exe gagal." }
   }
 
-  Write-Host "Mengompilasi NSIS Engine: $engineExe (v$appVersion / $winNumericVersion) ..."
+  # 5b-2. Stage profile-accurate licenses/ directory for NSIS packaging
+  if (Test-Path $stagedLicensesDir) { Remove-Item $stagedLicensesDir -Recurse -Force }
+  New-Item -ItemType Directory -Path $stagedLicensesDir -Force | Out-Null
+  foreach ($f in (Get-ChildItem $licensesRepoDir -File)) {
+    if ($FfmpegProfile -eq 'btbn' -and $f.Name -in @('LICENSE.GCC-EXCEPTION-3.1.txt', 'LICENSE.MINGW-W64-WINPTHREADS.txt')) {
+      continue
+    }
+    Copy-Item $f.FullName (Join-Path $stagedLicensesDir $f.Name) -Force
+  }
+  $ytdlpExePath = Join-Path $sidecarDir 'yt-dlp.exe'
+  if (Test-Path $ytdlpExePath) {
+    $ytdlpTplOut = Join-Path $stagedLicensesDir 'yt-dlp-THIRD_PARTY_LICENSES.txt'
+    $extracted = Extract-PyInstallerEntry $ytdlpExePath 'THIRD_PARTY_LICENSES.txt' $ytdlpTplOut
+    if (-not $extracted) {
+      throw "Gagal mengekstrak THIRD_PARTY_LICENSES.txt dari $ytdlpExePath."
+    }
+    Write-Host "  [OK] Staged yt-dlp internal THIRD_PARTY_LICENSES.txt ($((Get-Item $ytdlpTplOut).Length) B)"
+  }
+  $profileSummary = if ($FfmpegProfile -eq 'custom-minimal') {
+@"
+JettKit Bundled Sidecar Profile Notice
+======================================
+App Version    : $appVersion
+FFmpeg Profile : custom-minimal (JettKit Custom Minimal FFmpeg 7.1.3 win64-gpl-shared)
+FFmpeg License : GNU GPL v3.0 (GPL-3.0-only)
+MinGW Runtime  : libgcc_s_seh-1.dll & libstdc++-6.dll (GPL-3.0-or-later WITH GCC-exception-3.1),
+                 libwinpthread-1.dll (MIT AND BSD-3-Clause-Clear)
+FFmpeg CS Gate : COMPLIANT_COMPLETE (13/13 pinned codec/header sources from build Run 52218307406)
+PDFium         : chromium/8230 (Apache-2.0 AND BSD-3-Clause)
+yt-dlp         : 2026.08.19 PyInstaller composite executable (see yt-dlp-THIRD_PARTY_LICENSES.txt,
+                 NOTICE, and THIRD_PARTY_LICENSES.md)
+"@
+  } else {
+@"
+JettKit Bundled Sidecar Profile Notice
+======================================
+App Version    : $appVersion
+FFmpeg Profile : btbn (Legacy Rollback — BtbN win64-gpl-shared N-130772-g8f210b5753-20261225)
+FFmpeg License : GNU GPL v3.0 (GPL-3.0-only)
+FFmpeg CS Gate : BLOCKED_FOR_PUBLIC_GPLV3_DISTRIBUTION (Internal rollback only; ~70 static libs)
+PDFium         : chromium/8230 (Apache-2.0 AND BSD-3-Clause)
+yt-dlp         : 2026.08.19 PyInstaller composite executable (see yt-dlp-THIRD_PARTY_LICENSES.txt,
+                 NOTICE, and THIRD_PARTY_LICENSES.md)
+"@
+  }
+  [System.IO.File]::WriteAllText((Join-Path $stagedLicensesDir 'BUNDLED_PROFILE_NOTICE.txt'), $profileSummary, [System.Text.UTF8Encoding]::new($false))
+  Write-Host "  [OK] Staged $((Get-ChildItem $stagedLicensesDir -File).Count) license/notice files for profile '$FfmpegProfile'."
+
+  Write-Host "Mengompilasi NSIS Engine: $engineExe (v$appVersion / $winNumericVersion, profile=$FfmpegProfile) ..."
   & $makensisPath `
     "/DAPP_VERSION=$appVersion" `
     "/DWIN_NUMERIC_VERSION=$winNumericVersion" `
@@ -169,10 +278,14 @@ if ($makensisPath) {
     "/DSOURCE_DIR=$releaseDir" `
     "/DSIDECAR_DIR=$sidecarDir" `
     "/DICON_PATH=$iconIco" `
+    "/DROOT_LICENSE_PATH=$rootLicensePath" `
+    "/DNOTICE_PATH=$noticePath" `
     "/DLICENSE_PATH=$licensePath" `
-    "/DGPL_LICENSE_PATH=$gplLicensePath" `
+    "/DSTAGED_LICENSES_DIR=$stagedLicensesDir" `
+    "/DFFMPEG_PROFILE=$FfmpegProfile" `
     $nsiScript
   if ($LASTEXITCODE -ne 0) { throw "makensis gagal dengan exit code $LASTEXITCODE." }
+  Remove-Item $stagedLicensesDir -Recurse -Force -ErrorAction SilentlyContinue
 
   # Bundle single-file Hybrid Setup: [launcher.exe] + [engine.exe] + [8B len LE + 64B engine sha256 + 16B magic]
   Write-Host "Menggabungkan Hybrid WebView2 Launcher + NSIS Engine ke $installerExe ..."

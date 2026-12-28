@@ -400,6 +400,24 @@ for bin in "$BIN_OUT/ffmpeg.exe" "$BIN_OUT/ffprobe.exe" "$BIN_OUT/"*.dll; do
 done
 echo "MinGW runtime DLLs copied: $MINGW_DLLS_COPIED"
 
+# Record MinGW runtime package versions & copy GCC Runtime Library Exception + MinGW-w64 winpthreads licenses
+if [[ "$MINGW_DLLS_COPIED" -gt 0 ]]; then
+  echo "=== Capturing MinGW runtime package metadata & licenses ==="
+  if command -v pacman >/dev/null 2>&1; then
+    pacman -Q mingw-w64-ucrt-x86_64-gcc-libs mingw-w64-ucrt-x86_64-libwinpthread > "$META_OUT/mingw-runtime-packages.txt" 2>&1 || true
+  fi
+  if [[ -f "${MINGW_PREFIX:-/ucrt64}/share/licenses/gcc-libs/RUNTIME.LIBRARY.EXCEPTION" ]]; then
+    cp "${MINGW_PREFIX:-/ucrt64}/share/licenses/gcc-libs/RUNTIME.LIBRARY.EXCEPTION" "$LIC_OUT/gcc-runtime-library-exception-3.1.txt"
+  elif [[ -f "$REPO_ROOT/licenses/LICENSE.GCC-EXCEPTION-3.1.txt" ]]; then
+    cp "$REPO_ROOT/licenses/LICENSE.GCC-EXCEPTION-3.1.txt" "$LIC_OUT/gcc-runtime-library-exception-3.1.txt"
+  fi
+  if [[ -f "${MINGW_PREFIX:-/ucrt64}/share/licenses/libwinpthread/COPYING" ]]; then
+    cp "${MINGW_PREFIX:-/ucrt64}/share/licenses/libwinpthread/COPYING" "$LIC_OUT/mingw-w64-winpthreads-LICENSE.txt"
+  elif [[ -f "$REPO_ROOT/licenses/LICENSE.MINGW-W64-WINPTHREADS.txt" ]]; then
+    cp "$REPO_ROOT/licenses/LICENSE.MINGW-W64-WINPTHREADS.txt" "$LIC_OUT/mingw-w64-winpthreads-LICENSE.txt"
+  fi
+fi
+
 # Capture live version & buildconf outputs
 "$BIN_OUT/ffmpeg.exe" -version > "$META_OUT/ffmpeg-version.txt"
 "$BIN_OUT/ffmpeg.exe" -buildconf > "$META_OUT/ffmpeg-buildconf.txt"

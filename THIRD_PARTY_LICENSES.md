@@ -1,6 +1,12 @@
 # Third-Party Licenses & Distribution Audit (JettKit v1.0.0-rc.2)
 
-Dokumen ini merupakan audit lisensi, atribusi, kewajiban redistribusi, status penandatanganan kode (*code signing*), dan verifikasi integritas **SHA-256** untuk seluruh sidecar eksternal, pustaka Rust, paket frontend npm, serta runtime sistem yang digunakan atau dibundel dalam **JettKit v1.0.0-rc.2** (Windows x64).
+Dokumen ini merupakan audit lisensi, atribusi, kewajiban redistribusi, status penandatanganan kode (*code signing*), dan verifikasi integritas **SHA-256** untuk seluruh sidecar eksternal, pustaka Rust, paket frontend npm, serta runtime sistem yang digunakan atau dibundel dalam **JettKit** (Windows x64).
+
+> [!IMPORTANT]
+> Dokumen ini secara tegas memisahkan **3 lapisan sidecar media/downloader**:
+> 1. **Bagian 2A — BtbN FFmpeg Historis (`v1.0.0-rc.1` / `v1.0.0-rc.2` & Rollback):** tetap dipertahankan sebagai catatan historis rilis RC.2 yang sudah terbit (`BLOCKED_FOR_PUBLIC_GPLV3_DISTRIBUTION`).
+> 2. **Bagian 2B — JettKit Custom Minimal FFmpeg (`7.1.3`, Default untuk `v1.0.0-rc.3`+):** build minimal *reproducible* (`COMPLIANT_COMPLETE` 13/13 source + notice 3 MinGW runtime DLL).
+> 3. **Bagian 2C — `yt-dlp.exe` Composite Executable (`2026.08.19`):** inventaris penuh hasil inspeksi langsung CArchive/PYZ dengan status jujur `PARTIAL_UPSTREAM_BINARY_PROVENANCE`.
 
 ---
 
@@ -8,10 +14,11 @@ Dokumen ini merupakan audit lisensi, atribusi, kewajiban redistribusi, status pe
 
 | Atribut | Status Aktual (`v1.0.0-rc.2`) |
 | --- | --- |
-| **Tipe Rilis** | **Internal Release Candidate** (bukan rilis publik) |
+| **Tipe Rilis** | **Internal Release Candidate** (bukan rilis publik stabil) |
 | **Status Code Signing** | **Unsigned (Belum Ditandatangani Authenticode)** |
-| **Dampak Windows SmartScreen** | Windows Defender SmartScreen dapat menampilkan peringatan *"Windows protected your PC"* pada mesin baru hingga sertifikat Code Signing Authenticode (OV/EV) diterapkan sebelum rilis publik. |
+| **Dampak Windows SmartScreen** | Windows Defender SmartScreen dapat menampilkan peringatan *"Windows protected your PC"* pada mesin baru hingga sertifikat Code Signing Authenticode (OV/EV / SignPath Foundation) diterapkan sebelum rilis publik. |
 | **Integritas Payload** | Hybrid Installer memverifikasi **SHA-256** NSIS Engine tertanam secara otomatis sebelum ekstraksi & instalasi. |
+| **File Notice di Direktori Instalasi** | Mulai Phase 7.7.3.1 Stage 1, installer NSIS otomatis memasang `LICENSE`, `NOTICE`, `THIRD_PARTY_LICENSES.md`, serta folder `licenses\` (termasuk `LICENSE.GPLv3`, `LICENSE.GPLv2.txt`, `LICENSE.MPL-2.0.txt`, `LICENSE.APACHE-2.0.txt`, `LICENSE.PYINSTALLER.txt`, `yt-dlp-THIRD_PARTY_LICENSES.txt`, `BUNDLED_PROFILE_NOTICE.txt`, dan khusus profil `custom-minimal`: `LICENSE.GCC-EXCEPTION-3.1.txt` & `LICENSE.MINGW-W64-WINPTHREADS.txt`). |
 
 ---
 
@@ -19,46 +26,66 @@ Dokumen ini merupakan audit lisensi, atribusi, kewajiban redistribusi, status pe
 
 Seluruh binary di bawah ini ditempatkan di `<install_dir>\bin\` saat instalasi (dan **tidak pernah di-commit** ke repositori Git):
 
-| Komponen | Sumber / Versi Terverifikasi | Lisensi | Kewajiban Redistribusi & Atribusi |
+### 2A. BtbN FFmpeg Historis (`v1.0.0-rc.1` / `v1.0.0-rc.2` & Rollback `-FfmpegProfile btbn`)
+
+| Komponen | Sumber / Versi Terverifikasi | Lisensi | Kewajiban Redistribusi & Status |
 | --- | --- | --- | --- |
-| **FFmpeg & FFprobe** (`ffmpeg.exe`, `ffprobe.exe`, `avcodec-63.dll`, `avdevice-63.dll`, `avfilter-12.dll`, `avformat-63.dll`, `avutil-61.dll`, `swresample-7.dll`, `swscale-10.dll`) | `BtbN/FFmpeg-Builds` (`autobuild-2026-12-25-12-42`, `win64-gpl-shared`, `N-130772-g8f210b5753-20261225`, upstream commit `8f210b5753b1dc43261f8e0734381f7ee0bf868e`) | **GNU GPL v3.0** *(statically links ~70 external libraries including `libx264`, `libx265`, `libxvid`, `libvidstab`)* | **Wajib saat redistribusi publik (Saat ini BLOCKED untuk rilis publik — lihat `docs/DEPENDENCY_LICENSE_AUDIT.md`):** (1) Menyertakan salinan lengkap teks lisensi **GNU GPL v3.0** (`licenses/LICENSE.GPLv3`) dan pemberitahuan hak cipta dalam paket instalasi; (2) Menyertakan atribusi dan tautan sumber resmi ([FFmpeg.org](https://ffmpeg.org) & [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds)); (3) Menyediakan *Corresponding Source* lengkap (Pasal 6 GPLv3) termasuk seluruh pustaka eksternal yang di-link statis (`--pkg-config-flags=--static`). Skrip verifikasi tersedia di `scripts/prepare-corresponding-source.ps1` dan `scripts/verify-corresponding-source.ps1`. JettKit memanggil FFmpeg/FFprobe sebagai proses eksternal terpisah (*separate executable*), bukan *static/dynamic linking* ke binary Rust. |
-| **PDFium** (`pdfium.dll`) | `bblanchon/pdfium-binaries` (`chromium/8230` win-x64, `7,51 MiB`) | **Apache-2.0** & **BSD-3-Clause** | Sertakan pemberitahuan hak cipta dan salinan lisensi Apache-2.0 / BSD-3-Clause ([PDFium](https://pdfium.googlesource.com/pdfium/) & [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries)). Bebas didistribusikan bersama aplikasi desktop. |
-| **yt-dlp** (`yt-dlp.exe`) | `yt-dlp/yt-dlp` (rilis resmi Windows x64 PyInstaller standalone executable, `2026.08.19`, commit `594bd50c2`, Python `3.10.11`) | **Komposit (bukan hanya Unlicense):** source `yt-dlp` **The Unlicense**, namun binary PyInstaller standalone membundel **CPython 3.10.11 (`PSF-2.0`)**, **OpenSSL 1.1.1t (`OpenSSL/SSLeay`)**, **`mutagen 1.48.1` (`GPL-2.0-or-later`)**, **PyInstaller (`GPL-2.0-or-later` + bootloader exception)**, **`certifi 2026.07.22` (`MPL-2.0`)**, **`pycryptodomex 3.23.0` (`BSD-2-Clause` / Public Domain)**, **`brotli 1.2.0` (`MIT`)**, **`websockets 16.1.1` (`BSD-3-Clause`)**, **`requests 2.34.2` (`Apache-2.0`)**, **`urllib3 2.7.0` (`MIT`)**, **`curl_cffi 0.16.0` (`MIT` + `libcurl`/BoringSSL)**, **`sqlite3 3.40.1` (Public Domain)**, dan **`yt_dlp_ejs 0.8.0` (`Unlicense` + deps permisif)**. | **Wajib saat redistribusi publik (ACTION REQUIRED — lihat `docs/DEPENDENCY_LICENSE_AUDIT.md` §3.1):** Karena executable standalone membundel `mutagen` (`GPL-2.0-or-later`) serta berbagai pustaka pihak ketiga, redistribusi `yt-dlp.exe` **tidak dapat diperlakukan sebagai Unlicense murni**. Wajib: (1) mempertahankan pemberitahuan hak cipta & daftar lisensi pihak ketiga (mengacu `THIRD_PARTY_LICENSES.txt` upstream [yt-dlp/yt-dlp](https://github.com/yt-dlp/yt-dlp)); (2) menyertakan teks lisensi GPL dan memenuhi kewajiban *Corresponding Source* atas komponen GPL terbundel (atau beralih ke build tanpa `mutagen` / distribusi on-demand sebelum rilis publik `v1.0.0`). JettKit memanggil `yt-dlp.exe` sebagai proses eksternal terpisah (*separate executable*), bukan linking ke `jettkit.exe`. Penggunaan tunduk pada kepatuhan hak cipta dan ketentuan layanan platform terkait. |
-| **Microsoft Edge WebView2 Runtime** | Sistem Windows 10/11 (Evergreen Runtime) | **Microsoft Software License Terms** | Tidak dimodifikasi dan tidak dibundel ulang sebagai binary modifikasi. JettKit memanfaatkan Evergreen Runtime yang terpasang di Windows, dengan fallback NSIS native pada installer bila WebView2 tidak tersedia. |
-| **NSIS (Nullsoft Scriptable Install System)** | NSIS `v3.10` (Engine installer) | **zlib/libpng License** | Bebas didistribusikan sebagai stub installer `.exe` tanpa kewajiban copyleft pada aplikasi yang dipasang. |
+| **FFmpeg & FFprobe (BtbN)** (`ffmpeg.exe`, `ffprobe.exe`, `avcodec-63.dll`, `avdevice-63.dll`, `avfilter-12.dll`, `avformat-63.dll`, `avutil-61.dll`, `swresample-7.dll`, `swscale-10.dll`) | `BtbN/FFmpeg-Builds` (`autobuild-2026-12-25-12-42`, `win64-gpl-shared`, `N-130772-g8f210b5753-20261225`, upstream commit `8f210b5753b1dc43261f8e0734381f7ee0bf868e`) | **GNU GPL v3.0** *(statically links ~70 external libraries including `libx264`, `libx265`, `libxvid`, `libvidstab`)* | **`BLOCKED_FOR_PUBLIC_GPLV3_DISTRIBUTION`:** Hanya untuk dokumentasi historis `v1.0.0-rc.2` dan rollback lokal darurat. Wajib menyertakan `licenses/LICENSE.GPLv3` dan *Corresponding Source* lengkap untuk ~70 pustaka statis jika didistribusikan publik. Lihat [`docs/RC2_CORRESPONDING_SOURCE_OBLIGATION.md`](docs/RC2_CORRESPONDING_SOURCE_OBLIGATION.md). |
+
+### 2B. JettKit Custom Minimal FFmpeg (`7.1.3` — Default Profil `custom-minimal` untuk `v1.0.0-rc.3`+)
+
+| Komponen | Sumber / Versi Terverifikasi | Lisensi | Kewajiban Redistribusi & Status |
+| --- | --- | --- | --- |
+| **FFmpeg & FFprobe (Custom Minimal)** (`ffmpeg.exe`, `ffprobe.exe`, `avcodec-61.dll`, `avdevice-61.dll`, `avfilter-10.dll`, `avformat-61.dll`, `avutil-59.dll`, `postproc-58.dll`, `swresample-5.dll`, `swscale-8.dll`) | `.github/workflows/build-ffmpeg-windows.yml` (Run [`52218307406`](https://github.com/jettt017/jettKit/actions/runs/52218307406), Artifact `18019157957` & CS Artifact `18018364514`), FFmpeg `7.1.3` (`--enable-gpl --enable-version3 --disable-nonfree --disable-autodetect`), menautkan statis **13/13** pustaka/header terpin (`ffmpeg`, `zlib 1.3.1`, `x264`, `x265 4.4`, `libvpx 1.15.2`, `LAME 3.100`, `Opus 1.5.2`, `libogg 1.3.5`, `libvorbis 1.3.7`, `dav1d 1.5.2`, `nv-codec-headers 12.2.72.0`, `AMF 1.4.36`, `libvpl 2.18.0`) | **GNU GPL v3.0 (`GPL-3.0-only`)** | **`COMPLIANT_COMPLETE` (13/13):** Seluruh 13 tarball sumber, SHA-256, skrip build, `ffmpeg -buildconf`, dan 13 lisensi upstream terverifikasi oleh `scripts/verify-corresponding-source.ps1 -Mode minimal -RequireArchive -FailOnBlockedCompliance`. Wajib mendistribusikan `licenses/LICENSE.GPLv3` bersama installer dan mengunggah `JettKit-FFmpeg-Corresponding-Source-minimal.tar.gz` + `.sha256` berdampingan dengan rilis `v1.0.0-rc.3`+. JettKit memanggil FFmpeg/FFprobe sebagai proses CLI terpisah (*aggregate*). |
+| **MinGW-w64 / GCC Runtime DLLs** (`libgcc_s_seh-1.dll`, `libstdc++-6.dll`, `libwinpthread-1.dll`) | Toolchain MSYS2 UCRT64 (`gcc 16.2.0 Rev9`), dibundel otomatis ke `bin\` oleh `build-minimal-ffmpeg.sh` | `libgcc_s_seh-1.dll` & `libstdc++-6.dll`: **GPL-3.0-or-later WITH GCC-exception-3.1**; `libwinpthread-1.dll`: **MIT AND BSD-3-Clause-Clear** | Wajib menyertakan `licenses/LICENSE.GCC-EXCEPTION-3.1.txt` dan `licenses/LICENSE.MINGW-W64-WINPTHREADS.txt` di installer (sudah otomatis dipasang untuk profil `custom-minimal`). Skrip `build-minimal-ffmpeg.sh` juga diperbarui agar menyalin kedua lisensi & metadata `pacman -Q` pada build FFmpeg berikutnya. |
+
+### 2C. `yt-dlp.exe` Composite Executable (`2026.08.19`) & Sidecar Non-FFmpeg Lainnya
+
+| Komponen | Sumber / Versi Terverifikasi | Lisensi | Kewajiban Redistribusi & Status |
+| --- | --- | --- | --- |
+| **yt-dlp** (`yt-dlp.exe`, `17.840.399` B) | `yt-dlp/yt-dlp` (`2026.08.19`, commit `594bd50c2`, PyInstaller `win_exe` on CPython `3.10.11`) | **Komposit (hasil inspeksi langsung CArchive/PYZ):** `yt-dlp` (`Unlicense`), **`mutagen 1.48.1` (`GPL-2.0-or-later`)**, **`PyInstaller 6.22.0` bootloader (`GPL-2.0-or-later WITH Bootloader-exception`)**, **`certifi 2026.07.22` (`MPL-2.0`)**, `CPython 3.10.11` (`PSF-2.0`), **`OpenSSL 1.1.1t` (`OpenSSL AND SSLeay`)**, `SQLite 3.40.1` (PD), `libffi-7.dll` (`MIT`), `zlib`/`bzip2`/`xz`/`expat`/`mpdecimal`, `Microsoft Distributable Code` (`VCRUNTIME140.dll`/`ucrtbase.dll`/42 `api-ms-win-*`), `pycryptodomex 3.23.0` (`BSD-2-Clause`/PD), `brotli 1.2.0` (`MIT`), `websockets 16.1.1` (`BSD-3-Clause`), `requests 2.34.2` (`Apache-2.0`), `urllib3 2.7.0` (`MIT`), `charset-normalizer` (`MIT`), `idna` (`BSD-3-Clause`), `cffi` (`MIT`), `pycparser` (`BSD-3-Clause`), `typing_extensions` (`PSF-2.0`), `curl_cffi 0.16.0` (`MIT` + `libcurl-impersonate 8.21.0`/BoringSSL/nghttp2/ngtcp2/nghttp3/zstd/brotli), `yt_dlp_ejs 0.8.0` (`Unlicense` + Meriyah `ISC` & Astring `MIT`). | **`PARTIAL_UPSTREAM_BINARY_PROVENANCE` (Blocker Pre-v1.0.0 — lihat [`docs/DEPENDENCY_LICENSE_AUDIT.md`](docs/DEPENDENCY_LICENSE_AUDIT.md) §3.1):** Otomasi `scripts/prepare-ytdlp-compliance.ps1` mengarsipkan & memverifikasi SHA-256 sumber resmi `yt-dlp`, `mutagen`, `certifi`, `PyInstaller 6.22.0`, `CPython 3.10.11`, `OpenSSL 1.1.1t`, dan pustaka Python terkait, sementara installer kini mengekstrak & memasang `licenses/yt-dlp-THIRD_PARTY_LICENSES.txt`, `LICENSE.GPLv2.txt`, `LICENSE.PYINSTALLER.txt`, dan `LICENSE.MPL-2.0.txt`. Namun binary prebuilt upstream belum 100% *PROVEN* tanpa rebuild sendiri (serta masih memuat friksi OpenSSL 1.1.1t vs GPL). JettKit memanggil `yt-dlp.exe` sebagai proses CLI terpisah (*aggregate*). |
+| **PDFium** (`pdfium.dll`, `7.876.608` B) | `bblanchon/pdfium-binaries` (`chromium/8230` win-x64, `7,51 MiB`) | **Apache-2.0 AND BSD-3-Clause** | **READY** — Wajib mempertahankan pemberitahuan hak cipta (`NOTICE`, `licenses/LICENSE.APACHE-2.0.txt`). |
+| **Microsoft Edge WebView2 Runtime** | Sistem Windows 10/11 (Evergreen Runtime) | **Microsoft Software License Terms** | **READY** — Tidak dimodifikasi dan tidak dibundel ulang sebagai binary modifikasi; fallback NSIS native tersedia. |
+| **NSIS (Nullsoft Scriptable Install System)** | NSIS `v3.10` (Engine installer) | **zlib/libpng License** | **READY** — Bebas didistribusikan sebagai stub installer `.exe` tanpa kewajiban copyleft pada aplikasi yang dipasang. |
 
 ---
 
-## 3. Checksum SHA-256 Sidecar & Artefak RC (`v1.0.0-rc.2`)
+## 3. Checksum SHA-256 Artefak RC.2 Publik & Profil Sidecar
 
-### A. Artefak Installer RC (`v1.0.0-rc.2`)
+### A. Artefak Installer RC.2 Publik (`v1.0.0-rc.2` — Historis BtbN, Tidak Diubah pada Stage 1)
 
 | File | Ukuran | SHA-256 |
 | --- | ---: | --- |
 | `JettKit-Setup-1.0.0-rc.2-x64.exe` | `87.015.031` B (`82,98 MiB`) | `4f6142f9d0e6b6e1a18244eec670e9b6aa479249b744effb57f39ea820a5afb4` |
-| `JettKit-Engine.exe` *(tertanam di dalam installer)* | `85.473.973` B (`81,51 MiB`) | `32828055e548a33c6c9fdef9f571b59a3ec5750fd00d3089343d07f8826ae0dd` |
+| `JettKit-Engine.exe` *(tertanam di dalam installer RC.2)* | `85.473.973` B (`81,51 MiB`) | `32828055e548a33c6c9fdef9f571b59a3ec5750fd00d3089343d07f8826ae0dd` |
 
-### B. Sidecar Bundled (`src-tauri/resources/sidecars/SHA256SUMS.txt`)
+### B. Sidecar Bundled — Profil Default `custom-minimal` (`scripts/sidecar-manifest.json` Schema v2, 15 File)
 
-| File Sidecar | SHA-256 |
-| --- | --- |
-| `ffmpeg.exe` | `60f2dd93bae711c92d898308044411511a804d8b41aca843d0d835e73a74a892` |
-| `ffprobe.exe` | `cf297182ab001311d11266c782788416d05c48b5a0373ae76a06dabe3d7fc4a9` |
-| `avcodec-63.dll` | `728abece801266cc6c7bab567da6cbf27be95238d9e9032ef539bb4abbca5373` |
-| `avdevice-63.dll` | `a3c4e627fb2b3f3a9e3c9d7af9a09f0963d66e6bee5667b44f1a8c5fc9ea7bf1` |
-| `avfilter-12.dll` | `f4d5d19859d65b5a6b114291a27a5becbfa89259e750564339cdc33650d9ce61` |
-| `avformat-63.dll` | `ea7416ab5b5524ca8ed31fe3f172fbef3d400e89330dfa7820fc2a4edbd5c245` |
-| `avutil-61.dll` | `792d72c3a695abacfac1e65c94d3527b3fae9fe299739fbf3fa9fb77f8bfdc05` |
-| `swresample-7.dll` | `9351aa266e1e9e3ea74d3b4359388daad6d6c9a9bf8848e716752af98e75d0f5` |
-| `swscale-10.dll` | `7177f47b8ca93721a56783a08c22ab5f9ed94d9cfd80a03db764b6d731d781a8` |
-| `pdfium.dll` | `1e87882fd4e480fc1ced12d6fb5c1b39f0d920f00a228832422cc8bbc128cb8f` |
-| `yt-dlp.exe` | `66674953fe251b89f4d08c5f0e35e0728679bd67ab3d7d05c0562af101dd3e7a` |
+| File Sidecar | Ukuran (Bytes) | SHA-256 |
+| --- | ---: | --- |
+| `ffmpeg.exe` | `386.560` | `573d6c690adec50b0ca3d5bd8f6d413314a173d83aed8683ad3d5d515052a442` |
+| `ffprobe.exe` | `203.776` | `6333052479205ccebf4621e912b4076075b604c21773aaff6d1297b849c561e8` |
+| `avcodec-61.dll` | `32.031.232` | `e5257ad3a2b5519f658e22f441edbb9d368bfd050c6d86ccc0ad3290817d7a4f` |
+| `avdevice-61.dll` | `65.536` | `47cc1348aa5c8d1c83a71107b300d5582cec9c701d594b2bef66d0f53602501c` |
+| `avfilter-10.dll` | `4.915.200` | `d0e08b8a6c2db6d21e6019e2d2a0e096914041feceec99124771a6ba12a4c225` |
+| `avformat-61.dll` | `2.353.152` | `6c0af664aa88df74e0fba9172dcd4055f7c9206e121406fc2a4a8c3834e05781` |
+| `avutil-59.dll` | `1.444.352` | `b6c1b13c8547c9cc7203973c36afd2ea763c8d9a7562a5e538a95dadee2df42c` |
+| `postproc-58.dll` | `80.384` | `ef612382398952fa4551d928fd8a8ca80d3b547af87e3a9050dde9ede6324f79` |
+| `swresample-5.dll` | `119.808` | `f87c500a998e7c2b1348ef771320dd10d8b9c32d0a602bdb4e87d8d9ef5be980` |
+| `swscale-8.dll` | `658.432` | `3d182d6628262596ef13c14ef846c9bc2a294058daa09513180002cd0d1c34e3` |
+| `libgcc_s_seh-1.dll` | `142.827` | `be9b0aba1ac0da55fd899a0467281e0617091d0e6800f669a62bea75e02b07d7` |
+| `libstdc++-6.dll` | `2.659.194` | `5dddfa2e7086725b427e9953e1462fc28bde40caff50882a6db583e5c4509708` |
+| `libwinpthread-1.dll` | `73.341` | `1070b545a15ba4a15b03b5dd2a20052a2536099a9c6e1aa189db38726231e060` |
+| `pdfium.dll` | `7.876.608` | `1e87882fd4e480fc1ced12d6fb5c1b39f0d920f00a228832422cc8bbc128cb8f` |
+| `yt-dlp.exe` | `17.840.399` | `66674953fe251b89f4d08c5f0e35e0728679bd67ab3d7d05c0562af101dd3e7a` |
+
+*(Checksum lengkap 9 file FFmpeg BtbN historis `v1.0.0-rc.2` tetap tercatat pada `scripts/sidecar-manifest.json` di bawah `ffmpegProfiles.btbn` dan di [`docs/DEPENDENCY_LICENSE_AUDIT.md`](docs/DEPENDENCY_LICENSE_AUDIT.md) §2A.)*
 
 ---
 
 ## 4. Pustaka Backend Rust (`src-tauri/Cargo.toml`)
 
-Seluruh crate Rust inti menggunakan lisensi permisif yang kompatibel dengan distribusi desktop:
+Seluruh crate Rust inti menggunakan lisensi permisif yang kompatibel dengan distribusi desktop (plus `5` crate transitif `MPL-2.0` tak termodifikasi via Tauri yang dicatat di `NOTICE`):
 
 | Crate | Versi | Kegunaan | Lisensi |
 | --- | --- | --- | --- |
@@ -89,9 +116,9 @@ Seluruh crate Rust inti menggunakan lisensi permisif yang kompatibel dengan dist
 
 ---
 
-## 6. Kepatuhan Sebelum Rilis Publik
+## 6. Status Kepatuhan Menuju Rilis Publik `v1.0.0`
 
-1. Sertakan file teks lengkap **GNU GPL v3.0** (`licenses/LICENSE.GPLv3`), teks lisensi pihak ketiga relevan (termasuk GPLv2/PSF-2.0/OpenSSL/MPL-2.0/BSD/Apache-2.0 untuk komponen terbundel), dan dokumen `THIRD_PARTY_LICENSES.md` di direktori instalasi aplikasi.
-2. **Selesaikan status BLOCKED Corresponding Source FFmpeg GPLv3** sebelum distribusi publik (lihat audit lengkap di [`docs/DEPENDENCY_LICENSE_AUDIT.md`](docs/DEPENDENCY_LICENSE_AUDIT.md), [`docs/FFMPEG_COMPATIBILITY_MATRIX.md`](docs/FFMPEG_COMPATIBILITY_MATRIX.md), dan [`docs/FFMPEG_BUILD_PLAN.md`](docs/FFMPEG_BUILD_PLAN.md)): ganti build BtbN dengan build FFmpeg minimal *reproducible* yang menghasilkan arsip *Corresponding Source* 100% lengkap, atau mirror seluruh ~70 dependensi statis `scripts.d/` BtbN secara utuh.
-3. **Selesaikan kepatuhan redistribusi `yt-dlp.exe` (PyInstaller standalone executable)** sebelum distribusi publik (lihat [`docs/DEPENDENCY_LICENSE_AUDIT.md`](docs/DEPENDENCY_LICENSE_AUDIT.md) §3.1): lengkapi third-party notices & paket *Corresponding Source* untuk komponen GPL terbundel (`mutagen 1.48.1`), atau evaluasi build tanpa `mutagen` / upgrade ke runtime OpenSSL 3.x (Apache-2.0) / opsi unduhan on-demand.
-4. Terapkan **Code Signing Authenticode** pada `jettkit.exe` dan `JettKit-Setup-*.exe` sebelum distribusi publik.
+1. **Notice & Lisensi di Direktori Instalasi:** **SELESAI** — Installer NSIS otomatis memasang `LICENSE`, `NOTICE`, `THIRD_PARTY_LICENSES.md`, serta `licenses\*` yang akurat mengikuti profil FFmpeg yang dibundel.
+2. **Corresponding Source FFmpeg GPLv3 (`v1.0.0-rc.3`+):** **SELESAI (`COMPLIANT_COMPLETE`)** via Custom Minimal FFmpeg `7.1.3` (13/13 source + notice MinGW runtime). Remediasi rilis historis RC.1/RC.2 menunggu keputusan pemilik atas opsi di [`docs/RC2_CORRESPONDING_SOURCE_OBLIGATION.md`](docs/RC2_CORRESPONDING_SOURCE_OBLIGATION.md).
+3. **Kepatuhan Distribusi `yt-dlp.exe`:** **TERBUKA (`PARTIAL_UPSTREAM_BINARY_PROVENANCE`)** — Otomasi arsip source & notice tersedia (`scripts/prepare-ytdlp-compliance.ps1`), tetapi 100% binary-to-source provenance & resolusi friksi OpenSSL 1.1.1t / `mutagen` GPL-2.0+ memerlukan rebuild `yt-dlp.exe` sendiri (Python 3.11+ / OpenSSL 3.x / tanpa `mutagen`) sebelum `v1.0.0` stabil.
+4. **Code Signing Authenticode:** **PENDING** — Pengajuan SignPath Foundation menunggu konfirmasi & pengiriman formulir oleh pemilik.

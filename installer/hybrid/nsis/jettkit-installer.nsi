@@ -35,11 +35,20 @@ Unicode true
 !ifndef ICON_PATH
   !define ICON_PATH "..\..\..\src-tauri\icons\icon.ico"
 !endif
+!ifndef ROOT_LICENSE_PATH
+  !define ROOT_LICENSE_PATH "..\..\..\LICENSE"
+!endif
+!ifndef NOTICE_PATH
+  !define NOTICE_PATH "..\..\..\NOTICE"
+!endif
 !ifndef LICENSE_PATH
   !define LICENSE_PATH "..\..\..\THIRD_PARTY_LICENSES.md"
 !endif
-!ifndef GPL_LICENSE_PATH
-  !define GPL_LICENSE_PATH "..\..\..\licenses\LICENSE.GPLv3"
+!ifndef STAGED_LICENSES_DIR
+  !define STAGED_LICENSES_DIR "..\..\..\licenses"
+!endif
+!ifndef FFMPEG_PROFILE
+  !define FFMPEG_PROFILE "custom-minimal"
 !endif
 
 VIProductVersion "${WIN_NUMERIC_VERSION}"
@@ -167,9 +176,11 @@ Section "Install"
   !insertmacro WRITE_PROGRESS 10 "Preparing files…"
   SetOutPath "$INSTDIR"
   File "${SOURCE_DIR}\jettkit.exe"
+  File "${ROOT_LICENSE_PATH}"
+  File "${NOTICE_PATH}"
   File "${LICENSE_PATH}"
   SetOutPath "$INSTDIR\licenses"
-  File "${GPL_LICENSE_PATH}"
+  File "${STAGED_LICENSES_DIR}\*.*"
 
   !insertmacro WRITE_PROGRESS 45 "Installing media tools…"
   SetOutPath "$INSTDIR\bin"
@@ -217,6 +228,8 @@ Section "Uninstall"
   RMDir /r "$INSTDIR\bin"
   RMDir /r "$INSTDIR\licenses"
   Delete "$INSTDIR\jettkit.exe"
+  Delete "$INSTDIR\LICENSE"
+  Delete "$INSTDIR\NOTICE"
   Delete "$INSTDIR\THIRD_PARTY_LICENSES.md"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
