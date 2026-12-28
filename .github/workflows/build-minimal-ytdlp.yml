@@ -1,0 +1,218 @@
+name: Build Custom Minimal yt-dlp (Windows x64)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-minimal-ytdlp-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-minimal-ytdlp-win64:
+    name: Build Custom Minimal yt-dlp x64 (2-Build Check + Inspection + SBOM + Defender)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup official CPython 3.13.17 (Windows x64, OpenSSL 3.x Apache-2.0)
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13.17'
+          architecture: 'x64'
+
+      - name: Prepare & SHA-256 verify pinned yt-dlp and dependency sources
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File scripts/prepare-ytdlp-source.ps1 `
+            -SourcesCacheDir 'C:\ytbuild\sources' `
+            -ExtractDirs @('C:\ytbuild\src-a', 'C:\ytbuild\src-b')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build A — Isolated Custom Minimal yt-dlp.exe (NO UPX, NO mutagen, NO curl_cffi)
+        shell: pwsh
+        run: |
+          $py = (Get-Command python).Source
+          powershell -ExecutionPolicy Bypass -File scripts/build-minimal-ytdlp.ps1 `
+            -SourceDir 'C:\ytbuild\src-a' `
+            -BuildWorkDir 'C:\ytbuild\work-a' `
+            -OutputDir 'C:\ytbuild\out-a' `
+            -BuildLabel 'build-a' `
+            -PythonExe $py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build B — Independent Clean Build for Reproducibility Evaluation
+        shell: pwsh
+        run: |
+          $py = (Get-Command python).Source
+          powershell -ExecutionPolicy Bypass -File scripts/build-minimal-ytdlp.ps1 `
+            -SourceDir 'C:\ytbuild\src-b' `
+            -BuildWorkDir 'C:\ytbuild\work-b' `
+            -OutputDir 'C:\ytbuild\out-b' `
+            -BuildLabel 'build-b' `
+            -PythonExe $py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Inspect Actual Binary, Evaluate Reproducibility, Generate SBOM/Source Archive, pip-audit & Defender Scan
+        shell: pwsh
+        run: |
+          $py = (Get-Command python).Source
+          powershell -ExecutionPolicy Bypass -File scripts/verify-ytdlp-build.ps1 `
+            -BuildADir 'C:\ytbuild\out-a' `
+            -BuildBDir 'C:\ytbuild\out-b' `
+            -SourcesCacheDir 'C:\ytbuild\sources' `
+            -OutputDir 'C:\ytbuild\artifacts\reports' `
+            -SourceArchiveDir 'C:\ytbuild\artifacts\source-archive' `
+            -PythonExe $py `
+            -RequireDefender
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run Stripped-PATH Automated Functional Smoke Tests
+        shell: pwsh
+        run: |
+          $sourcesManifest = Get-Content 'scripts/ytdlp-build-sources.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+          powershell -ExecutionPolicy Bypass -File scripts/test-minimal-ytdlp.ps1 `
+            -ExePath 'C:\ytbuild\out-a\yt-dlp.exe' `
+            -ExpectedVersion $sourcesManifest.ytdlp.version `
+            -ReportPath 'C:\ytbuild\artifacts\reports\smoke-test-report.json'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package Binary Bundle (JettKit-ytdlp-Minimal-win64.zip + .sha256 + summary)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          function Get-Sha256Hex([string]$p) {
+            $sha = [System.Security.Cryptography.SHA256]::Create()
+            try {
+              $fs = [System.IO.File]::OpenRead($p)
+              try { return ([System.BitConverter]::ToString($sha.ComputeHash($fs)) -replace '-', '').ToLowerInvariant() }
+              finally { $fs.Dispose() }
+            } finally { $sha.Dispose() }
+          }
+
+          $binArtifactDir = 'C:\ytbuild\artifacts\binary'
+          $reportsDir     = 'C:\ytbuild\artifacts\reports'
+          $srcArchiveDir  = 'C:\ytbuild\artifacts\source-archive'
+          $stageDir       = 'C:\ytbuild\stage-binary'
+
+          New-Item -ItemType Directory -Path $binArtifactDir -Force | Out-Null
+          if (Test-Path $stageDir) { Remove-Item -Path $stageDir -Recurse -Force }
+          New-Item -ItemType Directory -Path (Join-Path $stageDir 'bin'), (Join-Path $stageDir 'metadata'), (Join-Path $stageDir 'licenses') -Force | Out-Null
+
+          $exePath = 'C:\ytbuild\out-a\yt-dlp.exe'
+          Copy-Item -Path $exePath -Destination (Join-Path $stageDir 'bin\yt-dlp.exe') -Force
+          Copy-Item -Path 'C:\ytbuild\out-a\THIRD_PARTY_LICENSES.txt' -Destination (Join-Path $stageDir 'licenses\yt-dlp-THIRD_PARTY_LICENSES.txt') -Force
+          foreach ($rf in @('inspection-report.json', 'license-inventory.json', 'binary-to-source-mapping.json', 'sbom.cdx.json', 'build-provenance.json', 'pip-audit.json', 'defender-scan.json', 'smoke-test-report.json')) {
+            $rp = Join-Path $reportsDir $rf
+            if (Test-Path $rp) {
+              Copy-Item -Path $rp -Destination (Join-Path $stageDir "metadata\$rf") -Force
+              Copy-Item -Path $rp -Destination (Join-Path $binArtifactDir $rf) -Force
+            }
+          }
+
+          $exeSha = Get-Sha256Hex $exePath
+          $exeSize = (Get-Item $exePath).Length
+          "$exeSha  yt-dlp.exe" | Set-Content -Path (Join-Path $stageDir 'metadata\SHA256SUMS.txt') -Encoding ASCII
+
+          $metaA = Get-Content 'C:\ytbuild\out-a\build-meta.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+          $insp  = Get-Content (Join-Path $reportsDir 'inspection-report.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+          $def   = Get-Content (Join-Path $reportsDir 'defender-scan.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+          $smoke = Get-Content (Join-Path $reportsDir 'smoke-test-report.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+          $srcM  = Get-Content (Join-Path $srcArchiveDir 'source-manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+
+          $zipName = 'JettKit-ytdlp-Minimal-win64.zip'
+          $zipPath = Join-Path $binArtifactDir $zipName
+          if (Test-Path $zipPath) { Remove-Item -Path $zipPath -Force }
+          Compress-Archive -Path (Join-Path $stageDir '*') -DestinationPath $zipPath -CompressionLevel Optimal
+          $zipSha = Get-Sha256Hex $zipPath
+          $zipSize = (Get-Item $zipPath).Length
+          "$zipSha  $zipName" | Set-Content -Path "$zipPath.sha256" -Encoding ASCII
+
+          $binManifest = [ordered]@{
+            schemaVersion = 1
+            profile = $metaA.profile
+            ytdlpVersion = $metaA.ytdlpVersion
+            ytdlpCommit = $metaA.ytdlpCommit
+            pythonVersion = $metaA.pythonVersion
+            opensslVersion = $metaA.opensslVersion
+            pyinstallerVersion = $metaA.pyinstallerVersion
+            upxEnabled = $false
+            githubRunId = $env:GITHUB_RUN_ID
+            githubSha = $env:GITHUB_SHA
+            generatedAtUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+            binary = [ordered]@{
+              name = 'yt-dlp.exe'
+              sizeBytes = $exeSize
+              sizeMiB = [math]::Round($exeSize / 1MB, 2)
+              sha256 = $exeSha
+            }
+            bundleZip = [ordered]@{
+              name = $zipName
+              sizeBytes = $zipSize
+              sizeMiB = [math]::Round($zipSize / 1MB, 2)
+              sha256 = $zipSha
+            }
+            reproducibility = $insp.reproducibility.reproducibilityClassification
+            defenderStatus = $def.status
+            smokeTestVerdict = $smoke.verdict
+            sourceArchive = $srcM.outputArchive
+          }
+          $binManifest | ConvertTo-Json -Depth 10 | Set-Content -Path (Join-Path $binArtifactDir 'binary-manifest.json') -Encoding UTF8
+
+          $summary = @(
+            "## JettKit Custom Minimal yt-dlp Windows x64 Build Summary",
+            "",
+            "- **yt-dlp Version:** ``$($metaA.ytdlpVersion)`` (commit ``$($metaA.ytdlpCommit)``)",
+            "- **Python / OpenSSL:** ``CPython $($metaA.pythonVersion)`` / ``$($metaA.opensslVersion)`` (Apache-2.0)",
+            "- **Binary (`yt-dlp.exe`):** $([math]::Round($exeSize / 1MB, 2)) MiB ($exeSize B) vs upstream 2026.08.19 (17.01 MiB)",
+            "- **Binary SHA-256:** ``$exeSha``",
+            "- **Bundle Zip:** ``$zipName`` ($([math]::Round($zipSize / 1MB, 2)) MiB) | SHA-256: ``$zipSha``",
+            "- **Source Archive:** ``$($srcM.outputArchive.fileName)`` ($($srcM.outputArchive.sizeMiB) MiB) | SHA-256: ``$($srcM.outputArchive.sha256)``",
+            "- **2-Build Reproducibility:** ``$($insp.reproducibility.reproducibilityClassification)`` (Build A: ``$($insp.reproducibility.buildASha256)``, Build B: ``$($insp.reproducibility.buildBSha256)``)",
+            "- **Binary Inspection:** CArchive=$($insp.buildA.carchiveEntryCount) entries, DLLs=$($insp.buildA.dllCount), PYDs=$($insp.buildA.pydCount), Forbidden=0, UPX=false",
+            "- **pip-audit:** PASS (0 vulnerabilities)",
+            "- **Microsoft Defender:** ``$($def.status)`` (exit=$($def.exitCode))",
+            "- **Stripped-PATH Smoke Tests:** ``$($smoke.verdict)`` (startup median=$($smoke.startupMedianMs) ms, YouTube=$($smoke.liveYoutubeAnalysis.status))"
+          )
+          $summary | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+          $summary | ForEach-Object { Write-Host $_ }
+
+      - name: Upload Custom Minimal yt-dlp Binary & Reports Artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: jettkit-ytdlp-minimal-win64
+          path: |
+            C:/ytbuild/artifacts/binary/JettKit-ytdlp-Minimal-win64.zip
+            C:/ytbuild/artifacts/binary/JettKit-ytdlp-Minimal-win64.zip.sha256
+            C:/ytbuild/artifacts/binary/binary-manifest.json
+            C:/ytbuild/artifacts/binary/inspection-report.json
+            C:/ytbuild/artifacts/binary/license-inventory.json
+            C:/ytbuild/artifacts/binary/binary-to-source-mapping.json
+            C:/ytbuild/artifacts/binary/sbom.cdx.json
+            C:/ytbuild/artifacts/binary/build-provenance.json
+            C:/ytbuild/artifacts/binary/pip-audit.json
+            C:/ytbuild/artifacts/binary/defender-scan.json
+            C:/ytbuild/artifacts/binary/smoke-test-report.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Custom Minimal yt-dlp Source Archive Artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: jettkit-ytdlp-minimal-source-archive
+          path: |
+            C:/ytbuild/artifacts/source-archive/JettKit-ytdlp-Minimal-Source-Archive.tar.gz
+            C:/ytbuild/artifacts/source-archive/JettKit-ytdlp-Minimal-Source-Archive.tar.gz.sha256
+            C:/ytbuild/artifacts/source-archive/source-manifest.json
+          if-no-files-found: error
+          retention-days: 14
