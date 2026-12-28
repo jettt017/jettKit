@@ -127,7 +127,7 @@ def inspect_exe(exe_path):
         'exePath': exe_path,
         'sizeBytes': os.path.getsize(exe_path),
         'sha256': sha256_file(exe_path),
-        'pkgStartOffsetBytes': arch.pkg_start,
+        'pkgStartOffsetBytes': getattr(arch, '_start_offset', getattr(arch, 'pkg_start', 0)),
         'carchiveEntryCount': len(toc_entries),
         'dllCount': len(dlls),
         'pydCount': len(pyds),
