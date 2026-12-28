@@ -5,23 +5,23 @@ import {
   type ReactNode,
 } from 'react';
 import { shouldEnable3D } from '../../motion/config';
-import type { GlassModelId, GlassSceneController } from './sceneEngine';
+import type { OpalModelId, OpalSceneController } from './opalScene';
 
 export interface GlassObject3DProps {
-  model: GlassModelId;
+  model: OpalModelId;
   className?: string;
   /** Folder open/close state (for model="folder") */
   isOpen?: boolean;
   /** Padlock unlock state (for model="lock") */
   isUnlocked?: boolean;
-  /** Increment to trigger a subtle checkmark pulse (for model="shield") */
+  /** Increment to trigger a subtle motion pulse (for model="shield") */
   pulseSignal?: number;
   /** Makes the host an interactive accessible button (used for Hero folder) */
   interactive?: boolean;
   ariaLabel?: string;
   ariaExpanded?: boolean;
   onToggle?: () => void;
-  /** Instant WebP fallback rendered first and kept if WebGL is unavailable */
+  /** WebP poster shown ONLY until the first WebGL frame is rendered (or when fallback is active) */
   children: ReactNode;
 }
 
@@ -38,15 +38,17 @@ export function GlassObject3D({
   children,
 }: GlassObject3DProps) {
   const hostRef = useRef<HTMLElement | null>(null);
-  const controllerRef = useRef<GlassSceneController | null>(null);
+  const canvasSlotRef = useRef<HTMLSpanElement | null>(null);
+  const controllerRef = useRef<OpalSceneController | null>(null);
   const [ready3D, setReady3D] = useState(false);
   const [flatFallback, setFlatFallback] = useState(() => !shouldEnable3D());
 
-  // Lazy-load Three.js & GLB only when approaching the viewport
+  // Lazy-load Three.js & GLB when approaching the viewport (or immediately for Hero)
   useEffect(() => {
     if (flatFallback) return;
     const host = hostRef.current;
-    if (!host || typeof IntersectionObserver === 'undefined') {
+    const canvasMount = canvasSlotRef.current;
+    if (!host || !canvasMount) {
       setFlatFallback(true);
       return;
     }
@@ -55,10 +57,11 @@ export function GlassObject3D({
 
     const startScene = async () => {
       try {
-        const { mountGlassScene } = await import('./sceneEngine');
+        const { mountOpalScene } = await import('./opalScene');
         if (cancelled) return;
-        const controller = await mountGlassScene({
+        const controller = await mountOpalScene({
           host,
+          canvasMount,
           modelId: model,
           initialOpen: isOpen,
           initialUnlocked: isUnlocked,
@@ -85,6 +88,16 @@ export function GlassObject3D({
       }
     };
 
+    if (model === 'folder' || typeof IntersectionObserver === 'undefined') {
+      void startScene();
+      return () => {
+        cancelled = true;
+        controllerRef.current?.dispose();
+        controllerRef.current = null;
+        setReady3D(false);
+      };
+    }
+
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) {
@@ -92,7 +105,7 @@ export function GlassObject3D({
           void startScene();
         }
       },
-      { rootMargin: '220px 0px' }
+      { rootMargin: '260px 0px' }
     );
 
     observer.observe(host);
@@ -104,7 +117,7 @@ export function GlassObject3D({
       controllerRef.current = null;
       setReady3D(false);
     };
-    // Intentionally mount once per model/fallback mode; dynamic state syncs via effects below
+    // Mount once per model/fallback mode; dynamic state syncs via effects below
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [model, flatFallback]);
 
@@ -118,7 +131,7 @@ export function GlassObject3D({
 
   useEffect(() => {
     if (pulseSignal > 0) {
-      controllerRef.current?.pulseCheckmark();
+      controllerRef.current?.pulseShield();
     }
   }, [pulseSignal]);
 
@@ -133,6 +146,17 @@ export function GlassObject3D({
     .filter(Boolean)
     .join(' ');
 
+  const content = (
+    <>
+      <span
+        ref={canvasSlotRef}
+        className="glass-3d-canvas-slot"
+        aria-hidden="true"
+      />
+      {!ready3D && <span className="glass-poster-layer">{children}</span>}
+    </>
+  );
+
   if (interactive) {
     return (
       <button
@@ -141,11 +165,12 @@ export function GlassObject3D({
         }}
         type="button"
         className={stateClasses}
+        data-3d-ready={ready3D ? 'true' : 'false'}
         aria-label={ariaLabel}
         aria-expanded={ariaExpanded}
         onClick={onToggle}
       >
-        {children}
+        {content}
       </button>
     );
   }
@@ -156,8 +181,9 @@ export function GlassObject3D({
         hostRef.current = el;
       }}
       className={stateClasses}
+      data-3d-ready={ready3D ? 'true' : 'false'}
     >
-      {children}
+      {content}
     </div>
   );
 }

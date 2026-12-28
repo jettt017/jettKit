@@ -48,7 +48,7 @@ export const TOOLS_DEMO: readonly ToolDemoItem[] = [
     title: 'Make it fit.',
     description:
       'Set a target size for a video, trim a clip, or pull out the audio track.',
-    illustration: 'assets/webp/image.webp',
+    illustration: 'assets/webp/video.webp',
     tint: '#e4ddff',
     controlLabel: 'Target size',
     defaultValue: 25,
@@ -64,7 +64,7 @@ export const TOOLS_DEMO: readonly ToolDemoItem[] = [
     title: 'Fine-tune your sound.',
     description:
       'Trim recordings, merge tracks, or convert a WAV file to MP3.',
-    illustration: 'assets/webp/image.webp',
+    illustration: 'assets/webp/audio.webp',
     tint: '#ffe4ca',
     controlLabel: 'MP3 bitrate',
     defaultValue: 192,

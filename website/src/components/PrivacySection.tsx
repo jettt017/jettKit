@@ -30,7 +30,7 @@ export function PrivacySection() {
 
   return (
     <section ref={sectionRef} className="privacy" id="privacy">
-      <div className="privacy-visual" data-reveal-item="">
+      <div className="privacy-visual">
         <GlassObject3D model="lock" isUnlocked={activeTab === 1}>
           <img
             className={`glass-fallback-img privacy-lock-fallback${activeTab === 1 ? ' is-unlocked' : ''}`}

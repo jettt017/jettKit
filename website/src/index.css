@@ -229,34 +229,45 @@ header {
   z-index: 1;
 }
 
-/* 3D Glass Folder Hero Stage */
+/* 3D Opal Folder Hero Stage */
 .hero-art {
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(ellipse at 50% 58%, #dbefff88, transparent 66%);
-  padding: 6px 0 28px;
+  padding: 6px 0 24px;
+}
+
+.hero-art-backdrop {
+  position: absolute;
+  inset: 4% 6% 12%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 56%, rgba(219, 239, 255, 0.55), transparent 68%);
+  pointer-events: none;
+  z-index: 0;
 }
 
 .hero-art::before {
   content: '';
   position: absolute;
-  bottom: 13%;
-  width: 56%;
-  left: 22%;
-  height: 5.5%;
+  bottom: 11%;
+  width: 54%;
+  left: 23%;
+  height: 5%;
   border-radius: 50%;
-  background: rgba(85, 133, 220, 0.26);
+  background: rgba(85, 133, 220, 0.22);
   filter: blur(18px);
   pointer-events: none;
+  z-index: 0;
 }
 
 .glass-3d-host {
   position: relative;
+  z-index: 1;
   width: 100%;
-  aspect-ratio: 1.12;
+  max-width: 560px;
+  aspect-ratio: 1 / 1;
   display: block;
   padding: 0;
   border: 0;
@@ -273,70 +284,54 @@ button.glass-3d-host:focus-visible {
   outline-offset: 6px;
 }
 
+.glass-3d-canvas-slot {
+  position: absolute;
+  inset: 0;
+  display: block;
+  pointer-events: none;
+}
+
 .glass-3d-canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   display: block;
-  opacity: 0;
-  transition: opacity 0.42s var(--ease-out-expo);
-  pointer-events: none;
-}
-
-.glass-3d-host.is-3d-ready .glass-3d-canvas {
   opacity: 1;
-}
-
-.glass-3d-host .glass-fallback-img,
-.glass-3d-host .security-shield-float {
-  transition: opacity 0.36s ease, transform 0.45s var(--ease-out-expo);
-}
-
-.glass-3d-host.is-3d-ready .glass-fallback-img,
-.glass-3d-host.is-3d-ready .security-shield-float {
-  opacity: 0;
   pointer-events: none;
 }
 
-.glass-folder-back,
-.glass-folder-front,
-.glass-folder-item {
+.glass-poster-layer {
   position: absolute;
   inset: 0;
-  margin: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.glass-3d-host[data-3d-ready='true'] .glass-poster-layer,
+.glass-3d-host.is-3d-ready .glass-poster-layer {
+  display: none;
+}
+
+.glass-folder-poster {
+  width: 100%;
+  height: 100%;
   object-fit: contain;
   pointer-events: none;
   user-select: none;
+  transition: transform 0.36s var(--ease-out-expo);
 }
 
-.glass-folder-back,
-.glass-folder-front {
-  width: 74%;
-  height: 74%;
-}
-
-.glass-folder-front {
-  transform: translateY(4%);
-}
-
-.glass-folder-item {
-  width: 34%;
-  height: 34%;
-  transform: translateY(-28%) rotate(-12deg);
-}
-
-.glass-3d-folder.is-closed .glass-folder-item {
-  opacity: 0;
-  transform: translateY(8%) scale(0.76) rotate(0deg);
-}
-
-.glass-3d-folder.is-flat-mode:hover:not(.is-closed) .glass-folder-item {
-  transform: translateY(-36%) rotate(-9deg);
+.glass-3d-folder.is-flat-mode:hover .glass-folder-poster {
+  transform: translateY(-4px) scale(1.015);
 }
 
 .hero-art-hint {
-  margin-top: 4px;
+  position: relative;
+  z-index: 1;
+  margin-top: 2px;
   font-size: 13px;
   letter-spacing: 0;
   color: #656572;
@@ -620,281 +615,25 @@ small {
 
 .panel {
   display: grid;
-  grid-template-columns: minmax(0, 44%) minmax(0, 56%);
+  grid-template-columns: minmax(0, 47%) minmax(0, 53%);
   align-items: center;
-  gap: 28px;
-  padding: 5.5% 4.5% 5.5% 6%;
+  gap: 24px;
+  padding: 6.5%;
   border-radius: 22px;
   background: linear-gradient(125deg, #ffffffc4, var(--t));
-  min-height: 428px;
+  min-height: 416px;
   overflow: hidden;
   transition: background 0.36s ease;
 }
 
-.panel-stage {
-  min-width: 0;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-}
-
-.studio-widget {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-}
-
-.studio-caption {
-  font-size: 12.5px;
-  color: #555563;
-  text-align: center;
-  line-height: 1.4;
-}
-
-/* Image Studio Before/After Compare */
-.compare-stage {
-  position: relative;
+.studio-opal-art {
   width: 100%;
   max-width: 340px;
   aspect-ratio: 1 / 1;
-  max-height: 270px;
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  box-shadow: 0 14px 32px -18px rgba(24, 24, 27, 0.18);
-  overflow: hidden;
-}
-
-.compare-stage:focus-within {
-  outline: 2px solid #634be4;
-  outline-offset: 3px;
-}
-
-.compare-img {
-  position: absolute;
-  inset: 14px;
-  width: calc(100% - 28px);
-  height: calc(100% - 28px);
+  justify-self: center;
   object-fit: contain;
-  pointer-events: none;
   user-select: none;
-}
-
-.compare-tag {
-  position: absolute;
-  top: 10px;
-  z-index: 3;
-  font-size: 11px;
-  font-weight: 600;
-  padding: 4px 9px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.88);
-  color: #272730;
-  backdrop-filter: blur(8px);
-  pointer-events: none;
-}
-
-.compare-tag-left {
-  left: 10px;
-}
-
-.compare-tag-right {
-  right: 10px;
-}
-
-.compare-divider {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 2px;
-  background: rgba(24, 24, 27, 0.45);
-  transform: translateX(-50%);
-  z-index: 2;
-  pointer-events: none;
-}
-
-.compare-handle {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: #ffffff;
-  color: #18181b;
-  font-size: 13px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 4px 12px rgba(24, 24, 27, 0.2);
-}
-
-.compare-range {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0 !important;
-  opacity: 0;
-  cursor: ew-resize;
-  z-index: 4;
-}
-
-/* Video Studio Preview */
-.studio-video-frame {
-  width: 100%;
-  max-width: 380px;
-  border-radius: 18px;
-  overflow: hidden;
-  background: rgba(255, 255, 255, 0.75);
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  box-shadow: 0 14px 32px -16px rgba(45, 38, 92, 0.22);
-  transition: transform 0.35s var(--ease-out-expo);
-}
-
-.studio-video-frame video {
-  display: block;
-  width: 100%;
-  max-height: 245px;
-  object-fit: cover;
-  background: #141418;
-}
-
-/* Audio Studio Waveform */
-.audio-wave-card {
-  width: 100%;
-  max-width: 390px;
-  padding: 20px 18px 18px;
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.8);
-  border: 1px solid rgba(255, 255, 255, 0.92);
-  box-shadow: 0 14px 32px -18px rgba(120, 68, 22, 0.16);
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.audio-wave-canvas {
-  width: 100%;
-  height: 112px;
-  display: block;
-}
-
-.audio-controls-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.studio-action-btn {
-  padding: 10px 18px;
-  font-size: 13.5px;
-  font-weight: 500;
-}
-
-.studio-action-btn:disabled {
-  opacity: 0.7;
-  cursor: wait;
-}
-
-.audio-meta-pill {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: #5b4330;
-  background: rgba(255, 228, 202, 0.65);
-  padding: 6px 11px;
-  border-radius: 999px;
-  font-variant-numeric: tabular-nums;
-}
-
-/* PDF Studio Reorderable Pages */
-.pdf-pages-grid {
-  width: 100%;
-  max-width: 380px;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.pdf-page-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 14px 10px;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.95);
-  box-shadow: 0 10px 24px -14px rgba(90, 30, 56, 0.2);
-  font-size: 13px;
-  font-weight: 500;
-  color: #2b2630;
-  cursor: grab;
-  transition:
-    transform 0.24s var(--ease-spring),
-    box-shadow 0.24s ease;
-}
-
-.pdf-page-card:hover {
-  transform: translateY(-4px) rotate(1.5deg);
-  box-shadow: 0 16px 28px -14px rgba(90, 30, 56, 0.28);
-}
-
-.pdf-page-card:active {
-  cursor: grabbing;
-  transform: scale(0.97);
-}
-
-.pdf-page-card:focus-visible {
-  outline: 2px solid #634be4;
-  outline-offset: 3px;
-}
-
-.pdf-page-card img {
-  width: 78%;
-  max-width: 82px;
-  height: auto;
-  pointer-events: none;
-}
-
-/* Downloader Studio Simulation */
-.studio-download-widget {
-  max-width: 340px;
-  padding: 20px 18px;
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.8);
-  border: 1px solid rgba(255, 255, 255, 0.92);
-  box-shadow: 0 14px 32px -18px rgba(32, 82, 152, 0.16);
-}
-
-.download-demo-art {
-  width: 112px !important;
-  height: 112px;
-  object-fit: contain;
-  filter: drop-shadow(0 12px 20px rgba(45, 118, 224, 0.2));
-  transition: transform 0.35s var(--ease-out-expo);
-}
-
-.download-progress-track {
-  width: 100%;
-  height: 8px;
-  border-radius: 999px;
-  background: rgba(24, 24, 27, 0.1);
-  overflow: hidden;
-}
-
-.download-progress-fill {
-  height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, #4b8bff, #6366f1);
-  transition: width 0.12s linear;
+  filter: drop-shadow(0 16px 26px rgba(48, 52, 92, 0.14));
 }
 
 @keyframes panelInfoIn {
@@ -2074,19 +1813,12 @@ dialog .pill {
     display: flex;
     flex-direction: column-reverse;
     padding: 22px;
-    gap: 20px;
-    align-items: stretch;
-    min-height: 410px;
+    gap: 18px;
+    align-items: center;
+    min-height: 390px;
   }
-  .compare-stage {
-    max-height: 230px;
-  }
-  .pdf-pages-grid {
-    gap: 8px;
-  }
-  .pdf-page-card {
-    padding: 10px 6px;
-    font-size: 12px;
+  .studio-opal-art {
+    max-width: 240px;
   }
   .footer-links {
     gap: 14px;
