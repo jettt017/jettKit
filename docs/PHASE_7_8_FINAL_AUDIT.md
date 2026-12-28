@@ -18,7 +18,7 @@
 | 6 | **SHA-256 Aktual (Installer)** | `0db47e8655932b02c6c243da47b0a2abe835728bbd7ab12436e3087d91cd3e77` |
 | 7 | **Installed Footprint Aktual** | **`86,43 MiB`** (`90.630.348` bytes — turun `-63,1%` dari `234,17 MiB` pada RC.2; `16` file di `bin\`, `9` file di `licenses\`) |
 | 8 | **Hasil Upgrade RC.2 → RC.3 & RC.1 → RC.3** | **PASS (keduanya):** RC.2 (`234,17 MiB`) → RC.3 (`86,43 MiB`) dan RC.1 (`234,23 MiB`) → RC.3 (`86,43 MiB`) menghapus `100%` legacy BtbN DLL (`0` leftover), `15/15` sidecar SHA-256 PASS, `jettkit.db` & preferensi SHA-256 identik, stripped-PATH launch stabil, Downloader analyze PASS (`24` format), uninstall `0` leftover. |
-| 9 | **Verifikasi Website Production Vercel** | Sinkronisasi metadata `website/src/data/release.ts` (`v1.0.0-rc.3`, `40.37 MiB`, `0db47e86...`, desain Opal Spectrum 100% dipertahankan); Vitest `17/17 PASS`, Vite build `PASS`; verifikasi live `https://jettkit.vercel.app/` dilakukan pasca-push (lihat Bagian 3). |
+| 9 | **Verifikasi Website Production Vercel** | **PASS 100%:** `https://jettkit.vercel.app/` (bundle live `index-o-YQDYwu.js`, desain Opal Spectrum 100% utuh) menampilkan `v1.0.0-rc.3`, `40.37 MiB`, dan SHA-256 `0db47e86...`; unduhan langsung dari URL pada halaman website menghasilkan `42.335.821` B dengan SHA-256 **100% identik** dengan GitHub Release `v1.0.0-rc.3`; Vitest `17/17 PASS`, Vite build `PASS`. |
 | 10 | **Status Remediasi RC.1 & RC.2 (Opsi A)** | **SELESAI DIEKSEKUSI** pasca-verifikasi RC.3: hanya `JettKit-Setup-1.0.0-rc.1-x64.exe` & `JettKit-Setup-1.0.0-rc.2-x64.exe` yang dihapus; tag, source code, `.sha256`, dan release notes (dengan banner *SUPERSEDED BY `v1.0.0-rc.3`*) dipertahankan. Kewajiban historis 8 pengunduh terdahulu didokumentasikan jujur di [`docs/RC2_CORRESPONDING_SOURCE_OBLIGATION.md`](RC2_CORRESPONDING_SOURCE_OBLIGATION.md). |
 | 11 | **Status SignPath Readiness** | **READY FOR OWNER SUBMISSION (`NOT SUBMITTED`)** — [`docs/SIGNPATH_APPLICATION.md`](SIGNPATH_APPLICATION.md) & [`docs/SIGNPATH_READINESS.md`](SIGNPATH_READINESS.md) diperbarui untuk `v1.0.0-rc.3`; formulir tidak dikirim otomatis, menunggu email & pengiriman manual pemilik di `https://signpath.org/apply`. |
 | 12 | **Remaining Blockers Sebelum `v1.0.0` Stable** | (1) Clean Windows 10 & Windows 11 x64 end-user VM test (WebView2 tersedia & absen, air-gapped); (2) Soak test 30–60 menit penuh; (3) Review visual pemilik (2 tema ukuran laptop); (4) Pengajuan & persetujuan Authenticode Code Signing SignPath Foundation. |
@@ -40,8 +40,12 @@
 
 ## 3. Verifikasi Live Deployment & Live CI (Pasca-Push Stage 2)
 
-- **Live Vercel Production (`https://jettkit.vercel.app/`):** *Diperbarui setelah push Stage 2 ke `origin/main` dan verifikasi halaman + unduhan langsung.*
-- **Live GitHub Actions CI (`ci-windows.yml` pasca-push Stage 2):** *Diperbarui setelah `gh run watch` selesai 4/4 hijau.*
+- **Live Vercel Production (`https://jettkit.vercel.app/`):** **PASS 100%** — Bundle live `https://jettkit.vercel.app/assets/index-o-YQDYwu.js` terverifikasi memuat `v1.0.0-rc.3`, `40.37 MiB`, dan `0db47e8655932b02c6c243da47b0a2abe835728bbd7ab12436e3087d91cd3e77`. Unduhan langsung dari URL yang diekstrak dari halaman live Vercel menghasilkan `42.335.821` bytes dengan SHA-256 `0db47e8655932b02c6c243da47b0a2abe835728bbd7ab12436e3087d91cd3e77` (**100% identik** dengan GitHub Pre-release `v1.0.0-rc.3`).
+- **Live GitHub Actions CI (`ci-windows.yml`, commit `e265490`):** **PASS 4/4 JOBS HIJAU** — Run [`#52259329779`](https://github.com/jettt017/jettKit/actions/runs/52259329779) (`9m1s`):
+  1. `Rust Dependency Security Audit (cargo-audit)` — `success` (`35s`)
+  2. `Frontend Build, Version Check & npm Audit` — `success` (`2m7s`)
+  3. `Rust Regression Tests & Clippy` — `success` (`3m38s`)
+  4. `Build Tauri + Hybrid NSIS Installer & Defender Scan` — `success` (`3m34s`)
 
 ---
 
