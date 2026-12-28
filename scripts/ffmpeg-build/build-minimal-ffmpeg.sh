@@ -286,11 +286,11 @@ mkdir -p "$PREFIX/include/AMF"
 cp -r "$BUILD_DIR/amf/AMF/"* "$PREFIX/include/AMF/"
 
 # ------------------------------------------------------------------------------
-# 13. Intel libvpl 2.14.0 (static)
+# 13. Intel libvpl 2.18.0 (static)
 # ------------------------------------------------------------------------------
 echo ""
-echo "=== [13/14] Building Intel libvpl 2.14.0 (static) ==="
-extract_source "libvpl" "libvpl-2.14.0.tar.gz" "libvpl-2.14.0/LICENSE"
+echo "=== [13/14] Building Intel libvpl 2.18.0 (static) ==="
+extract_source "libvpl" "libvpl-2.18.0.tar.gz" "libvpl-2.18.0/LICENSE"
 cmake -G Ninja -S "$BUILD_DIR/libvpl" -B "$BUILD_DIR/libvpl/build" \
   -DCMAKE_INSTALL_PREFIX="$PREFIX" \
   -DCMAKE_BUILD_TYPE=Release \

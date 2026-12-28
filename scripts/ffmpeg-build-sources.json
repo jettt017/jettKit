@@ -178,14 +178,14 @@
       "id": "libvpl",
       "name": "Intel libvpl",
       "type": "static-lib",
-      "version": "2.14.0",
+      "version": "2.18.0",
       "repository": "https://github.com/intel/libvpl",
-      "url": "https://github.com/intel/libvpl/archive/refs/tags/v2.14.0.tar.gz",
-      "fileName": "libvpl-2.14.0.tar.gz",
-      "sha256": "7c6bff1c1708d910032c2e6c44998ffff3f5fdbf06b00972bc48bf2dd9e5ac06",
-      "sizeBytes": 12958172,
+      "url": "https://github.com/intel/libvpl/archive/refs/tags/v2.18.0.tar.gz",
+      "fileName": "libvpl-2.18.0.tar.gz",
+      "sha256": "94c7cec85c81564f5d3c2f0226dfd74c72cdcc35ab881a4b143d27ec6c2028be",
+      "sizeBytes": 12993676,
       "license": "MIT",
-      "licenseFileInTarball": "libvpl-2.14.0/LICENSE",
+      "licenseFileInTarball": "libvpl-2.18.0/LICENSE",
       "ffmpegEnableFlag": "--enable-libvpl"
     }
   ]
