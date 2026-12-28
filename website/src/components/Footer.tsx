@@ -48,7 +48,13 @@ export function Footer({ onVerify }: { onVerify: () => void }) {
             <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
               GitHub ↗
             </a>
-            <a href={REPO_URL + '/issues'}>Report an issue</a>
+            <a
+              href={REPO_URL + '/issues/new/choose'}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Report a bug
+            </a>
             <a href={files + 'CONTRIBUTING.md'}>Contributing</a>
             <a href={REPO_URL + '/releases'}>Releases</a>
           </div>

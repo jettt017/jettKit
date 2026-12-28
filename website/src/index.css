@@ -498,7 +498,7 @@ p {
   align-items: center;
   margin-top: 19px;
 }
-.meta button { color: #23242a; text-decoration: underline; text-underline-offset: 4px; }
+.meta button, .meta a { color: #23242a; text-decoration: underline; text-underline-offset: 4px; }
 :where(header, footer, .tour) :is(button, a):focus-visible {
   outline: 2px solid #634be4;
   outline-offset: 3px;

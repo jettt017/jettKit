@@ -98,6 +98,14 @@ export function Hero({ onVerify, onSelectTool }: HeroProps) {
           <button type="button" onClick={onVerify} aria-haspopup="dialog">
             Verify download
           </button>
+          ·
+          <a
+            href={REPO_URL + '/issues/new/choose'}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Report a bug
+          </a>
         </div>
       </div>
 
