@@ -32,7 +32,7 @@ export const TOOLS_DEMO: readonly ToolDemoItem[] = [
     title: 'Smaller images, same dimensions.',
     description:
       'Convert PNG to WebP, resize a photo, or choose how much detail to keep.',
-    illustration: 'assets/illustrations/03-media.webp',
+    illustration: 'assets/webp/image.webp',
     tint: '#daf8ed',
     controlLabel: 'WebP quality',
     defaultValue: 82,
@@ -48,7 +48,7 @@ export const TOOLS_DEMO: readonly ToolDemoItem[] = [
     title: 'Make it fit.',
     description:
       'Set a target size for a video, trim a clip, or pull out the audio track.',
-    illustration: 'assets/illustrations/03-media.webp',
+    illustration: 'assets/webp/image.webp',
     tint: '#e4ddff',
     controlLabel: 'Target size',
     defaultValue: 25,
@@ -64,7 +64,7 @@ export const TOOLS_DEMO: readonly ToolDemoItem[] = [
     title: 'Fine-tune your sound.',
     description:
       'Trim recordings, merge tracks, or convert a WAV file to MP3.',
-    illustration: 'assets/illustrations/03-media.webp',
+    illustration: 'assets/webp/image.webp',
     tint: '#ffe4ca',
     controlLabel: 'MP3 bitrate',
     defaultValue: 192,
@@ -81,7 +81,7 @@ export const TOOLS_DEMO: readonly ToolDemoItem[] = [
     title: 'Put pages in order.',
     description:
       'Rearrange, rotate, or split pages. Export a document as individual images.',
-    illustration: 'assets/illustrations/04-pdf.webp',
+    illustration: 'assets/webp/pdf.webp',
     tint: '#ffe0e9',
     controlLabel: 'Export resolution',
     defaultValue: 150,
@@ -98,7 +98,7 @@ export const TOOLS_DEMO: readonly ToolDemoItem[] = [
     title: 'Save a clip for later.',
     description:
       'Preview the available formats and choose a resolution for a permitted download.',
-    illustration: 'assets/illustrations/02-downloader.webp',
+    illustration: 'assets/webp/download.webp',
     tint: '#d5efff',
     controlLabel: 'Sample resolution',
     defaultValue: 720,

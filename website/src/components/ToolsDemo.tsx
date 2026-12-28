@@ -8,8 +8,9 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { TOOLS_DEMO, type ToolDemoItem } from '../data/content';
-import { usePointerTilt, useReveal } from '../hooks/useMotion';
+import { useSectionReveal } from '../motion';
 import { TitleInk } from './TitleInk';
+import { StudioInteractiveStage } from './StudioInteractiveStage';
 
 const FINE_MOTION_QUERY =
   '(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)';
@@ -36,10 +37,10 @@ interface ToolsDemoProps {
 }
 
 export function ToolsDemo({ activeIndex, onSelectIndex }: ToolsDemoProps) {
-  const { ref: sectionRef, visible } = useReveal<HTMLElement>();
+  const sectionRef = useRef<HTMLElement>(null);
   const [direction, setDirection] = useState<1 | -1>(1);
   const [isCompact, setIsCompact] = useState(() =>
-    typeof window !== 'undefined'
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
       ? window.matchMedia('(max-width: 700px)').matches
       : false
   );
@@ -50,7 +51,6 @@ export function ToolsDemo({ activeIndex, onSelectIndex }: ToolsDemoProps) {
   const choicesRef = useRef<HTMLDivElement>(null);
   const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const spotFramesRef = useRef<Map<HTMLElement, number>>(new Map());
-  const artTiltHandlers = usePointerTilt<HTMLImageElement>();
   const [indicator, setIndicator] = useState<IndicatorRect>({
     x: 0,
     y: 0,
@@ -59,7 +59,10 @@ export function ToolsDemo({ activeIndex, onSelectIndex }: ToolsDemoProps) {
     ready: false,
   });
 
+  useSectionReveal(sectionRef);
+
   useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
     const mq = window.matchMedia('(max-width: 700px)');
     const handleChange = (event: MediaQueryListEvent) => {
       setIsCompact(event.matches);
@@ -104,7 +107,12 @@ export function ToolsDemo({ activeIndex, onSelectIndex }: ToolsDemoProps) {
   const handleChoicePointerMove = useCallback(
     (event: ReactPointerEvent<HTMLButtonElement>) => {
       if (event.pointerType === 'touch') return;
-      if (!window.matchMedia(FINE_MOTION_QUERY).matches) return;
+      if (
+        typeof window.matchMedia !== 'function' ||
+        !window.matchMedia(FINE_MOTION_QUERY).matches
+      ) {
+        return;
+      }
       const el = event.currentTarget;
       const clientX = event.clientX;
       const prev = spotFramesRef.current.get(el);
@@ -165,38 +173,38 @@ export function ToolsDemo({ activeIndex, onSelectIndex }: ToolsDemoProps) {
 
   const demoNote =
     activeIndex === 0
-      ? `Sample WebP · Quality ${displayNumber}% · 1024 × 1024`
+      ? `Sample WebP · Quality ${displayNumber}% · 512 × 512`
       : activeIndex === 1
-        ? `60 s sample · ≈ ${((rawValue * 8) / 60).toFixed(2)} Mbps total`
+        ? `60 s target estimate · ≈ ${((rawValue * 8) / 60).toFixed(2)} Mbps total`
         : activeIndex === 2
-          ? `3 min sample · ≈ ${((rawValue * 180) / 8000).toFixed(2)} MB`
+          ? `3 min track estimate · ≈ ${((rawValue * 180) / 8000).toFixed(2)} MB`
           : activeIndex === 3
             ? `A4 page · ${[595, 1240, 2480][rawValue] ?? 1240} × ${[842, 1754, 3508][rawValue] ?? 1754} px`
             : `Sample video · ${[640, 854, 1280, 1920][rawValue] ?? 1280} × ${[360, 480, 720, 1080][rawValue] ?? 720} px`;
 
   return (
-    <section
-      id="tools"
-      ref={sectionRef}
-      className={visible ? 'is-visible' : ''}
-    >
-      <div
-        className="between reveal"
-        style={{ '--reveal-delay': '0ms' } as CSSProperties}
-      >
+    <section id="tools" ref={sectionRef}>
+      <div className="between">
         <h2>
-          <TitleInk kind="space">Inside</TitleInk> <em><TitleInk kind="ink">JettKit.</TitleInk></em>
+          <span className="reveal-mask">
+            <span className="reveal-line" data-reveal-mask="">
+              <TitleInk kind="space">Inside</TitleInk>{' '}
+              <em>
+                <TitleInk kind="ink">JettKit.</TitleInk>
+              </em>
+            </span>
+          </span>
         </h2>
-        <span>Interactive preview &middot; Sample settings</span>
+        <span data-reveal-item="">
+          Interactive browser simulation &middot; Desktop app runs natively on Windows
+        </span>
       </div>
-      <div
-        className="demo reveal"
-        style={{ '--reveal-delay': '95ms' } as CSSProperties}
-      >
+
+      <div className="demo" data-reveal-item="">
         <div
           ref={choicesRef}
           className="choices"
-          aria-label="Choose a tool"
+          aria-label="Choose a studio"
         >
           <span
             aria-hidden="true"
@@ -225,6 +233,7 @@ export function ToolsDemo({ activeIndex, onSelectIndex }: ToolsDemoProps) {
             </button>
           ))}
         </div>
+
         <div
           className="panel"
           style={
@@ -263,14 +272,16 @@ export function ToolsDemo({ activeIndex, onSelectIndex }: ToolsDemoProps) {
             />
             <small>{demoNote}</small>
           </div>
-          <img
-            key={`${activeTool.id}-art`}
-            alt=""
-            id="art"
-            className="panel-art-enter"
-            src={activeTool.illustration}
-            {...artTiltHandlers}
-          />
+
+          <div
+            key={`${activeTool.id}-stage`}
+            className="panel-stage panel-art-enter"
+          >
+            <StudioInteractiveStage
+              toolId={activeTool.id}
+              displayNumber={displayNumber}
+            />
+          </div>
         </div>
       </div>
     </section>

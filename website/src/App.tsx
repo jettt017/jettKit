@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Navbar } from './components/Navbar';
 import { Hero } from './components/Hero';
 import { ToolsDemo } from './components/ToolsDemo';
@@ -33,23 +33,12 @@ export default function App() {
     };
   }, []);
 
-  const handleSelectStudioFromHero = useCallback((index: number) => {
-    setActiveToolIndex(index);
-    const toolsSection = document.getElementById('tools');
-    if (toolsSection) {
-      toolsSection.scrollIntoView({ behavior: 'smooth' });
-    }
-  }, []);
-
   return (
     <>
       <div ref={progressRef} className="progressLine" aria-hidden="true" />
       <header id="top">
         <Navbar />
-        <Hero
-          onOpenRelease={() => setReleaseOpen(true)}
-          onSelectStudio={handleSelectStudioFromHero}
-        />
+        <Hero onOpenRelease={() => setReleaseOpen(true)} />
       </header>
       <main>
         <ToolsDemo

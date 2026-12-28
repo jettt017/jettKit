@@ -1,8 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { RELEASE_METADATA } from '../data/release';
+import { useMagnetic } from '../motion';
 
 export function Navbar() {
   const [scrolled, setScrolled] = useState(false);
+  const ctaRef = useRef<HTMLAnchorElement>(null);
+
+  useMagnetic(ctaRef, 0.14);
 
   useEffect(() => {
     const onScroll = () => {
@@ -15,9 +19,9 @@ export function Navbar() {
 
   return (
     <div className={`nav-wrap${scrolled ? ' is-scrolled' : ''}`}>
-      <nav>
+      <nav aria-label="Primary">
         <a href="#top" className="brand">
-          <img width={30} src="assets/brand/jettkit.svg" alt="" />
+          <img width={30} height={34} src="assets/brand/jettkit.svg" alt="" />
           JettKit
         </a>
         <div className="links">
@@ -27,11 +31,12 @@ export function Navbar() {
           <a href="#faq">FAQ</a>
         </div>
         <a
+          ref={ctaRef}
           href={RELEASE_METADATA.downloadUrl}
           download={RELEASE_METADATA.installerFileName}
           className="pill"
         >
-          <img width={16} src="assets/icons/windows.svg" alt="" />
+          <img width={16} height={16} src="assets/icons/windows.svg" alt="" />
           Download for Windows
         </a>
       </nav>
