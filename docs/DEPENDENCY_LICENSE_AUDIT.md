@@ -1,9 +1,9 @@
 # Dependency License Audit & GPLv3 Corresponding Source Report (JettKit v1.0.0-rc.2)
 
-**Audit Date:** 27 Desember 2026 (WIB)  
+**Audit Date:** 28 Desember 2026 (WIB · diperbarui pada Phase 7.7.3 / Milestone 7.7.3.4)  
 **Target Baseline:** `v1.0.0-rc.2` (Windows x64)  
 **Project License (Original Code):** MIT License (`LICENSE`, `Copyright (c) 2026 Gani Abi Saputra Van Sigu`)  
-**GPLv3 Public Distribution Compliance Status:** **BLOCKED** *(Internal RC only — lihat §2.5)*
+**Public Distribution License Compliance Status:** **BLOCKED** *(Internal RC only — lihat §2.5 untuk FFmpeg GPLv3 dan §3.1 untuk `yt-dlp.exe` PyInstaller bundle)*
 
 > [!IMPORTANT]
 > **Pemisahan Verifikasi Teknis vs Interpretasi Hukum:**  
@@ -18,7 +18,7 @@
 | **Source Code Original JettKit** | 1 repo | MIT License aktif (`LICENSE`), seluruh manifest tersinkron | **READY** |
 | **FFmpeg & FFprobe (`BtbN win64-gpl-shared`)** | 9 file (`193,35 MiB`) | `GPL-3.0-only`, `--pkg-config-flags=--static`, `76` flag `--enable-*` (`~70` pustaka eksternal static-linked ke 7 DLL) | **BLOCKED** *(Corresponding Source pustaka eksternal BtbN belum lengkap 100% dalam satu arsip mandiri)* |
 | **PDFium (`pdfium.dll`)** | 1 file (`7,51 MiB`) | `chromium/8230`, `Apache-2.0 AND BSD-3-Clause`, SHA-256 cocok | **READY** *(wajib pertahankan notice & teks lisensi)* |
-| **yt-dlp (`yt-dlp.exe`)** | 1 file (`17,01 MiB`) | `2026.08.19`, `Unlicense` (Public Domain), SHA-256 cocok | **READY** |
+| **yt-dlp (`yt-dlp.exe`)** | 1 file (`17,01 MiB`) | `2026.08.19` (`594bd50c2`), PyInstaller `win_exe` (CPython `3.10.11`, OpenSSL `1.1.1t`, `mutagen 1.48.1` `GPL-2.0-or-later`, `certifi` `MPL-2.0`, `pycryptodomex`, `brotli`, `websockets`, `curl_cffi`, `requests`, `urllib3`, `sqlite3`, `yt_dlp_ejs`), SHA-256 cocok | **BLOCKED / ACTION REQUIRED** *(Koreksi M7.7.3.4: bukan Unlicense murni; mengandung `mutagen` GPL-2.0+ & OpenSSL 1.1.1t — lihat §3.1)* |
 | **Rust Backend (`src-tauri`, win64)** | 291 crate eksternal | `286` permisif + `5` transitif `MPL-2.0` tak termodifikasi, `0` GPL/LGPL/AGPL | **READY** *(atribusi MPL-2.0 di `NOTICE`)* |
 | **Hybrid Launcher (`installer/hybrid/launcher`)** | 93 crate eksternal | `93` permisif (`MIT`/`Apache-2.0`/`Unicode-3.0`/dll.), `0` copyleft | **READY** |
 | **npm Frontend Root (`package-lock.json`)** | 174 paket (`6` runtime) | Runtime: `MIT`, `ISC`, `Apache-2.0 OR MIT`; `MPL-2.0`/`CC-BY-4.0` hanya `dev=true` | **READY** |
@@ -107,10 +107,48 @@ Arsip sumber yang telah di-pin dan diverifikasi SHA-256 saat ini (5 komponen int
 
 ### 3.1 Sidecar Non-FFmpeg (`scripts/sidecar-manifest.json`)
 
-| Komponen | Versi Pinned | Ukuran | SHA-256 Terverifikasi | Lisensi (Teknis) | Catatan Distribusi (Interpretasi Hukum) |
+| Komponen | Versi Pinned | Ukuran | SHA-256 Terverifikasi | Lisensi (Verifikasi Teknis) | Status & Catatan Distribusi (Interpretasi Hukum) |
 | --- | --- | ---: | --- | --- | --- |
-| **PDFium** (`pdfium.dll`) | `chromium/8230` (`bblanchon/pdfium-binaries`) | `7.876.608` B | `1e87882fd4e480fc1ced12d6fb5c1b39f0d920f00a228832422cc8bbc128cb8f` | `Apache-2.0 AND BSD-3-Clause` | Boleh didistribusikan secara dinamis (`pdfium-render`); wajib mempertahankan pemberitahuan hak cipta & atribusi (`NOTICE`, `THIRD_PARTY_LICENSES.md`). |
-| **yt-dlp** (`yt-dlp.exe`) | `2026.08.19` (`yt-dlp/yt-dlp`) | `17.840.399` B | `66674953fe251b89f4d08c5f0e35e0728679bd67ab3d7d05c0562af101dd3e7a` | `Unlicense` | Domain publik; tidak ada kewajiban copyleft. Tetap dicantumkan atribusinya di `NOTICE`. |
+| **PDFium** (`pdfium.dll`) | `chromium/8230` (`bblanchon/pdfium-binaries`) | `7.876.608` B | `1e87882fd4e480fc1ced12d6fb5c1b39f0d920f00a228832422cc8bbc128cb8f` | `Apache-2.0 AND BSD-3-Clause` | **READY** — Boleh didistribusikan secara dinamis (`pdfium-render`); wajib mempertahankan pemberitahuan hak cipta & atribusi (`NOTICE`, `THIRD_PARTY_LICENSES.md`). |
+| **yt-dlp** (`yt-dlp.exe`) | `2026.08.19` (`yt-dlp/yt-dlp`, commit `594bd50c2`) | `17.840.399` B | `66674953fe251b89f4d08c5f0e35e0728679bd67ab3d7d05c0562af101dd3e7a` | **Komposit (PyInstaller standalone `win_exe`)** — Source `yt-dlp`: `Unlicense`; namun binary membundel `mutagen 1.48.1` (`GPL-2.0-or-later`), `CPython 3.10.11` (`PSF-2.0`), `OpenSSL 1.1.1t` (`OpenSSL/SSLeay`), `PyInstaller` (`GPL-2.0-or-later` + bootloader exception), `certifi` (`MPL-2.0`), `pycryptodomex` (`BSD-2-Clause`/PD), `brotli` (`MIT`), `websockets` (`BSD-3-Clause`), `requests` (`Apache-2.0`), `urllib3` (`MIT`), `curl_cffi` (`MIT`+`libcurl`/BoringSSL), `sqlite3` (PD), `yt_dlp_ejs` (`Unlicense`+deps permisif). | **BLOCKED / ACTION REQUIRED** *(Koreksi M7.7.3.4 — lihat rincian di bawah; tidak dapat diperlakukan sebagai Unlicense murni)*. |
+
+#### Koreksi Audit Lisensi `yt-dlp.exe` (Milestone 7.7.3.4 — 28 Desember 2026)
+
+##### A. Verifikasi Teknis (Fakta Empiris dari Binary Aktual `src-tauri/resources/sidecars/yt-dlp.exe`)
+Pemeriksaan langsung terhadap binary pinned `yt-dlp.exe` (`SHA-256: 66674953fe251b89f4d08c5f0e35e0728679bd67ab3d7d05c0562af101dd3e7a`, ukuran `17.840.399` B, sesuai `scripts/sidecar-manifest.json`) melalui PE `FileVersionInfo` dan eksekusi `yt-dlp.exe -v` mengonfirmasi fakta berikut:
+- **Build Identity:** `yt-dlp version stable@2026.08.19 from yt-dlp/yt-dlp [594bd50c2] (win_exe)`, `ProductVersion: 2026.08.19 on Python 3.10.11` (PyInstaller standalone executable).
+- **Runtime & Pustaka Terbundel Aktual (terverifikasi dari output `[debug]` `yt-dlp.exe -v`):**
+
+| Komponen Terbundel | Versi Terverifikasi | Lisensi Upstream | Kategori |
+| --- | --- | --- | --- |
+| `yt-dlp` core | `2026.08.19` (`594bd50c2`) | `Unlicense` | Public Domain |
+| `PyInstaller` bootloader | *(standar rilis `win_exe`)* | `GPL-2.0-or-later` + Bootloader Exception | Copyleft dengan pengecualian |
+| `CPython` (AMD64 64-bit) | `3.10.11` | `PSF-2.0` | Permisif (wajib notice) |
+| `OpenSSL` (dibundel CPython 3.10) | `1.1.1t` (`7 Feb 2023`) | `OpenSSL License` & `Original SSLeay License` | Dual-license (memuat klausul atribusi historis) |
+| **`mutagen`** | **`1.48.1`** | **`GPL-2.0-or-later`** | **Strong Copyleft** |
+| `pycryptodomex` (`Cryptodome`) | `3.23.0` | `BSD-2-Clause` & Public Domain | Permisif (wajib notice) |
+| `certifi` | `2026.07.22` | `MPL-2.0` | Weak Copyleft (file-level) |
+| `brotli` | `1.2.0` | `MIT` | Permisif (wajib notice) |
+| `websockets` | `16.1.1` | `BSD-3-Clause` | Permisif (wajib notice) |
+| `requests` | `2.34.2` | `Apache-2.0` | Permisif (wajib notice) |
+| `urllib3` | `2.7.0` | `MIT` | Permisif (wajib notice) |
+| `curl_cffi` | `0.16.0` | `MIT` *(membundel `libcurl` curl/MIT-like & BoringSSL OpenSSL/ISC/MIT)* | Permisif (wajib notice) |
+| `sqlite3` (dibundel CPython 3.10) | `3.40.1` | Public Domain | Public Domain |
+| `yt_dlp_ejs` | `0.8.0` | `Unlicense` *(membundel parser JS permisif seperti ISC/MIT)* | Public Domain / Permisif |
+
+- **Penggunaan Aktual oleh JettKit (`src-tauri/src/engines/downloader.rs`):** JettKit menjalankan `yt-dlp.exe` secara terpisah melalui `Command::new` (`--ignore-config`, `--no-cookies-from-browser`, `--dump-single-json`, `-f ...`, `--ffmpeg-location`, `--merge-output-format mp4`, atau `-x --audio-format mp3|m4a|opus`). Kode JettKit **tidak** mengaktifkan flag `--embed-metadata` atau `--embed-thumbnail` (fitur yang memanggil `mutagen`).
+- **Catatan Manifest RC.2:** Field `"license": "Unlicense"` pada `scripts/sidecar-manifest.json` sengaja belum diubah pada baseline `v1.0.0-rc.2` agar tidak mengubah metadata artefak RC.2 secara retroaktif; field tersebut akan diselaraskan bersamaan dengan pembaruan sidecar pada Tahap 2/3 (`v1.0.0-rc.3`).
+
+##### B. Interpretasi Hukum & Kewajiban Redistribusi *(Bukan Nasihat Hukum Resmi / Not Formal Legal Advice)*
+1. **Kesalahan Sebelumnya Dikoreksi:** Label sebelumnya yang menyatakan `yt-dlp.exe` berlisensi `Unlicense` murni **tidak akurat**. Berdasarkan dokumentasi resmi `yt-dlp`, lisensi `Unlicense` hanya berlaku untuk kode sumber git, source tarball, dan wheel PyPI murni—bukan untuk executable PyInstaller standalone.
+2. **Kewajiban GPL & Corresponding Source:** Karena `yt-dlp.exe` membundel **`mutagen 1.48.1` (`GPL-2.0-or-later`)** di dalam satu binary executable (PyInstaller bundle), redistribusi `yt-dlp.exe` bersama installer publik JettKit secara konservatif tunduk pada kewajiban copyleft GPL (termasuk penyertaan teks lisensi GPL dan penyediaan *Corresponding Source* untuk `yt-dlp`, `mutagen`, dan komponen terkait).
+3. **Kewajiban Third-Party Notices:** Bundling `CPython` (`PSF-2.0`), `OpenSSL 1.1.1t` (`OpenSSL/SSLeay`), `certifi` (`MPL-2.0`), `pycryptodomex` (`BSD-2-Clause`), `websockets` (`BSD-3-Clause`), `brotli`/`urllib3`/`curl_cffi` (`MIT`), dan `requests` (`Apache-2.0`) mewajibkan penyertaan pemberitahuan hak cipta dan teks lisensi pihak ketiga di paket distribusi (sejalan dengan `THIRD_PARTY_LICENSES.txt` milik rilis resmi `yt-dlp`).
+4. **Catatan Khusus Kompatibilitas OpenSSL 1.1.1t vs GPL:** OpenSSL `1.1.1t` masih menggunakan *OpenSSL/SSLeay License* (yang memiliki klausul advertising historis dan dikenal memiliki friksi kompatibilitas dengan GPL tanpa *OpenSSL linking exception*; OpenSSL baru beralih ke `Apache-2.0` mulai versi `3.0.0`, yang kompatibel dengan `GPLv3`). Hal ini menjadi alasan teknis tambahan untuk tidak menganggap enteng redistribusi binary `yt-dlp.exe` berbasis Python 3.10 / OpenSSL 1.1.1t.
+5. **Dampak terhadap Lisensi MIT JettKit:** Tidak berubah. JettKit tidak menautkan (*link*) kode `yt-dlp` atau `mutagen` ke dalam `jettkit.exe`, melainkan mengeksekusinya sebagai proses CLI independen (*separate executable aggregate*).
+6. **Jalur Resolusi Sebelum Rilis Publik `v1.0.0`:**
+   - **Opsi 1 (Paling Bersih bila tetap membundel `yt-dlp.exe`):** Gunakan atau bangun `yt-dlp.exe` berbasis Python 3.11+ (OpenSSL 3.x `Apache-2.0`) **tanpa `mutagen`** (karena JettKit tidak menggunakan `--embed-metadata`/`--embed-thumbnail`) sambil menyertakan `THIRD_PARTY_LICENSES.txt` lengkap untuk seluruh komponen permisif/MPL-2.0 yang dibundel.
+   - **Opsi 2 (Jika tetap membundel `yt-dlp.exe` resmi dengan `mutagen`):** Sertakan teks lisensi GPLv2/GPLv3 dan `THIRD_PARTY_LICENSES.txt` lengkap di installer, serta sediakan paket *Corresponding Source* yang mencakup `yt-dlp` `2026.08.19` + `mutagen 1.48.1` + komponen terbundel terkait (dan evaluasi migrasi ke rilis `yt-dlp` ber-OpenSSL 3.x).
+   - **Opsi 3 (Alternatif Distribusi):** Tidak membundel `yt-dlp.exe` di dalam installer publik, melainkan mengunduh binary resmi langsung dari GitHub Releases `yt-dlp/yt-dlp` secara on-demand atas tindakan pengguna (*Engine Manager*, v1.1+).
 
 ### 3.2 Rust Crates (`cargo metadata --filter-platform x86_64-pc-windows-msvc`)
 
