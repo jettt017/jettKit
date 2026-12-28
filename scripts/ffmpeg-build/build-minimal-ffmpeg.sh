@@ -384,12 +384,12 @@ for bin in "$BIN_OUT/ffmpeg.exe" "$BIN_OUT/ffprobe.exe" "$BIN_OUT/"*.dll; do
   for dll in $imports; do
     dll_lower="$(echo "$dll" | tr '[:upper:]' '[:lower:]')"
     case "$dll_lower" in
-      kernel32.dll|msvcrt.dll|user32.dll|gdi32.dll|advapi32.dll|shell32.dll|ole32.dll|ws2_32.dll|bcrypt.dll|secur32.dll|crypt32.dll|ncrypt.dll|shlwapi.dll|oleaut32.dll|psapi.dll|winmm.dll|mfplat.dll|strmiids.dll|vfw32.dll|api-ms-win-*.dll|avcodec-*.dll|avdevice-*.dll|avfilter-*.dll|avformat-*.dll|avutil-*.dll|swresample-*.dll|swscale-*.dll|postproc-*.dll)
+      kernel32.dll|msvcrt.dll|ucrtbase.dll|user32.dll|gdi32.dll|advapi32.dll|shell32.dll|ole32.dll|ws2_32.dll|bcrypt.dll|secur32.dll|crypt32.dll|ncrypt.dll|shlwapi.dll|oleaut32.dll|psapi.dll|winmm.dll|mfplat.dll|strmiids.dll|vfw32.dll|api-ms-win-*.dll|avcodec-*.dll|avdevice-*.dll|avfilter-*.dll|avformat-*.dll|avutil-*.dll|swresample-*.dll|swscale-*.dll|postproc-*.dll)
         ;;
       *)
-        if [[ -f "/mingw64/bin/$dll" && ! -f "$BIN_OUT/$dll" ]]; then
+        if [[ -f "${MINGW_PREFIX:-/ucrt64}/bin/$dll" && ! -f "$BIN_OUT/$dll" ]]; then
           echo "  [INFO] Copying required MinGW runtime DLL: $dll"
-          cp "/mingw64/bin/$dll" "$BIN_OUT/$dll"
+          cp "${MINGW_PREFIX:-/ucrt64}/bin/$dll" "$BIN_OUT/$dll"
           strip --strip-unneeded "$BIN_OUT/$dll" || true
           MINGW_DLLS_COPIED=$((MINGW_DLLS_COPIED + 1))
         fi
