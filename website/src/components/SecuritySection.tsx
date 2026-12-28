@@ -205,7 +205,7 @@ export function SecuritySection() {
         </p>
       </div>
 
-      <div ref={visualRef} className="security-visual" data-reveal-item="">
+      <div ref={visualRef} className="security-visual">
         <GlassObject3D model="shield" pulseSignal={shieldPulse}>
           <div
             className={`security-shield-float${inViewport && !reducedMotion ? ' is-floating' : ''}`}

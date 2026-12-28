@@ -62,32 +62,24 @@ export function Hero({ onOpenRelease }: HeroProps) {
         </div>
       </div>
 
-      <div className="hero-art" data-reveal-item="">
+      <div className="hero-art">
+        <span className="hero-art-backdrop" aria-hidden="true" />
         <GlassObject3D
           model="folder"
           interactive
           isOpen={folderOpen}
           ariaExpanded={folderOpen}
-          ariaLabel={folderOpen ? 'Close 3D glass folder' : 'Open 3D glass folder'}
+          ariaLabel={folderOpen ? 'Close 3D opal folder' : 'Open 3D opal folder'}
           onToggle={toggleFolder}
         >
           <img
-            className="glass-fallback-img glass-folder-back"
-            src="assets/webp/folder-back.webp"
+            className="glass-fallback-img glass-folder-poster"
+            src={folderOpen ? 'assets/webp/folder.webp' : 'assets/webp/closed.webp'}
             alt=""
+            width={1024}
+            height={1024}
             decoding="async"
-          />
-          <img
-            className="glass-fallback-img glass-folder-item"
-            src="assets/webp/video.webp"
-            alt=""
-            decoding="async"
-          />
-          <img
-            className="glass-fallback-img glass-folder-front"
-            src="assets/webp/folder-front.webp"
-            alt=""
-            decoding="async"
+            fetchPriority="high"
           />
         </GlassObject3D>
         <span className="hero-art-hint" aria-live="polite">

@@ -8,9 +8,9 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { TOOLS_DEMO, type ToolDemoItem } from '../data/content';
+import { usePointerTilt } from '../hooks/useMotion';
 import { useSectionReveal } from '../motion';
 import { TitleInk } from './TitleInk';
-import { StudioInteractiveStage } from './StudioInteractiveStage';
 
 const FINE_MOTION_QUERY =
   '(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)';
@@ -51,6 +51,7 @@ export function ToolsDemo({ activeIndex, onSelectIndex }: ToolsDemoProps) {
   const choicesRef = useRef<HTMLDivElement>(null);
   const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const spotFramesRef = useRef<Map<HTMLElement, number>>(new Map());
+  const artTiltHandlers = usePointerTilt<HTMLImageElement>();
   const [indicator, setIndicator] = useState<IndicatorRect>({
     x: 0,
     y: 0,
@@ -173,11 +174,11 @@ export function ToolsDemo({ activeIndex, onSelectIndex }: ToolsDemoProps) {
 
   const demoNote =
     activeIndex === 0
-      ? `Sample WebP · Quality ${displayNumber}% · 512 × 512`
+      ? `Sample WebP · Quality ${displayNumber}% · 1024 × 1024`
       : activeIndex === 1
-        ? `60 s target estimate · ≈ ${((rawValue * 8) / 60).toFixed(2)} Mbps total`
+        ? `60 s sample · ≈ ${((rawValue * 8) / 60).toFixed(2)} Mbps total`
         : activeIndex === 2
-          ? `3 min track estimate · ≈ ${((rawValue * 180) / 8000).toFixed(2)} MB`
+          ? `3 min sample · ≈ ${((rawValue * 180) / 8000).toFixed(2)} MB`
           : activeIndex === 3
             ? `A4 page · ${[595, 1240, 2480][rawValue] ?? 1240} × ${[842, 1754, 3508][rawValue] ?? 1754} px`
             : `Sample video · ${[640, 854, 1280, 1920][rawValue] ?? 1280} × ${[360, 480, 720, 1080][rawValue] ?? 720} px`;
@@ -196,7 +197,7 @@ export function ToolsDemo({ activeIndex, onSelectIndex }: ToolsDemoProps) {
           </span>
         </h2>
         <span data-reveal-item="">
-          Interactive browser simulation &middot; Desktop app runs natively on Windows
+          Interactive preview &middot; Sample settings
         </span>
       </div>
 
@@ -204,7 +205,7 @@ export function ToolsDemo({ activeIndex, onSelectIndex }: ToolsDemoProps) {
         <div
           ref={choicesRef}
           className="choices"
-          aria-label="Choose a studio"
+          aria-label="Choose a tool"
         >
           <span
             aria-hidden="true"
@@ -273,15 +274,16 @@ export function ToolsDemo({ activeIndex, onSelectIndex }: ToolsDemoProps) {
             <small>{demoNote}</small>
           </div>
 
-          <div
-            key={`${activeTool.id}-stage`}
-            className="panel-stage panel-art-enter"
-          >
-            <StudioInteractiveStage
-              toolId={activeTool.id}
-              displayNumber={displayNumber}
-            />
-          </div>
+          <img
+            key={`${activeTool.id}-art`}
+            alt=""
+            id="art"
+            className="panel-art-enter studio-opal-art"
+            src={activeTool.illustration}
+            loading="lazy"
+            decoding="async"
+            {...artTiltHandlers}
+          />
         </div>
       </div>
     </section>
