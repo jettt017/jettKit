@@ -260,7 +260,10 @@ if (-not $hasArchive) {
           }
 
           foreach ($flag in $enabledExternalFlags) {
-            $srcEntry = $manifest.includedSources | Where-Object { $_.ffmpegEnableFlag -eq $flag } | Select-Object -First 1
+            $srcEntry = $manifest.includedSources | Where-Object {
+              $_.ffmpegEnableFlag -eq $flag -or
+              ($_.PSObject.Properties['additionalEnableFlags'] -and ($_.additionalEnableFlags -contains $flag))
+            } | Select-Object -First 1
             if (-not $srcEntry) {
               Fail "FAIL-CLOSED: External library flag '$flag' is enabled in -buildconf, but NO matching source entry exists in source-manifest.json!"
               continue

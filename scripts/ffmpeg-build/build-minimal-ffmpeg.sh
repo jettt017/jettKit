@@ -342,6 +342,7 @@ FFMPEG_CONFIGURE_FLAGS=(
   "--enable-libvorbis"
   "--enable-libdav1d"
   "--enable-ffnvcodec"
+  "--enable-nvenc"
   "--enable-amf"
   "--enable-libvpl"
   "--disable-outdevs"

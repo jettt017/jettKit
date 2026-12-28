@@ -72,6 +72,7 @@ function New-SyntheticArchive {
     --enable-libvorbis
     --enable-libdav1d
     --enable-ffnvcodec
+    --enable-nvenc
     --enable-amf
     --enable-libvpl
 "@
@@ -101,6 +102,7 @@ function New-SyntheticArchive {
       version = $s.version
       license = $s.license
       ffmpegEnableFlag = $s.ffmpegEnableFlag
+      additionalEnableFlags = if ($s.PSObject.Properties['additionalEnableFlags']) { $s.additionalEnableFlags } else { @() }
       archivePath = "sources/$($s.fileName)"
       licenseArchivePath = "licenses/$($s.id)-LICENSE.txt"
       sha256 = $s.sha256

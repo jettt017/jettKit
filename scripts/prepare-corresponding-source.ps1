@@ -243,6 +243,7 @@ if ($Mode -eq 'minimal') {
         repository = $src.repository
         license = $src.license
         ffmpegEnableFlag = $src.ffmpegEnableFlag
+        additionalEnableFlags = if ($src.PSObject.Properties['additionalEnableFlags']) { $src.additionalEnableFlags } else { @() }
         transitiveOf = if ($src.PSObject.Properties['transitiveOf']) { $src.transitiveOf } else { $null }
         url = $src.url
         archivePath = "sources/$($src.fileName)"

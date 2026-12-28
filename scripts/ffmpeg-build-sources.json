@@ -158,7 +158,8 @@
       "sizeBytes": 78822,
       "license": "MIT",
       "licenseFileInTarball": "nv-codec-headers-12.2.72.0/README",
-      "ffmpegEnableFlag": "--enable-ffnvcodec"
+      "ffmpegEnableFlag": "--enable-ffnvcodec",
+      "additionalEnableFlags": ["--enable-nvenc"]
     },
     {
       "id": "amf",
