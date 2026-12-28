@@ -214,6 +214,7 @@ fn phase5_5_real_world_platform_audit() {
         let res = download_media(
             &format!("p55-yt1-{}", tag),
             &DownloadMediaOptions {
+        title: None,
                 url: yt_short.to_string(),
                 output_dir: dir.clone(),
                 mode: DownloadMediaMode::AudioOnly,
@@ -261,6 +262,7 @@ fn phase5_5_real_world_platform_audit() {
         let res = download_media(
             "p55-yt2-360p",
             &DownloadMediaOptions {
+        title: None,
                 url: yt_4k.to_string(),
                 output_dir: dir.clone(),
                 mode: DownloadMediaMode::Video,
@@ -324,6 +326,7 @@ fn phase5_5_real_world_platform_audit() {
             let res = download_media(
                 "p55-tt1-video",
                 &DownloadMediaOptions {
+        title: None,
                     url: tt_url.to_string(),
                     output_dir: dir.clone(),
                     mode: DownloadMediaMode::Video,
@@ -405,6 +408,7 @@ fn phase5_5_real_world_platform_audit() {
     let cancel_res = download_media(
         "p55-cancel-live",
         &DownloadMediaOptions {
+        title: None,
             url: yt_4k.to_string(),
             output_dir: cancel_dir.clone(),
             mode: DownloadMediaMode::Video,

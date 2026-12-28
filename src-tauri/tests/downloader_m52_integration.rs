@@ -24,7 +24,7 @@ fn create_test_dir(prefix: &str) -> PathBuf {
 
 #[test]
 fn custom_filename_sanitization_and_windows_reserved_names() {
-    assert_eq!(sanitize_custom_filename("  My:Cool*Video?.mp4  "), "My_Cool_Video_.mp4");
+    assert_eq!(sanitize_custom_filename("  My:Cool*Video?.mp4  "), "My Cool Video .mp4");
     assert_eq!(sanitize_custom_filename("../../etc/passwd"), "passwd");
     assert_eq!(sanitize_custom_filename("C:\\Windows\\System32\\evil"), "evil");
     assert_eq!(sanitize_custom_filename("CON"), "CON_file");
@@ -44,6 +44,7 @@ fn build_download_args_video_mp4_h264_aac_and_audio_formats() {
 
     // 1. Video default: MP4 H.264 + AAC + --ffmpeg-location + --merge-output-format mp4
     let video_opts = DownloadMediaOptions {
+        title: None,
         url: validated.raw_url.clone(),
         output_dir: temp_dir.clone(),
         mode: DownloadMediaMode::Video,
@@ -71,6 +72,7 @@ fn build_download_args_video_mp4_h264_aac_and_audio_formats() {
         (AudioOutputFormat::Opus, "opus"),
     ] {
         let audio_opts = DownloadMediaOptions {
+        title: None,
             url: validated.raw_url.clone(),
             output_dir: temp_dir.clone(),
             mode: DownloadMediaMode::AudioOnly,
@@ -88,6 +90,7 @@ fn build_download_args_video_mp4_h264_aac_and_audio_formats() {
 
     // 3. Audio Only without FFmpeg fails cleanly with EngineUnavailable
     let audio_opts = DownloadMediaOptions {
+        title: None,
         url: validated.raw_url.clone(),
         output_dir: temp_dir.clone(),
         mode: DownloadMediaMode::AudioOnly,
@@ -174,6 +177,7 @@ fn download_media_end_to_end_with_ffprobe_validation_and_collision_safety() {
     };
 
     let options = DownloadMediaOptions {
+        title: None,
         url: "https://www.youtube.com/watch?v=test123&token=SECRET_TOKEN&sig=SECRET_SIG".to_string(),
         output_dir: out_dir.clone(),
         mode: DownloadMediaMode::Video,
@@ -257,6 +261,7 @@ fn download_media_rejects_corrupt_output_via_ffprobe_and_cleans_temp() {
     };
 
     let options = DownloadMediaOptions {
+        title: None,
         url: "https://www.youtube.com/watch?v=corrupt123".to_string(),
         output_dir: out_dir.clone(),
         mode: DownloadMediaMode::Video,
@@ -316,6 +321,7 @@ fn download_media_clean_cancellation_terminates_process_tree_and_cleans_temp() {
     };
 
     let options = DownloadMediaOptions {
+        title: None,
         url: "https://www.youtube.com/watch?v=slow123".to_string(),
         output_dir: out_dir.clone(),
         mode: DownloadMediaMode::Video,
@@ -377,6 +383,7 @@ fn download_media_maps_access_restricted_network_errors_and_missing_engine() {
     fs::create_dir_all(&out_dir).expect("create out dir");
 
     let base_opts = DownloadMediaOptions {
+        title: None,
         url: "https://www.youtube.com/watch?v=err123".to_string(),
         output_dir: out_dir.clone(),
         mode: DownloadMediaMode::Video,
@@ -422,7 +429,7 @@ fn download_media_maps_access_restricted_network_errors_and_missing_engine() {
         |_| {},
     )
     .expect_err("private video");
-    assert_eq!(err_private.code(), "access_restricted");
+    assert_eq!(err_private.code(), "private_content");
 
     // 3. Network error
     let net_script = work_dir.join("mock_net.cmd");

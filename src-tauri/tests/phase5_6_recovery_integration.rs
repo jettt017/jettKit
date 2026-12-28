@@ -305,6 +305,7 @@ fn phase5_6_real_resume_reuses_partial_bytes_and_matches_source_bytes() {
         platform: SupportedPlatform::Youtube,
     };
     let options = DownloadMediaOptions {
+        title: None,
         url: url.clone(),
         output_dir: out_dir.clone(),
         mode: DownloadMediaMode::Video,
@@ -440,6 +441,7 @@ fn phase5_6_resume_unsupported_server_falls_back_to_fresh_download() {
         platform: SupportedPlatform::Youtube,
     };
     let options = DownloadMediaOptions {
+        title: None,
         url: url.clone(),
         output_dir: out_dir.clone(),
         mode: DownloadMediaMode::Video,
@@ -534,6 +536,7 @@ fn phase5_6_resume_signature_mismatch_resets_partial_dir() {
         platform: SupportedPlatform::Youtube,
     };
     let options = DownloadMediaOptions {
+        title: None,
         url: url.clone(),
         output_dir: out_dir.clone(),
         mode: DownloadMediaMode::Video,
@@ -614,6 +617,7 @@ fn phase5_6_cancellation_cleans_up_partial_and_zero_orphans() {
         platform: SupportedPlatform::Youtube,
     };
     let options = DownloadMediaOptions {
+        title: None,
         url: url.clone(),
         output_dir: out_dir.clone(),
         mode: DownloadMediaMode::Video,

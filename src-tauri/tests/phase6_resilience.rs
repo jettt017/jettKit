@@ -689,6 +689,7 @@ async fn m63_e2e_downloader_queue_retry_range_resume_via_job_manager() {
 
     let job_id = "job-e2e-dl-resume";
     let opts = DownloadMediaOptions {
+        title: None,
         url: url.clone(),
         output_dir: out_dir.clone(),
         mode: DownloadMediaMode::Video,

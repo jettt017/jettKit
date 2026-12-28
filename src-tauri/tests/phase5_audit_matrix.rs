@@ -138,6 +138,7 @@ fn m54_platform_matrix_youtube_tiktok_instagram_and_edge_cases() {
             let res = download_media(
                 "m54-yt-video",
                 &DownloadMediaOptions {
+        title: None,
                     url: yt_url.to_string(),
                     output_dir: yt_vid_dir.clone(),
                     mode: DownloadMediaMode::Video,
@@ -176,6 +177,7 @@ fn m54_platform_matrix_youtube_tiktok_instagram_and_edge_cases() {
             let res = download_media(
                 "m54-yt-mp3",
                 &DownloadMediaOptions {
+        title: None,
                     url: yt_url.to_string(),
                     output_dir: yt_mp3_dir.clone(),
                     mode: DownloadMediaMode::AudioOnly,
@@ -209,6 +211,7 @@ fn m54_platform_matrix_youtube_tiktok_instagram_and_edge_cases() {
             let res = download_media(
                 "m54-yt-m4a",
                 &DownloadMediaOptions {
+        title: None,
                     url: yt_url.to_string(),
                     output_dir: yt_m4a_dir.clone(),
                     mode: DownloadMediaMode::AudioOnly,
@@ -261,6 +264,7 @@ fn m54_platform_matrix_youtube_tiktok_instagram_and_edge_cases() {
             let res = download_media(
                 "m54-tt-video",
                 &DownloadMediaOptions {
+        title: None,
                     url: tt_url.to_string(),
                     output_dir: tt_vid_dir.clone(),
                     mode: DownloadMediaMode::Video,
@@ -293,6 +297,7 @@ fn m54_platform_matrix_youtube_tiktok_instagram_and_edge_cases() {
             let res = download_media(
                 "m54-tt-audio",
                 &DownloadMediaOptions {
+        title: None,
                     url: tt_url.to_string(),
                     output_dir: tt_aud_dir.clone(),
                     mode: DownloadMediaMode::AudioOnly,
@@ -377,6 +382,7 @@ fn m54_platform_matrix_youtube_tiktok_instagram_and_edge_cases() {
     let cancel_res = download_media(
         "m54-live-cancel",
         &DownloadMediaOptions {
+        title: None,
             url: "https://www.youtube.com/watch?v=aqz-KE-bpKQ".to_string(),
             output_dir: cancel_dir.clone(),
             mode: DownloadMediaMode::Video,

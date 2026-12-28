@@ -1,14 +1,16 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
-use tauri::{Manager, State};
+use tauri::{Emitter, Manager, State};
 
 use crate::engines::audio::AudioJobOptions;
 use crate::engines::downloader::{
-    analyze_url, get_downloader_capabilities, validate_and_sanitize_url, AudioOutputFormat,
-    DownloadAnalysisResult, DownloadMediaMode, DownloadMediaOptions, QualityPresetId,
+    analyze_url_with_progress, get_downloader_capabilities, validate_and_sanitize_url,
+    AudioOutputFormat, DownloadAnalysisResult, DownloadMediaMode, DownloadMediaOptions,
+    QualityPresetId,
 };
 use crate::engines::ffmpeg::{
     get_ffmpeg_binaries, get_ffmpeg_discovery_report, probe_media, FfmpegProbeStatus,
@@ -25,12 +27,25 @@ use crate::engines::video::{
 };
 use crate::files::{default_output_dir, open_in_explorer, validate_output_dir};
 use crate::jobs::JobManager;
+use crate::services::thumbnail_service::{
+    ThumbnailCacheStats, ThumbnailRequest, ThumbnailResult, ThumbnailService,
+};
 use crate::storage::{HistoryRecord, JobRecord, NewJob, NewJobInput, Storage};
 
 pub struct AppState {
     pub storage: Arc<Storage>,
     pub jobs: Arc<JobManager>,
+    pub thumbnails: Arc<ThumbnailService>,
+    pub analysis_cancellations: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
     pub allow_force_close: Arc<AtomicBool>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadAnalysisProgressEvent {
+    pub request_id: String,
+    pub stage: String,
+    pub label: String,
 }
 
 fn allow_asset_file(app: &tauri::AppHandle, path: &Path) {
@@ -969,12 +984,123 @@ pub async fn render_pdf_page_thumbnail(
 }
 
 #[tauri::command]
-pub async fn analyze_download_url(url: String) -> Result<DownloadAnalysisResult, String> {
-    tokio::task::spawn_blocking(move || {
-        analyze_url(&url, None).map_err(|e| format!("[{}] {}", e.code(), e))
+pub async fn get_media_thumbnail(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    request: ThumbnailRequest,
+) -> Result<ThumbnailResult, String> {
+    let result = state
+        .thumbnails
+        .get_or_generate_local(request)
+        .await
+        .map_err(|e| e.to_string())?;
+    if let Some(ref thumb_path) = result.thumbnail_path {
+        allow_asset_file(&app, &PathBuf::from(thumb_path));
+    }
+    Ok(result)
+}
+
+#[tauri::command]
+pub fn cancel_thumbnail_request(
+    state: State<'_, AppState>,
+    request_id: String,
+) -> Result<bool, String> {
+    Ok(state.thumbnails.cancel_request(&request_id))
+}
+
+#[tauri::command]
+pub fn get_thumbnail_cache_stats(
+    state: State<'_, AppState>,
+) -> Result<ThumbnailCacheStats, String> {
+    Ok(state.thumbnails.cache_stats())
+}
+
+#[tauri::command]
+pub fn clear_thumbnail_cache(state: State<'_, AppState>) -> Result<ThumbnailCacheStats, String> {
+    state.thumbnails.clear_cache().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn analyze_download_url(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    url: String,
+    request_id: Option<String>,
+) -> Result<DownloadAnalysisResult, String> {
+    let req_id = request_id
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| format!("an-{}", uuid::Uuid::new_v4()));
+
+    let cancel_flag = Arc::new(AtomicBool::new(false));
+    if let Ok(mut map) = state.analysis_cancellations.lock() {
+        map.insert(req_id.clone(), Arc::clone(&cancel_flag));
+    }
+
+    let cancellations = Arc::clone(&state.analysis_cancellations);
+    let thumbnails = Arc::clone(&state.thumbnails);
+    let app_clone = app.clone();
+    let req_id_clone = req_id.clone();
+    let flag_clone = Arc::clone(&cancel_flag);
+
+    let result = tokio::task::spawn_blocking(move || {
+        let emit_stage = |stage: &'static str, label: &'static str| {
+            let _ = app_clone.emit(
+                "download_analysis_progress",
+                DownloadAnalysisProgressEvent {
+                    request_id: req_id_clone.clone(),
+                    stage: stage.to_string(),
+                    label: label.to_string(),
+                },
+            );
+        };
+
+        let mut analysis = analyze_url_with_progress(&url, Some(&flag_clone), emit_stage)
+            .map_err(|e| format!("[{}] {}", e.code(), e))?;
+
+        if flag_clone.load(Ordering::SeqCst) {
+            return Err("[cancelled] Analysis cancelled by user.".to_string());
+        }
+
+        if !analysis.thumbnail_candidates.is_empty() {
+            emit_stage("finalizing", "Finalizing preview...");
+            if let Ok(thumb_res) =
+                thumbnails.fetch_and_cache_remote_thumbnail(&analysis.thumbnail_candidates, 640, 360)
+            {
+                if let Some(ref thumb_path) = thumb_res.thumbnail_path {
+                    allow_asset_file(&app_clone, &PathBuf::from(thumb_path));
+                    analysis.thumbnail_path = Some(thumb_path.clone());
+                }
+            }
+        }
+
+        if flag_clone.load(Ordering::SeqCst) {
+            return Err("[cancelled] Analysis cancelled by user.".to_string());
+        }
+
+        Ok(analysis)
     })
     .await
-    .map_err(|e| format!("[process_error] Analysis task failed: {}", e))?
+    .map_err(|e| format!("[process_error] Analysis task failed: {}", e))?;
+
+    if let Ok(mut map) = cancellations.lock() {
+        map.remove(&req_id);
+    }
+
+    result
+}
+
+#[tauri::command]
+pub fn cancel_download_analysis(
+    state: State<'_, AppState>,
+    request_id: String,
+) -> Result<bool, String> {
+    if let Ok(map) = state.analysis_cancellations.lock() {
+        if let Some(flag) = map.get(&request_id) {
+            flag.store(true, Ordering::SeqCst);
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 #[tauri::command]
@@ -1016,10 +1142,20 @@ pub fn enqueue_download_job(
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
 
+    let display_title: String = request
+        .title
+        .as_deref()
+        .map(|s| s.chars().filter(|c| !c.is_control()).collect::<String>())
+        .map(|s| s.trim().chars().take(200).collect::<String>())
+        .filter(|s| !s.is_empty())
+        .or_else(|| clean_custom_filename.clone())
+        .unwrap_or_else(|| format!("{} media", validated.platform.display_name()));
+
     // Always persist ONLY the sanitized URL (sensitive query params stripped).
     let normalized_options = DownloadMediaOptions {
         url: validated.sanitized_url.clone(),
         output_dir: PathBuf::from(&output_dir),
+        title: Some(display_title.clone()),
         mode: request.mode,
         quality: request.quality,
         audio_format: request.audio_format,
@@ -1035,15 +1171,6 @@ pub fn enqueue_download_job(
         ),
         DownloadMediaMode::Video => format!("Download video ({} MP4)", request.quality.label()),
     };
-
-    let display_title: String = request
-        .title
-        .as_deref()
-        .map(|s| s.chars().filter(|c| !c.is_control()).collect::<String>())
-        .map(|s| s.trim().chars().take(200).collect::<String>())
-        .filter(|s| !s.is_empty())
-        .or(clean_custom_filename)
-        .unwrap_or_else(|| format!("{} media", validated.platform.display_name()));
 
     let mime_type = match request.mode {
         DownloadMediaMode::AudioOnly => match request.audio_format {
@@ -1117,6 +1244,11 @@ pub fn list_history(
 
 #[tauri::command]
 pub fn delete_history_item(state: State<'_, AppState>, history_id: String) -> Result<(), String> {
+    if let Ok(paths) = state.storage.get_history_output_paths(&[history_id.clone()]) {
+        for p in paths {
+            state.thumbnails.invalidate_for_source(&p);
+        }
+    }
     state
         .storage
         .delete_history_item(&history_id)
@@ -1125,6 +1257,11 @@ pub fn delete_history_item(state: State<'_, AppState>, history_id: String) -> Re
 
 #[tauri::command]
 pub fn clear_history(state: State<'_, AppState>, ids: Vec<String>) -> Result<usize, String> {
+    if let Ok(paths) = state.storage.get_history_output_paths(&ids) {
+        for p in paths {
+            state.thumbnails.invalidate_for_source(&p);
+        }
+    }
     state.storage.clear_history(&ids).map_err(|e| e.to_string())
 }
 

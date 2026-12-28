@@ -60,12 +60,20 @@ pub enum DownloaderError {
     InvalidUrl(String),
     #[error("Unsupported platform: {0}")]
     UnsupportedPlatform(String),
+    #[error("Unsupported media type: {0}")]
+    UnsupportedMediaType(String),
     #[error("Network error: {0}")]
     NetworkError(String),
     #[error("Access restricted: {0}")]
     AccessRestricted(String),
+    #[error("Login required: {0}")]
+    LoginRequired(String),
+    #[error("Private content: {0}")]
+    PrivateContent(String),
     #[error("Media unavailable: {0}")]
     MediaUnavailable(String),
+    #[error("Metadata unavailable: {0}")]
+    MetadataUnavailable(String),
     #[error("Rate limited: {0}")]
     RateLimited(String),
     #[error("Extractor error: {0}")]
@@ -93,9 +101,13 @@ impl DownloaderError {
         match self {
             Self::InvalidUrl(_) => "invalid_url",
             Self::UnsupportedPlatform(_) => "unsupported_platform",
+            Self::UnsupportedMediaType(_) => "unsupported_media_type",
             Self::NetworkError(_) => "network_error",
             Self::AccessRestricted(_) => "access_restricted",
+            Self::LoginRequired(_) => "login_required",
+            Self::PrivateContent(_) => "private_content",
             Self::MediaUnavailable(_) => "media_unavailable",
+            Self::MetadataUnavailable(_) => "metadata_unavailable",
             Self::RateLimited(_) => "rate_limited",
             Self::ExtractorError(_) => "extractor_error",
             Self::EngineUnavailable(_) => "engine_unavailable",
@@ -212,6 +224,11 @@ pub struct DownloadAnalysisResult {
     pub uploader: Option<String>,
     pub duration_sec: Option<f64>,
     pub thumbnail_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumbnail_path: Option<String>,
+    #[serde(skip_serializing, default)]
+    pub thumbnail_candidates: Vec<String>,
+    pub default_filename: String,
     pub platform: SupportedPlatform,
     pub extractor: Option<String>,
     pub sanitized_url: String,
@@ -755,7 +772,7 @@ pub fn validate_download_output_dir(output_dir: &Path) -> Result<PathBuf, Downlo
     Ok(output_dir.to_path_buf())
 }
 
-/// Classifies `yt-dlp` stderr text into a structured, user-friendly `DownloaderError`
+/// Classifies `yt-dlp` stderr text into a structured, user-friendly English `DownloaderError`
 /// without leaking raw cookies or credentials.
 pub fn classify_yt_dlp_stderr(stderr: &str) -> DownloaderError {
     let lower = stderr.to_ascii_lowercase();
@@ -767,7 +784,28 @@ pub fn classify_yt_dlp_stderr(stderr: &str) -> DownloaderError {
         || lower.contains("ratelimit")
     {
         return DownloaderError::RateLimited(
-            "Permintaan dibatasi sementara oleh platform (rate-limit / HTTP 429). Coba lagi beberapa saat lagi.".to_string(),
+            "Requests are temporarily rate-limited by the platform (HTTP 429). Please wait a moment and try again.".to_string(),
+        );
+    }
+
+    if lower.contains("no video formats found")
+        || lower.contains("no video in this")
+        || lower.contains("there is no video")
+        || (lower.contains("tiktok") && lower.contains("/photo/"))
+    {
+        return DownloaderError::UnsupportedMediaType(
+            "Photo posts and image slideshows are not supported for this link. JettKit Downloader currently supports public video and audio streams only.".to_string(),
+        );
+    }
+
+    if lower.contains("private video")
+        || lower.contains("this video is private")
+        || lower.contains("account is private")
+        || lower.contains("private account")
+        || lower.contains("members-only")
+    {
+        return DownloaderError::PrivateContent(
+            "This content is private or restricted to specific accounts and cannot be downloaded.".to_string(),
         );
     }
 
@@ -775,19 +813,21 @@ pub fn classify_yt_dlp_stderr(stderr: &str) -> DownloaderError {
         || lower.contains("login required")
         || lower.contains("requires authentication")
         || lower.contains("cookies")
-        || lower.contains("private video")
-        || lower.contains("this video is private")
-        || lower.contains("members-only")
-        || lower.contains("age-restricted")
+        || lower.contains("http error 401")
+    {
+        return DownloaderError::LoginRequired(
+            "This platform requires additional access or login to retrieve this media. JettKit does not read browser cookies or private accounts.".to_string(),
+        );
+    }
+
+    if lower.contains("age-restricted")
         || lower.contains("confirm your age")
         || lower.contains("not available in your country")
         || lower.contains("geo-restricted")
-        || lower.contains("http error 401")
         || lower.contains("http error 403")
-        || lower.contains("account is private")
     {
         return DownloaderError::AccessRestricted(
-            "Konten ini bersifat privat, dibatasi wilayah/usia, atau memerlukan login (tidak didukung di v1.0).".to_string(),
+            "This media is restricted by region, age, or platform access policy.".to_string(),
         );
     }
 
@@ -799,7 +839,7 @@ pub fn classify_yt_dlp_stderr(stderr: &str) -> DownloaderError {
         || lower.contains("errno 28")
     {
         return DownloaderError::InsufficientStorage(
-            "Ruang penyimpanan di folder tujuan tidak mencukupi untuk menyelesaikan unduhan. Bebaskan ruang disk lalu coba lagi.".to_string(),
+            "Not enough free disk space in the destination folder to complete the download. Free up space and try again.".to_string(),
         );
     }
 
@@ -831,13 +871,13 @@ pub fn classify_yt_dlp_stderr(stderr: &str) -> DownloaderError {
         || lower.contains("http error 504")
     {
         return DownloaderError::NetworkError(
-            "Gagal terhubung ke server sumber (koneksi terputus, DNS gagal, atau timeout). File parsial dipertahankan agar dapat dilanjutkan saat retry.".to_string(),
+            "Could not connect to the source server (connection interrupted, DNS failure, or timeout). Partial files are kept so you can retry.".to_string(),
         );
     }
 
     if lower.contains("unsupported url") {
         return DownloaderError::UnsupportedPlatform(
-            "URL ini tidak didukung oleh ekstraktor platform publik.".to_string(),
+            "This URL is not supported by the public platform extractor.".to_string(),
         );
     }
 
@@ -851,14 +891,12 @@ pub fn classify_yt_dlp_stderr(stderr: &str) -> DownloaderError {
         || lower.contains("this video is unavailable")
     {
         return DownloaderError::MediaUnavailable(
-            "Media tidak tersedia, sudah dihapus, atau tautan tidak ditemukan.".to_string(),
+            "This media is unavailable, has been removed, or the link could not be found.".to_string(),
         );
     }
 
     if lower.contains("not a valid url") {
-        return DownloaderError::InvalidUrl(
-            "Format tautan tidak valid.".to_string(),
-        );
+        return DownloaderError::InvalidUrl("The URL format is not valid.".to_string());
     }
 
     if lower.contains("ffmpeg is not installed")
@@ -869,7 +907,7 @@ pub fn classify_yt_dlp_stderr(stderr: &str) -> DownloaderError {
         || (lower.contains("merging of multiple formats") && lower.contains("ffmpeg"))
     {
         return DownloaderError::EngineUnavailable(
-            "FFmpeg lokal tidak ditemukan atau tidak dapat diakses oleh yt-dlp untuk menggabungkan stream video/audio.".to_string(),
+            "Local FFmpeg was not found or could not be accessed by yt-dlp to merge video/audio streams.".to_string(),
         );
     }
 
@@ -880,7 +918,7 @@ pub fn classify_yt_dlp_stderr(stderr: &str) -> DownloaderError {
     {
         let snippet = summarize_yt_dlp_stderr(stderr);
         return DownloaderError::ProcessError(format!(
-            "Proses merge/konversi FFmpeg gagal: {}",
+            "FFmpeg merge or conversion failed: {}",
             snippet
         ));
     }
@@ -889,26 +927,27 @@ pub fn classify_yt_dlp_stderr(stderr: &str) -> DownloaderError {
         || lower.contains("requested format not available")
     {
         return DownloaderError::MediaUnavailable(
-            "Format atau kualitas video yang dipilih tidak tersedia untuk tautan ini. Coba pilih kualitas lain (mis. Best Available).".to_string(),
+            "The selected quality or format is not available for this link. Try choosing Best Available.".to_string(),
+        );
+    }
+
+    if lower.contains("empty media response") {
+        return DownloaderError::MetadataUnavailable(
+            "Media metadata could not be retrieved from the platform. Public unauthenticated access may be restricted for this post.".to_string(),
         );
     }
 
     if lower.contains("unable to extract")
         || lower.contains("extractor error")
-        || lower.contains("empty media response")
-        || lower.contains("no video formats found")
         || lower.contains("please report this issue")
     {
         return DownloaderError::ExtractorError(
-            "Ekstraktor platform gagal membaca struktur media (kemungkinan perubahan dari platform sumber).".to_string(),
+            "Could not extract media metadata from this platform link.".to_string(),
         );
     }
 
     let snippet = summarize_yt_dlp_stderr(stderr);
-    DownloaderError::ProcessError(format!(
-        "yt-dlp gagal memproses media: {}",
-        snippet
-    ))
+    DownloaderError::ProcessError(format!("yt-dlp failed to process media: {}", snippet))
 }
 
 /// Sanitizes a `yt-dlp` stderr snippet so sensitive headers (`Authorization`, `Cookie`,
@@ -1026,6 +1065,18 @@ struct RawYtDlpFormat {
 }
 
 #[derive(Debug, Deserialize)]
+struct RawYtDlpThumbnail {
+    #[serde(default)]
+    url: Option<String>,
+    #[serde(default)]
+    width: Option<u32>,
+    #[serde(default)]
+    height: Option<u32>,
+    #[serde(default)]
+    preference: Option<i32>,
+}
+
+#[derive(Debug, Deserialize)]
 struct RawYtDlpMetadata {
     #[serde(default)]
     title: Option<String>,
@@ -1037,6 +1088,8 @@ struct RawYtDlpMetadata {
     duration: Option<f64>,
     #[serde(default)]
     thumbnail: Option<String>,
+    #[serde(default)]
+    thumbnails: Vec<RawYtDlpThumbnail>,
     #[serde(default)]
     webpage_url: Option<String>,
     #[serde(default)]
@@ -1122,7 +1175,7 @@ pub fn parse_yt_dlp_metadata(
         (validated_input.platform, validated_input.sanitized_url.clone())
     };
 
-    let thumbnail_url = raw.thumbnail.and_then(|t| {
+    let thumbnail_url = raw.thumbnail.as_deref().and_then(|t| {
         let trimmed = t.trim();
         if trimmed.starts_with("https://") && !trimmed.chars().any(|c| c.is_whitespace()) {
             Some(trimmed.to_string())
@@ -1130,6 +1183,55 @@ pub fn parse_yt_dlp_metadata(
             None
         }
     });
+
+    // Build ordered, deduplicated HTTPS thumbnail candidates (preferring ~480-1280px wide)
+    let mut ranked_thumbs: Vec<(i64, String)> = Vec::new();
+    for thumb in &raw.thumbnails {
+        let Some(ref u) = thumb.url else { continue };
+        let trimmed = u.trim();
+        if !trimmed.starts_with("https://") || trimmed.chars().any(|c| c.is_whitespace()) {
+            continue;
+        }
+        let w = thumb.width.unwrap_or(0) as i64;
+        let h = thumb.height.unwrap_or(0) as i64;
+        let pref = thumb.preference.unwrap_or(0) as i64;
+        let size_score = if (480..=1280).contains(&w) {
+            1000 + w
+        } else if w > 1280 {
+            900 - (w - 1280).min(400)
+        } else if w > 0 {
+            w
+        } else if h > 0 {
+            h
+        } else {
+            200
+        };
+        // Prefer JPEG/WebP/PNG over unknown extensions
+        let lower = trimmed.to_ascii_lowercase();
+        let ext_bonus = if lower.contains(".jpg") || lower.contains(".jpeg") || lower.contains(".webp") || lower.contains(".png") {
+            100
+        } else {
+            0
+        };
+        ranked_thumbs.push((size_score + ext_bonus + pref * 10, trimmed.to_string()));
+    }
+    ranked_thumbs.sort_by(|a, b| b.0.cmp(&a.0));
+
+    let mut thumbnail_candidates: Vec<String> = Vec::new();
+    let mut seen_thumbs: HashSet<String> = HashSet::new();
+    if let Some(ref primary) = thumbnail_url {
+        if seen_thumbs.insert(primary.clone()) {
+            thumbnail_candidates.push(primary.clone());
+        }
+    }
+    for (_, u) in ranked_thumbs {
+        if seen_thumbs.insert(u.clone()) {
+            thumbnail_candidates.push(u);
+        }
+        if thumbnail_candidates.len() >= 6 {
+            break;
+        }
+    }
 
     // Find best audio-only stream for merge estimation and Audio Only option.
     let best_audio = raw
@@ -1310,17 +1412,28 @@ pub fn parse_yt_dlp_metadata(
         .filter(|t| !t.is_empty())
         .unwrap_or_else(|| "Untitled Media".to_string());
 
+    let default_filename = resolve_download_filename_stem(None, Some(&title), None);
+
     let uploader = raw
         .uploader
         .or(raw.channel)
         .map(|u| u.trim().to_string())
         .filter(|u| !u.is_empty());
 
+    if options.is_empty() {
+        return Err(DownloaderError::UnsupportedMediaType(
+            "No downloadable video or audio streams were found for this link.".to_string(),
+        ));
+    }
+
     Ok(DownloadAnalysisResult {
         title,
         uploader,
         duration_sec: raw.duration,
         thumbnail_url,
+        thumbnail_path: None,
+        thumbnail_candidates,
+        default_filename,
         platform: final_platform,
         extractor: raw.extractor_key,
         sanitized_url: validated_input.sanitized_url.clone(),
@@ -1336,21 +1449,56 @@ pub fn analyze_url(
     raw_url: &str,
     cancel_flag: Option<&AtomicBool>,
 ) -> Result<DownloadAnalysisResult, DownloaderError> {
-    analyze_url_with_binary(raw_url, get_yt_dlp_binary(), cancel_flag)
+    analyze_url_with_binary_and_progress(raw_url, get_yt_dlp_binary(), cancel_flag, |_, _| {})
 }
 
-/// Testable entry point allowing explicit injection of `Option<&YtDlpBinary>`
-/// (e.g., to test graceful `EngineUnavailable` behavior even when `yt-dlp` is installed locally).
+/// Analyzes a public media URL and reports real backend stages (`validating`,
+/// `retrieving`, `checking_formats`) via `on_stage`.
+pub fn analyze_url_with_progress<F>(
+    raw_url: &str,
+    cancel_flag: Option<&AtomicBool>,
+    on_stage: F,
+) -> Result<DownloadAnalysisResult, DownloaderError>
+where
+    F: FnMut(&'static str, &'static str),
+{
+    analyze_url_with_binary_and_progress(raw_url, get_yt_dlp_binary(), cancel_flag, on_stage)
+}
+
+/// Testable entry point allowing explicit injection of `Option<&YtDlpBinary>`.
 pub fn analyze_url_with_binary(
     raw_url: &str,
     binary: Option<&YtDlpBinary>,
     cancel_flag: Option<&AtomicBool>,
 ) -> Result<DownloadAnalysisResult, DownloaderError> {
+    analyze_url_with_binary_and_progress(raw_url, binary, cancel_flag, |_, _| {})
+}
+
+/// Testable entry point with real stage reporting.
+pub fn analyze_url_with_binary_and_progress<F>(
+    raw_url: &str,
+    binary: Option<&YtDlpBinary>,
+    cancel_flag: Option<&AtomicBool>,
+    mut on_stage: F,
+) -> Result<DownloadAnalysisResult, DownloaderError>
+where
+    F: FnMut(&'static str, &'static str),
+{
+    on_stage("validating", "Analyzing link...");
     let validated = validate_and_sanitize_url(raw_url)?;
+
+    // Reject obvious photo-only URLs early where yt-dlp cannot extract video/audio
+    if validated.platform == SupportedPlatform::Tiktok
+        && validated.raw_url.to_ascii_lowercase().contains("/photo/")
+    {
+        return Err(DownloaderError::UnsupportedMediaType(
+            "Photo posts and image slideshows are not supported for this link. JettKit Downloader currently supports public video and audio streams only.".to_string(),
+        ));
+    }
 
     let bin = binary.ok_or_else(|| {
         DownloaderError::EngineUnavailable(
-            "Mesin yt-dlp belum ditemukan (cek YT_DLP_PATH, folder bin/, atau PATH Windows). Fitur lokal tetap dapat digunakan.".to_string(),
+            "yt-dlp engine not found (check YT_DLP_PATH, local bin/, or Windows PATH). Local studios remain available offline.".to_string(),
         )
     })?;
 
@@ -1359,6 +1507,8 @@ pub fn analyze_url_with_binary(
             return Err(DownloaderError::Cancelled);
         }
     }
+
+    on_stage("retrieving", "Retrieving media information...");
 
     let mut cmd = Command::new(&bin.path);
     cmd.args([
@@ -1404,7 +1554,7 @@ pub fn analyze_url_with_binary(
     loop {
         if let Some(flag) = cancel_flag {
             if flag.load(Ordering::Relaxed) {
-                let _ = terminate_process_tree(child.id());
+                terminate_process_tree(child.id());
                 let _ = child.kill();
                 let _ = child.wait();
                 return Err(DownloaderError::Cancelled);
@@ -1420,29 +1570,36 @@ pub fn analyze_url_with_binary(
                     .and_then(|h| h.join().ok())
                     .unwrap_or_default();
 
+                if let Some(flag) = cancel_flag {
+                    if flag.load(Ordering::Relaxed) {
+                        return Err(DownloaderError::Cancelled);
+                    }
+                }
+
                 if !status.success() {
                     let stderr = String::from_utf8_lossy(&stderr_bytes);
                     return Err(classify_yt_dlp_stderr(&stderr));
                 }
 
+                on_stage("checking_formats", "Checking available formats...");
                 let stdout = String::from_utf8_lossy(&stdout_bytes);
                 let ffmpeg_merge_available = get_ffmpeg_binaries().is_some();
                 return parse_yt_dlp_metadata(&stdout, &validated, ffmpeg_merge_available);
             }
             Ok(None) => {
                 if start.elapsed() >= timeout {
-                    let _ = terminate_process_tree(child.id());
+                    terminate_process_tree(child.id());
                     let _ = child.kill();
                     let _ = child.wait();
                     return Err(DownloaderError::Timeout(format!(
-                        "Analisis URL melebihi batas waktu {} detik.",
+                        "Link analysis timed out after {} seconds. Please check your connection and try again.",
                         ANALYZE_TIMEOUT_SECS
                     )));
                 }
                 std::thread::sleep(Duration::from_millis(50));
             }
             Err(e) => {
-                let _ = terminate_process_tree(child.id());
+                terminate_process_tree(child.id());
                 let _ = child.kill();
                 let _ = child.wait();
                 return Err(DownloaderError::NetworkError(format!(
@@ -1527,6 +1684,8 @@ pub struct DownloadMediaOptions {
     pub url: String,
     pub output_dir: PathBuf,
     #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
     pub mode: DownloadMediaMode,
     #[serde(default = "default_quality_preset")]
     pub quality: QualityPresetId,
@@ -1570,50 +1729,10 @@ pub struct DownloadMediaResult {
     pub elapsed_ms: u64,
 }
 
-/// Sanitizes a user-supplied custom filename stem so it is safe on Windows,
-/// cannot escape the target directory, and never uses reserved device names.
-pub fn sanitize_custom_filename(raw: &str) -> String {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return "download".to_string();
-    }
-
-    // Strip any directory components if the user pasted a path-like string
-    let leaf = trimmed
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or(trimmed)
-        .trim();
-
-    // Remove control chars and replace Windows-forbidden filename characters
-    let mut cleaned: String = leaf
-        .chars()
-        .filter(|c| !c.is_control())
-        .map(|c| match c {
-            '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => '_',
-            _ => c,
-        })
-        .collect();
-
-    // Collapse repeated underscores/whitespace and trim trailing dots/spaces (Windows rule)
-    while cleaned.contains("..") {
-        cleaned = cleaned.replace("..", ".");
-    }
-    let cleaned = cleaned.trim().trim_matches(['.', ' ']).to_string();
-
-    if cleaned.is_empty() {
-        return "download".to_string();
-    }
-
-    // Enforce safe max stem length (120 chars)
-    let mut truncated: String = cleaned.chars().take(120).collect();
-    truncated = truncated.trim_end_matches(['.', ' ']).to_string();
-    if truncated.is_empty() {
-        return "download".to_string();
-    }
-
-    let upper = truncated.to_ascii_uppercase();
-    let is_windows_reserved = matches!(
+fn is_windows_reserved_device_name(stem: &str) -> bool {
+    let base = stem.split('.').next().unwrap_or(stem).trim();
+    let upper = base.to_ascii_uppercase();
+    matches!(
         upper.as_str(),
         "CON"
             | "PRN"
@@ -1637,13 +1756,129 @@ pub fn sanitize_custom_filename(raw: &str) -> String {
             | "LPT7"
             | "LPT8"
             | "LPT9"
-    );
+    )
+}
 
-    if is_windows_reserved {
+/// Sanitizes a media title or user-supplied custom filename stem so it is safe on Windows,
+/// preserves Unicode characters cleanly, prevents path traversal, caps length, and guards
+/// against Windows reserved device names (including `CON.mp4` / `NUL.txt`).
+pub fn sanitize_custom_filename(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return "download".to_string();
+    }
+
+    // Prevent path traversal: if input looks like a filesystem path (drive prefix, leading slash,
+    // or parent-dir traversal), take only the final path segment; otherwise preserve full media
+    // titles that contain slashes (e.g., "10/10 Review" or "Fast / Guide").
+    let looks_like_path = trimmed.starts_with('/')
+        || trimmed.starts_with('\\')
+        || trimmed.contains("../")
+        || trimmed.contains("..\\")
+        || (trimmed.len() >= 3
+            && trimmed.as_bytes()[0].is_ascii_alphabetic()
+            && trimmed.as_bytes()[1] == b':'
+            && matches!(trimmed.as_bytes()[2], b'\\' | b'/'));
+    let leaf = if looks_like_path {
+        trimmed
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or(trimmed)
+            .trim()
+    } else {
+        trimmed
+    };
+
+    // Strip control characters and Unicode bidi/zero-width overrides; replace Windows-forbidden chars
+    let mut cleaned = String::with_capacity(leaf.len());
+    let mut prev_space = false;
+    for c in leaf.chars() {
+        if c.is_control()
+            || matches!(
+                c,
+                '\u{200B}'
+                    | '\u{200C}'
+                    | '\u{200D}'
+                    | '\u{FEFF}'
+                    | '\u{202A}'..='\u{202E}'
+                    | '\u{2066}'..='\u{2069}'
+            )
+        {
+            continue;
+        }
+        let mapped = match c {
+            '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => ' ',
+            _ if c.is_whitespace() => ' ',
+            _ => c,
+        };
+        if mapped == ' ' {
+            if !prev_space {
+                cleaned.push(' ');
+                prev_space = true;
+            }
+        } else {
+            cleaned.push(mapped);
+            prev_space = false;
+        }
+    }
+
+    while cleaned.contains("..") {
+        cleaned = cleaned.replace("..", ".");
+    }
+    let cleaned = cleaned.trim().trim_matches(['.', ' ']).to_string();
+
+    if cleaned.is_empty() {
+        return "download".to_string();
+    }
+
+    // Enforce safe max stem length (120 Unicode scalar values)
+    let mut truncated: String = cleaned.chars().take(120).collect();
+    truncated = truncated.trim().trim_end_matches(['.', ' ']).to_string();
+    if truncated.is_empty() {
+        return "download".to_string();
+    }
+
+    if is_windows_reserved_device_name(&truncated) {
         format!("{}_file", truncated)
     } else {
         truncated
     }
+}
+
+/// Resolves the final output filename stem for a download:
+/// 1. Preserves non-empty `custom_filename` if provided by the user.
+/// 2. Falls back to the actual `media_title` (sanitized for Windows).
+/// 3. Falls back to `"download"` only if neither is usable.
+pub fn resolve_download_filename_stem(
+    custom_filename: Option<&str>,
+    media_title: Option<&str>,
+    target_ext: Option<&str>,
+) -> String {
+    let strip_matching_ext = |input: &str| -> String {
+        let trimmed = input.trim();
+        if let Some(ext) = target_ext {
+            let clean_ext = ext.trim().trim_start_matches('.').to_ascii_lowercase();
+            if !clean_ext.is_empty() {
+                let suffix = format!(".{}", clean_ext);
+                if trimmed.to_ascii_lowercase().ends_with(&suffix)
+                    && trimmed.len() > suffix.len()
+                {
+                    return trimmed[..trimmed.len() - suffix.len()].to_string();
+                }
+            }
+        }
+        trimmed.to_string()
+    };
+
+    if let Some(custom) = custom_filename.map(str::trim).filter(|s| !s.is_empty()) {
+        let stripped = strip_matching_ext(custom);
+        return sanitize_custom_filename(&stripped);
+    }
+    if let Some(title) = media_title.map(str::trim).filter(|s| !s.is_empty()) {
+        let stripped = strip_matching_ext(title);
+        return sanitize_custom_filename(&stripped);
+    }
+    "download".to_string()
 }
 
 /// Builds the `yt-dlp` format selector string for the requested mode and quality.
@@ -1685,7 +1920,7 @@ pub fn build_download_args(
     let ffmpeg_available = ffmpeg_bins.is_some();
     if options.mode == DownloadMediaMode::AudioOnly && !ffmpeg_available {
         return Err(DownloaderError::EngineUnavailable(
-            "FFmpeg lokal tidak ditemukan untuk ekstraksi audio (MP3/M4A/Opus).".to_string(),
+            "Local FFmpeg not found for audio extraction (MP3/M4A/Opus).".to_string(),
         ));
     }
 
@@ -2145,7 +2380,7 @@ pub fn check_available_disk_space(dir: &Path, required_bytes: u64) -> Result<u64
             let avail_mb = available as f64 / (1024.0 * 1024.0);
             let req_mb = required_bytes as f64 / (1024.0 * 1024.0);
             return Err(DownloaderError::InsufficientStorage(format!(
-                "Ruang penyimpanan tidak mencukupi di {} (tersedia {:.1} MB, dibutuhkan ~{:.1} MB). Bebaskan ruang disk lalu coba lagi.",
+                "Not enough free disk space in {} ({:.1} MB available, ~{:.1} MB required). Free up space and try again.",
                 dir.display(),
                 avail_mb,
                 req_mb
@@ -2281,7 +2516,7 @@ where
 
     let bin = yt_dlp_bin.ok_or_else(|| {
         DownloaderError::EngineUnavailable(
-            "Mesin yt-dlp belum ditemukan (cek YT_DLP_PATH, folder bin/, atau PATH Windows). Fitur lokal tetap dapat digunakan.".to_string(),
+            "yt-dlp engine not found (check YT_DLP_PATH, local bin/, or Windows PATH). Local studios remain available offline.".to_string(),
         )
     })?;
 
@@ -2652,11 +2887,11 @@ where
             DownloadMediaMode::AudioOnly => options.audio_format.as_str(),
         });
 
-    let stem = options
-        .custom_filename
-        .as_deref()
-        .map(sanitize_custom_filename)
-        .unwrap_or_else(|| "download".to_string());
+    let stem = resolve_download_filename_stem(
+        options.custom_filename.as_deref(),
+        options.title.as_deref(),
+        Some(final_ext),
+    );
 
     let final_path = resolve_non_colliding_path(&output_dir, &stem, final_ext);
     if let Err(e) = fs::rename(&produced_file, &final_path) {

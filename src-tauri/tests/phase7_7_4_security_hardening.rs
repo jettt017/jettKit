@@ -127,6 +127,7 @@ fn argument_injection_and_url_validation_hardening() {
 
     let tmp_dir = tempfile::tempdir().expect("temp dir");
     let opts = DownloadMediaOptions {
+        title: None,
         url: valid.raw_url.clone(),
         output_dir: tmp_dir.path().to_path_buf(),
         mode: DownloadMediaMode::Video,
@@ -205,9 +206,14 @@ fn error_taxonomy_classifies_rate_limit_and_access_restrictions() {
     assert!(e429.is_retryable_network_failure());
 
     let e401 = classify_yt_dlp_stderr("ERROR: [Instagram] Sign in to confirm your age or login required");
-    assert!(matches!(e401, DownloaderError::AccessRestricted(_)));
-    assert_eq!(e401.code(), "access_restricted");
+    assert!(matches!(e401, DownloaderError::LoginRequired(_)));
+    assert_eq!(e401.code(), "login_required");
     assert!(!e401.is_retryable_network_failure());
+
+    let e403 = classify_yt_dlp_stderr("ERROR: HTTP Error 403: Forbidden (geo-restricted)");
+    assert!(matches!(e403, DownloaderError::AccessRestricted(_)));
+    assert_eq!(e403.code(), "access_restricted");
+    assert!(!e403.is_retryable_network_failure());
 
     let e_disk = classify_yt_dlp_stderr("ERROR: [Errno 28] No space left on device");
     assert!(matches!(e_disk, DownloaderError::InsufficientStorage(_)));

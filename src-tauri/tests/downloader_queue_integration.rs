@@ -36,6 +36,7 @@ async fn downloader_queue_sanitizes_sensitive_url_before_sqlite_persistence() {
     assert!(validated.sanitized_url.contains("v=dQw4w9WgXcQ"));
 
     let opts = DownloadMediaOptions {
+        title: None,
         url: validated.sanitized_url.clone(),
         output_dir: out_dir.clone(),
         mode: DownloadMediaMode::Video,

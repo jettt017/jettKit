@@ -2,17 +2,20 @@ pub mod commands;
 pub mod engines;
 pub mod files;
 pub mod jobs;
+pub mod services;
 pub mod storage;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use tauri::{Emitter, Manager, WindowEvent};
 
 use crate::commands::AppState;
 use crate::engines::image::image_preview_cache_dir;
 use crate::jobs::{JobEventSink, JobManager, JobProgressEvent};
+use crate::services::thumbnail_service::{ThumbnailCacheConfig, ThumbnailService};
 use crate::storage::{JobRecord, Storage};
 
 struct TauriEventSink {
@@ -71,9 +74,16 @@ pub fn run() {
                 }
             }
 
+            let thumbnail_cache_dir = app_data_dir.join("cache").join("thumbnails");
+            let thumbnails = Arc::new(ThumbnailService::new(ThumbnailCacheConfig::with_dir(
+                thumbnail_cache_dir,
+            )));
+
             app.manage(AppState {
                 storage,
                 jobs,
+                thumbnails,
+                analysis_cancellations: Arc::new(Mutex::new(HashMap::new())),
                 allow_force_close: Arc::new(AtomicBool::new(false)),
             });
             Ok(())
@@ -98,7 +108,12 @@ pub fn run() {
             commands::enqueue_audio_job,
             commands::enqueue_pdf_job,
             commands::render_pdf_page_thumbnail,
+            commands::get_media_thumbnail,
+            commands::cancel_thumbnail_request,
+            commands::get_thumbnail_cache_stats,
+            commands::clear_thumbnail_cache,
             commands::analyze_download_url,
+            commands::cancel_download_analysis,
             commands::enqueue_download_job,
             commands::list_jobs,
             commands::cancel_job,

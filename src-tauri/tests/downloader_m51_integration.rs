@@ -130,11 +130,14 @@ fn m51_parse_metadata_exposes_only_actually_available_qualities() {
 
 #[test]
 fn m51_classify_stderr_taxonomy() {
-    let restricted = classify_yt_dlp_stderr("ERROR: [youtube] Sign in to confirm your age.");
-    assert_eq!(restricted.code(), "access_restricted");
+    let login_age = classify_yt_dlp_stderr("ERROR: [youtube] Sign in to confirm your age.");
+    assert_eq!(login_age.code(), "login_required");
 
     let login = classify_yt_dlp_stderr("ERROR: [instagram] Login required to view this content.");
-    assert_eq!(login.code(), "access_restricted");
+    assert_eq!(login.code(), "login_required");
+
+    let geo = classify_yt_dlp_stderr("ERROR: [youtube] This video is not available in your country.");
+    assert_eq!(geo.code(), "access_restricted");
 
     let network = classify_yt_dlp_stderr("ERROR: Unable to download webpage: <urlopen error [Errno 11001] getaddrinfo failed>");
     assert_eq!(network.code(), "network_error");
