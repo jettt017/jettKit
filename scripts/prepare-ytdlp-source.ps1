@@ -11,11 +11,16 @@
 param(
   [Parameter(Mandatory = $true)]
   [string]$SourcesCacheDir,
-  [string[]]$ExtractDirs = @(),
+  [string]$ExtractDirsCsv = '',
   [string]$ManifestPath = ''
 )
 
 $ErrorActionPreference = 'Stop'
+
+$ExtractDirs = @()
+if (-not [string]::IsNullOrWhiteSpace($ExtractDirsCsv)) {
+  $ExtractDirs = @($ExtractDirsCsv -split '[,;]' | ForEach-Object { $_.Trim() } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+}
 
 if ([string]::IsNullOrWhiteSpace($ManifestPath)) {
   $ManifestPath = Join-Path $PSScriptRoot 'ytdlp-build-sources.json'

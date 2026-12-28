@@ -35,7 +35,7 @@ jobs:
         run: |
           powershell -ExecutionPolicy Bypass -File scripts/prepare-ytdlp-source.ps1 `
             -SourcesCacheDir 'C:\ytbuild\sources' `
-            -ExtractDirs @('C:\ytbuild\src-a', 'C:\ytbuild\src-b')
+            -ExtractDirsCsv 'C:\ytbuild\src-a;C:\ytbuild\src-b'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build A — Isolated Custom Minimal yt-dlp.exe (NO UPX, NO mutagen, NO curl_cffi)
