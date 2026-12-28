@@ -227,14 +227,30 @@ if (-not $hasArchive) {
 
           # Cross-check live ffmpeg.exe -buildconf if SidecarDir provided
           if ($SidecarDir -and (Test-Path (Join-Path $SidecarDir 'ffmpeg.exe'))) {
-            $liveBc = (& (Join-Path $SidecarDir 'ffmpeg.exe') -buildconf 2>&1 | Out-String)
-            $liveExt = Get-ExternalLibraryFlagsFromBuildconf $liveBc
-            $archExt = Get-ExternalLibraryFlagsFromBuildconf $archivedBuildconf
-            $missingInArch = $liveExt | Where-Object { $archExt -notcontains $_ }
-            if ($missingInArch.Count -gt 0) {
-              Fail "Live ffmpeg.exe has external flags missing from archived buildconf: $($missingInArch -join ', ')"
+            $psi = New-Object System.Diagnostics.ProcessStartInfo
+            $psi.FileName = (Join-Path $SidecarDir 'ffmpeg.exe')
+            $psi.Arguments = '-buildconf'
+            $psi.WorkingDirectory = $SidecarDir
+            $psi.UseShellExecute = $false
+            $psi.RedirectStandardOutput = $true
+            $psi.RedirectStandardError = $true
+            $psi.CreateNoWindow = $true
+            $proc = [System.Diagnostics.Process]::Start($psi)
+            $outT = $proc.StandardOutput.ReadToEndAsync()
+            $errT = $proc.StandardError.ReadToEndAsync()
+            $proc.WaitForExit(15000) | Out-Null
+            if (-not $proc.HasExited -or $proc.ExitCode -ne 0) {
+              Fail "Live ffmpeg.exe -buildconf failed (exit=$($proc.ExitCode))"
             } else {
-              Pass "Live ffmpeg.exe -buildconf external flags match archived buildconf ($($liveExt.Count) flags)"
+              $liveBc = $outT.GetAwaiter().GetResult() + "`n" + $errT.GetAwaiter().GetResult()
+              $liveExt = Get-ExternalLibraryFlagsFromBuildconf $liveBc
+              $archExt = Get-ExternalLibraryFlagsFromBuildconf $archivedBuildconf
+              $missingInArch = $liveExt | Where-Object { $archExt -notcontains $_ }
+              if ($missingInArch.Count -gt 0) {
+                Fail "Live ffmpeg.exe has external flags missing from archived buildconf: $($missingInArch -join ', ')"
+              } else {
+                Pass "Live ffmpeg.exe -buildconf external flags match archived buildconf ($($liveExt.Count) flags)"
+              }
             }
           }
 
