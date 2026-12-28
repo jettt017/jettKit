@@ -1,37 +1,37 @@
-# Panduan Instalasi JettKit (v1.0.0-rc.2 · Windows x64)
+# Panduan Instalasi JettKit (v1.0.0-rc.3 · Windows x64)
 
 ## 1. Persyaratan Sistem
 
 - **OS:** Windows 10 (64-bit, versi 1903+) atau Windows 11 (64-bit).
 - **Arsitektur:** `x64`.
-- **Ruang Disk:** Minimal `320 MiB` kosong saat instalasi (`~234 MiB` ukuran terpasang + ruang sementara ekstraksi) + ruang untuk file output media/PDF.
+- **Ruang Disk:** Minimal `150 MiB` kosong saat instalasi (`~86,43 MiB` ukuran terpasang + ruang sementara ekstraksi) + ruang untuk file output media/PDF.
 - **Runtime:** Microsoft Edge WebView2 Runtime (bawaan Windows 11 / sebagian besar Windows 10; bila absen, installer otomatis jatuh ke mode NSIS native).
 
 ---
 
 ## 2. Verifikasi Integritas Checksum (SHA-256)
 
-Sebelum menjalankan installer RC internal `JettKit-Setup-1.0.0-rc.2-x64.exe`, pastikan checksum SHA-256 cocok 100%:
+Sebelum menjalankan installer pre-release `JettKit-Setup-1.0.0-rc.3-x64.exe`, pastikan checksum SHA-256 cocok 100%:
 
 ```powershell
 # PowerShell (Windows)
-(Get-FileHash -Algorithm SHA256 .\JettKit-Setup-1.0.0-rc.2-x64.exe).Hash.ToLower()
+(Get-FileHash -Algorithm SHA256 .\JettKit-Setup-1.0.0-rc.3-x64.exe).Hash.ToLower()
 ```
 
 Atau menggunakan `certutil`:
 
 ```cmd
-certutil -hashfile JettKit-Setup-1.0.0-rc.2-x64.exe SHA256
+certutil -hashfile JettKit-Setup-1.0.0-rc.3-x64.exe SHA256
 ```
 
-**Checksum Resmi Published GitHub Pre-release `v1.0.0-rc.2` (Website & GitHub Releases):**
+**Checksum Resmi Kanonik Published GitHub Pre-release `v1.0.0-rc.3` (Website & GitHub Releases — CI Run `#52254617350`):**
 
-- **File:** `JettKit-Setup-1.0.0-rc.2-x64.exe`
-- **Ukuran:** `87.015.031` bytes (`82,98 MiB`)
-- **SHA-256:** `4f6142f9d0e6b6e1a18244eec670e9b6aa479249b744effb57f39ea820a5afb4`
+- **File:** `JettKit-Setup-1.0.0-rc.3-x64.exe`
+- **Ukuran:** `42.335.821` bytes (`40,37 MiB`)
+- **SHA-256:** `0db47e8655932b02c6c243da47b0a2abe835728bbd7ab12436e3087d91cd3e77`
 
 > [!NOTE]
-> Checksum di atas adalah milik installer **Published Pre-release `v1.0.0-rc.2`** yang diunduh dari Website dan GitHub Releases. Artefak build verifikasi GitHub Actions CI berikutnya pada `main` (mis. Run `#52123609822`, `83,25 MiB`, SHA-256 `eab19932be58e31f1099447695630072f853ea21ffd20a140dc9a03dac41fdc4`) adalah build CI internal yang berbeda dan tidak menggantikan file publik `v1.0.0-rc.2` (lihat [docs/SECURITY_AUDIT.md](SECURITY_AUDIT.md)).
+> Mulai `v1.0.0-rc.3`, installer publik pada Website dan GitHub Releases berasal **100% dari satu artefak kanonik GitHub Actions CI** (Run `#52254617350`, commit `f86f257`) lengkap dengan arsip *Corresponding Source* FFmpeg minimal (`d2ab7d1a...`), *Source Archive* yt-dlp minimal (`5b0a48f1...`), CycloneDX SBOM, dan `SHA256SUMS.txt`.
 
 > [!WARNING]
 > Jangan jalankan installer jika checksum tidak cocok.
@@ -40,8 +40,8 @@ certutil -hashfile JettKit-Setup-1.0.0-rc.2-x64.exe SHA256
 
 ## 3. Instalasi Interaktif (GUI)
 
-1. Klik ganda `JettKit-Setup-1.0.0-rc.2-x64.exe`.
-2. Karena ini adalah build **Internal RC (unsigned)**, Windows SmartScreen mungkin menampilkan peringatan *"Windows protected your PC"*. Setelah memastikan SHA-256 valid, klik **More info** → **Run anyway**.
+1. Klik ganda `JettKit-Setup-1.0.0-rc.3-x64.exe`.
+2. Karena ini adalah build **Pre-release (unsigned)**, Windows SmartScreen mungkin menampilkan peringatan *"Windows protected your PC"*. Setelah memastikan SHA-256 valid, klik **More info** → **Run anyway**.
 3. Pada layar **Welcome**, klik **Next**.
 4. Pilih direktori instalasi (mendukung drive lain seperti `D:\Apps\JettKit`, spasi, maupun karakter Unicode) dan opsi shortcut Desktop/Start Menu.
 5. Konfirmasi UAC jika memasang ke `C:\Program Files\JettKit`.
@@ -54,7 +54,7 @@ certutil -hashfile JettKit-Setup-1.0.0-rc.2-x64.exe SHA256
 Installer mendukung argumen silent NSIS standar (pastikan `/D=` selalu diletakkan paling akhir tanpa tanda kutip):
 
 ```powershell
-.\JettKit-Setup-1.0.0-rc.2-x64.exe /S /D=D:\Apps\JettKit
+.\JettKit-Setup-1.0.0-rc.3-x64.exe /S /D=D:\Apps\JettKit
 ```
 
 ---

@@ -1,8 +1,8 @@
-# Release Readiness Checklist — JettKit v1.0.0-rc.2
+# Release Readiness Checklist — JettKit v1.0.0-rc.3
 
-**Tanggal:** 28 Desember 2026 (WIB · diperbarui pada Phase 7.7.4 Stage 3)  
-**Status Rilis:** **Internal Release Candidate (`v1.0.0-rc.2`) — Feature Freeze**  
-**Keputusan Go/No-Go:** **GO untuk Internal RC Testing · NO-GO untuk Public Release `v1.0.0`** (menunggu penutupan item *Blocked* di bawah & Code Signing Authenticode).
+**Tanggal:** 28 Desember 2026 (WIB · diperbarui pada Phase 7.8 Stage 2)  
+**Status Rilis:** **Published GitHub Pre-release (`v1.0.0-rc.3`) — CI-Only Canonical, Unsigned**  
+**Keputusan Go/No-Go:** **GO untuk Public Pre-release Testing (`v1.0.0-rc.3`) · NO-GO untuk Public Stable `v1.0.0`** (menunggu penutupan item *Blocked* di bawah & Code Signing Authenticode).
 
 ---
 
@@ -10,14 +10,13 @@
 
 | Atribut | Nilai Aktual Terverifikasi |
 | --- | --- |
-| **Versi RC** | `v1.0.0-rc.2` (Published GitHub Pre-release untuk pengujian; tanpa tag `v1.0.0` final & tanpa public release `v1.0.0`) |
-| **Path Installer RC** | `D:\jettKit\installer\hybrid\dist\JettKit-Setup-1.0.0-rc.2-x64.exe` *(Published GitHub Pre-release & Website)* |
-| **Ukuran Installer** | `82,98 MiB` (`87.015.031` bytes, kompresi LZMA 34,7%) |
-| **Installer SHA-256** | `4f6142f9d0e6b6e1a18244eec670e9b6aa479249b744effb57f39ea820a5afb4` |
-| **Embedded NSIS Engine SHA-256** | `32828055e548a33c6c9fdef9f571b59a3ec5750fd00d3089343d07f8826ae0dd` |
-| **Artefak CI RC.2 Terpisah** | GitHub Actions Run `#52123609822` (`83,25 MiB`, SHA-256 `eab19932be58e31f1099447695630072f853ea21ffd20a140dc9a03dac41fdc4`) — build verifikasi CI `windows-latest` pasca-hardening 7.6, **tidak** menggantikan Published Pre-release `v1.0.0-rc.2` (lihat [docs/SECURITY_AUDIT.md](SECURITY_AUDIT.md)) |
-| **Installed Size** | `234,11 MiB` (`16` file termasuk `jettkit.exe`, `Uninstall.exe`, `THIRD_PARTY_LICENSES.md`, `licenses\LICENSE.GPLv3`, `bin\*`) |
-| **Status Code Signing** | Unsigned (Internal RC) |
+| **Versi RC** | `v1.0.0-rc.3` (Published GitHub Pre-release kanonik dari CI Run `#52254617350`; tanpa tag `v1.0.0` final & tanpa public stable release `v1.0.0`) |
+| **Nama Installer RC** | `JettKit-Setup-1.0.0-rc.3-x64.exe` *(Sumber Tunggal Kanonik: GitHub Actions CI Run `#52254617350`, GitHub Pre-release & Website)* |
+| **Ukuran Installer** | `40,37 MiB` (`42.335.821` bytes, turun `-51,3%` dari `82,98 MiB` pada RC.2) |
+| **Installer SHA-256** | `0db47e8655932b02c6c243da47b0a2abe835728bbd7ab12436e3087d91cd3e77` |
+| **Installed Size** | `86,43 MiB` (`90.630.348` bytes; `16` file di `bin\` + `jettkit.exe`, `Uninstall.exe`, `LICENSE`, `NOTICE`, `THIRD_PARTY_LICENSES.md`, `9` file `licenses\`; turun `-63,1%` dari `234,17 MiB`) |
+| **Arsip Kepatuhan Terlampir di RC.3** | `JettKit-FFmpeg-Corresponding-Source-minimal.tar.gz` (`d2ab7d1a...`), `JettKit-ytdlp-Minimal-Source-Archive.tar.gz` (`5b0a48f1...`), `JettKit-ytdlp-Minimal-1.0.0-rc.3-sbom.cdx.json` (`94e96935...`), `JettKit-Third-Party-Licenses-1.0.0-rc.3.zip` (`b16621f6...`), `SHA256SUMS.txt` |
+| **Status Code Signing** | Unsigned (Pre-release) |
 | **Binary di Git** | `0` file `.exe`/`.dll` di-commit ke repositori Git |
 
 ---
@@ -56,6 +55,9 @@
 - [x] **Automated Release Compliance Gate & 9 Negative Tests (Phase 7.7.4):** `scripts/check-release-compliance.ps1 -Target public-release` lulus `26/26 PASS` (`COMPLIANT_COMPLETE`) dengan artefak CI nyata Run `52218307406` (Custom Minimal FFmpeg `7.1.3`) + Run `52242861600` (Custom Minimal `yt-dlp.exe` `2026.12.12`, CPython `3.13.17`, OpenSSL `3.5.9` `Apache-2.0`, `0` `mutagen`, `BYTE_FOR_BYTE_REPRODUCIBLE`, Source Archive `5b0a48f1...`, CycloneDX SBOM). Seluruh 9/9 negative test wajib lulus (`test-ytdlp-compliance-gate.ps1` `15/15`, `test-release-compliance-gate.ps1` `15/15`).
 - [x] **Hybrid Installer Rebuild (`40,37 MiB`) & Clean-Env Verification Drive D (Phase 7.7.4):** Fresh silent install, upgrade dari versi sebelumnya (mempertahankan `jettkit.db`), Unicode+spasi path (`JettKit Uji Spasi Café 日本語`), stripped-PATH launch & engine status, `15/15` sidecar SHA-256, `LICENSE`/`NOTICE`/`THIRD_PARTY_LICENSES.md`/`9` file `licenses/`, dan uninstall `0` leftover seluruhnya lulus. *(Catatan jujur: host dev & GitHub Actions `windows-latest` BUKAN pengganti clean Windows 10/11 end-user VM.)*
 
+- [x] **Remediasi Historis RC.1/RC.2 (Opsi A — Phase 7.8 Stage 2):** Aset `.exe` lama pada `v1.0.0-rc.1` dan `v1.0.0-rc.2` telah dihapus setelah `v1.0.0-rc.3` terverifikasi SHA-256; tag, source code, `.sha256`, dan release notes dengan banner *Superseded* tetap dipertahankan (lihat [`docs/RC2_CORRESPONDING_SOURCE_OBLIGATION.md`](RC2_CORRESPONDING_SOURCE_OBLIGATION.md)).
+- [x] **Upgrade Matrix RC.2 → RC.3 & RC.1 → RC.3 (Phase 7.8 Stage 1):** Terverifikasi `PASS` dengan `0` legacy BtbN DLL tersisa, `15/15` sidecar SHA-256 cocok, `jettkit.db` & preferensi utuh, dan uninstall `0` leftover.
+
 ### B. BLOCKED / WAJIB SEBELUM PUBLIC RELEASE `v1.0.0`
 - [ ] **Clean Windows 10 x64 VM Test** (tanpa Rust, Node.js, FFmpeg, yt-dlp global — host dev & GitHub Actions `windows-latest` bukan pengganti clean end-user VM).
 - [ ] **Clean Windows 11 x64 VM Test** (tanpa Rust, Node.js, FFmpeg, yt-dlp global).
@@ -64,4 +66,3 @@
 - [ ] **Soak Test 30–60 Menit Penuh** *(profiling 60s idle sudah stabil, namun klaim bebas memory leak jangka panjang hanya boleh diberikan setelah soak test 30–60 menit lulus)*.
 - [ ] **Code Signing Authenticode** (SignPath Foundation — formulir siap di `docs/SIGNPATH_APPLICATION.md`, menunggu pengiriman & persetujuan eksternal).
 - [ ] **Review Visual Pemilik** (2 tema pada ukuran layar laptop).
-- [ ] **Eksekusi Opsi A Remediasi Historis RC.1/RC.2 saat `v1.0.0-rc.3` Terbit** (takedown aset binary lama RC.1/RC.2 + publikasi arsip Corresponding Source FFmpeg minimal & yt-dlp minimal pada `v1.0.0-rc.3`; lihat [`docs/RC2_CORRESPONDING_SOURCE_OBLIGATION.md`](RC2_CORRESPONDING_SOURCE_OBLIGATION.md)).

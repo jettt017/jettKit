@@ -4,7 +4,31 @@ Seluruh perubahan penting pada **JettKit** dicatat pada dokumen ini mengikuti fo
 
 ---
 
-## [1.0.0-rc.2] - 2026-12-26 (Internal Release Candidate · Bundled-First Engine & Isolated PATH Verification)
+## [1.0.0-rc.3] - 2026-12-28 (Published GitHub Pre-release · CI-Only Canonical, Custom Minimal FFmpeg & yt-dlp, Option A Remediation)
+
+> [!NOTE]
+> Ini adalah **Published GitHub Pre-release (`v1.0.0-rc.3`)** yang dibangun secara kanonik 100% di GitHub Actions CI (`windows-latest`, Run [`#52254617350`](https://github.com/jettt017/jettKit/actions/runs/52254617350), commit `f86f257`). Masih **unsigned** dan belum menjadi rilis stabil `v1.0.0`.
+
+### Artefak Kanonik CI & Metrik Terverifikasi
+- **Installer Kanonik:** `JettKit-Setup-1.0.0-rc.3-x64.exe` (`40,37 MiB` / `42.335.821` bytes — turun `-51,3%` dari `82,98 MiB` pada RC.2)
+- **Installer SHA-256:** `0db47e8655932b02c6c243da47b0a2abe835728bbd7ab12436e3087d91cd3e77`
+- **Installed Footprint:** `86,43 MiB` (`90.630.348` bytes — turun `-63,1%` dari `234,17 MiB` pada RC.2)
+- **Arsip Kepatuhan Terlampir di GitHub Pre-release `v1.0.0-rc.3`:**
+  - `JettKit-FFmpeg-Corresponding-Source-minimal.tar.gz` (`50.298.994` B, SHA-256 `d2ab7d1a03807a21700f479e9db8b14efbc8992a7280bd83c12627c6b34afe92`)
+  - `JettKit-ytdlp-Minimal-Source-Archive.tar.gz` (`47.252.901` B, SHA-256 `5b0a48f1364e29ddedbdb35c2cd9fce10df8646eb8a2021f6f6fd3ba2f7cdb89`)
+  - `JettKit-ytdlp-Minimal-1.0.0-rc.3-sbom.cdx.json` (`11.828` B, SHA-256 `94e96935b55400f397209339fd7dde4348fcf880c0572f6d61595c991b2461fb`)
+  - `JettKit-Third-Party-Licenses-1.0.0-rc.3.zip` (`53.542` B, SHA-256 `b16621f676e0bb4440614ab4dd052a97c9cc51cea0011f17d98fa7d66459df5a`)
+  - `SHA256SUMS.txt`
+
+### Ditambahkan & Diperbaiki
+- **Custom Minimal FFmpeg `7.1.3` & Custom Minimal `yt-dlp.exe` `2026.12.12` (Default):** Seluruh rilis RC.3 membundel sidecar minimal terpin (`15/15` SHA-256 PASS), `0` `mutagen`, OpenSSL `3.5.9` Apache-2.0, `BYTE_FOR_BYTE_REPRODUCIBLE`, dan lulus fail-closed compliance gate (`COMPLIANT_COMPLETE` `26/26 PASS`).
+- **Pembersihan Stale Legacy DLL saat NSIS Upgrade (`f86f257`):** Upgrade RC.2 → RC.3 dan RC.1 → RC.3 terverifikasi `PASS` menghapus seluruh legacy BtbN DLL (`0` leftover) sambil mempertahankan `jettkit.db` dan preferensi pengguna.
+- **Sinkronisasi Website & Remediasi Historis Opsi A:** `website/src/data/release.ts` dialihkan ke artefak kanonik `v1.0.0-rc.3`; aset `.exe` lama pada `v1.0.0-rc.1` dan `v1.0.0-rc.2` dihapus sesuai Opsi A sambil mempertahankan tag, source code, `.sha256`, dan release notes dengan banner *Superseded*.
+- **Laporan Audit Akhir Phase 7.8:** Lihat [`docs/PHASE_7_8_FINAL_AUDIT.md`](docs/PHASE_7_8_FINAL_AUDIT.md).
+
+---
+
+## [1.0.0-rc.2] - 2026-12-26 (Superseded · Binary Removed via Option A)
 
 > [!NOTE]
 > Ini adalah **Internal Release Candidate (`v1.0.0-rc.2`)** untuk pengujian internal. Belum dipublikasikan sebagai public GitHub Release dan belum memiliki tag final `v1.0.0`.

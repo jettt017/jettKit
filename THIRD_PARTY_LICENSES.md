@@ -1,4 +1,4 @@
-# Third-Party Licenses & Distribution Audit (JettKit v1.0.0-rc.2)
+# Third-Party Licenses & Distribution Audit (JettKit v1.0.0-rc.3)
 
 Dokumen ini merupakan audit lisensi, atribusi, kewajiban redistribusi, status penandatanganan kode (*code signing*), dan verifikasi integritas **SHA-256** untuk seluruh sidecar eksternal, pustaka Rust, paket frontend npm, serta runtime sistem yang digunakan atau dibundel dalam **JettKit** (Windows x64).
 
@@ -12,9 +12,9 @@ Dokumen ini merupakan audit lisensi, atribusi, kewajiban redistribusi, status pe
 
 ## 1. Status Code Signing & Distribusi Internal
 
-| Atribut | Status Aktual (`v1.0.0-rc.2`) |
+| Atribut | Status Aktual (`v1.0.0-rc.3`) |
 | --- | --- |
-| **Tipe Rilis** | **Internal Release Candidate** (bukan rilis publik stabil) |
+| **Tipe Rilis** | **Published GitHub Pre-release (`v1.0.0-rc.3`, CI-Only Canonical)** (bukan rilis publik stabil `v1.0.0`) |
 | **Status Code Signing** | **Unsigned (Belum Ditandatangani Authenticode)** |
 | **Dampak Windows SmartScreen** | Windows Defender SmartScreen dapat menampilkan peringatan *"Windows protected your PC"* pada mesin baru hingga sertifikat Code Signing Authenticode (OV/EV / SignPath Foundation) diterapkan sebelum rilis publik. |
 | **Integritas Payload** | Hybrid Installer memverifikasi **SHA-256** NSIS Engine tertanam secara otomatis sebelum ekstraksi & instalasi. |
@@ -50,14 +50,19 @@ Seluruh binary di bawah ini ditempatkan di `<install_dir>\bin\` saat instalasi (
 
 ---
 
-## 3. Checksum SHA-256 Artefak RC.2 Publik & Profil Sidecar
+## 3. Checksum SHA-256 Artefak RC.3 Kanonik & Profil Sidecar
 
-### A. Artefak Installer RC.2 Publik (`v1.0.0-rc.2` — Historis BtbN, Tidak Diubah pada Stage 1)
+### A. Artefak Installer Kanonik `v1.0.0-rc.3` (GitHub Actions CI Run `#52254617350` — Published Pre-release & Website)
 
 | File | Ukuran | SHA-256 |
 | --- | ---: | --- |
-| `JettKit-Setup-1.0.0-rc.2-x64.exe` | `87.015.031` B (`82,98 MiB`) | `4f6142f9d0e6b6e1a18244eec670e9b6aa479249b744effb57f39ea820a5afb4` |
-| `JettKit-Engine.exe` *(tertanam di dalam installer RC.2)* | `85.473.973` B (`81,51 MiB`) | `32828055e548a33c6c9fdef9f571b59a3ec5750fd00d3089343d07f8826ae0dd` |
+| `JettKit-Setup-1.0.0-rc.3-x64.exe` | `42.335.821` B (`40,37 MiB`) | `0db47e8655932b02c6c243da47b0a2abe835728bbd7ab12436e3087d91cd3e77` |
+| `JettKit-FFmpeg-Corresponding-Source-minimal.tar.gz` | `50.298.994` B (`47,97 MiB`) | `d2ab7d1a03807a21700f479e9db8b14efbc8992a7280bd83c12627c6b34afe92` |
+| `JettKit-ytdlp-Minimal-Source-Archive.tar.gz` | `47.252.901` B (`45,06 MiB`) | `5b0a48f1364e29ddedbdb35c2cd9fce10df8646eb8a2021f6f6fd3ba2f7cdb89` |
+| `JettKit-ytdlp-Minimal-1.0.0-rc.3-sbom.cdx.json` | `11.828` B (`11,55 KiB`) | `94e96935b55400f397209339fd7dde4348fcf880c0572f6d61595c991b2461fb` |
+| `JettKit-Third-Party-Licenses-1.0.0-rc.3.zip` | `53.542` B (`52,29 KiB`) | `b16621f676e0bb4440614ab4dd052a97c9cc51cea0011f17d98fa7d66459df5a` |
+
+*(Catatan historis: Installer lama `JettKit-Setup-1.0.0-rc.2-x64.exe` (`87.015.031` B / `82,98 MiB`, SHA-256 `4f6142f9d0e6b6e1a18244eec670e9b6aa479249b744effb57f39ea820a5afb4`) telah ditarik melalui Opsi A pada 28 Desember 2026; lihat [`docs/RC2_CORRESPONDING_SOURCE_OBLIGATION.md`](docs/RC2_CORRESPONDING_SOURCE_OBLIGATION.md).)*
 
 ### B. Sidecar Bundled — Profil Default `custom-minimal` (`scripts/sidecar-manifest.json` Schema v3, 15 File)
 

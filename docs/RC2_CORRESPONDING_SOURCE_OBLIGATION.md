@@ -1,8 +1,8 @@
 # Kewajiban Distribusi & Prosedur Remediasi Historis Pre-release `v1.0.0-rc.1` & `v1.0.0-rc.2` (Opsi A — Keputusan Resmi Pemilik)
 
-**Tanggal:** 28 Desember 2026 (WIB · diperbarui pada Phase 7.7.4 Stage 3)  
-**Keputusan Resmi Pemilik:** **Opsi A — Unpublish / Takedown Aset Binary `v1.0.0-rc.1` dan `v1.0.0-rc.2` saat `v1.0.0-rc.3` Diterbitkan**  
-**Status Eksekusi Saat Ini:** **DIPERSIAPKAN / BELUM DIEKSEKUSI** — Sesuai batasan Phase 7.7.4, tidak ada aset GitHub Release, tag, maupun `website/src/data/release.ts` yang dihapus atau diubah pada tahap ini.
+**Tanggal:** 28 Desember 2026 (WIB · diperbarui & dieksekusi pada Phase 7.8 Stage 2)  
+**Keputusan Resmi Pemilik:** **Opsi A — Unpublish / Takedown Aset Binary `v1.0.0-rc.1` dan `v1.0.0-rc.2` setelah `v1.0.0-rc.3` Diterbitkan & Terverifikasi**  
+**Status Eksekusi Saat Ini:** **SELESAI DIEKSEKUSI (28 Desember 2026, ~15:40 WIB)** — Setelah GitHub Pre-release [`v1.0.0-rc.3`](https://github.com/jettt017/jettKit/releases/tag/v1.0.0-rc.3) terpublikasi dan direct download URL-nya terverifikasi SHA-256 identik (`0db47e8655932b02c6c243da47b0a2abe835728bbd7ab12436e3087d91cd3e77`), **HANYA aset `.exe` lama** pada `v1.0.0-rc.1` dan `v1.0.0-rc.2` yang dihapus via `gh release delete-asset`. Tag Git, source code, file `.sha256` historis, dan release notes (dengan banner *Superseded by `v1.0.0-rc.3`*) seluruhnya dipertahankan.
 
 > [!IMPORTANT]
 > **Pemisahan Verifikasi Teknis vs Interpretasi Hukum:** Dokumen ini memuat inventaris teknis terverifikasi dan prosedur tata kelola rilis open-source, bukan nasihat hukum resmi (*not formal legal advice*).
@@ -91,6 +91,18 @@ Setelah `v1.0.0-rc.3` aktif dan dapat diunduh publik:
 2. Perbarui deskripsi (release notes) `v1.0.0-rc.1` dan `v1.0.0-rc.2` dengan banner eksplisit:
    > **SUPERSEDED / BINARY REMOVED:** Pre-release installer assets for `v1.0.0-rc.1` / `v1.0.0-rc.2` have been withdrawn to stop ongoing distribution of legacy third-party prebuilt FFmpeg/yt-dlp bundles. Please download **[`v1.0.0-rc.3`](https://github.com/jettt017/jettKit/releases/tag/v1.0.0-rc.3)** (custom minimal FFmpeg + custom minimal yt-dlp with full corresponding source archives). Historical downloaders of RC.1/RC.2 may request corresponding source details via GitHub Issues referencing commit `a205323295fe2ab7b3b7c459c73cd5b025fdce48`.
 3. Verifikasi via `gh release view v1.0.0-rc.1` dan `gh release view v1.0.0-rc.2` bahwa `assets` sudah kosong (`[]`).
+
+### Verifikasi Pra-Penghapusan & Pasca-Eksekusi Opsi A (28 Desember 2026)
+
+1. **Snapshot Pra-Penghapusan (`historical-inventory.json`, `2026-12-28T15:11:41+07:00`):**
+   - `v1.0.0-rc.1` — `JettKit-Setup-1.0.0-rc.1-x64.exe` (`87.027.469` B / `83,00 MiB`, SHA-256 `527419080d51d39f7e82caee7d48cfc5b09e4095fdfeb4646879c78072d9802e`, `4` unduhan) & `.sha256` (`99` B, `1` unduhan).
+   - `v1.0.0-rc.2` — `JettKit-Setup-1.0.0-rc.2-x64.exe` (`87.015.031` B / `82,98 MiB`, SHA-256 `4f6142f9d0e6b6e1a18244eec670e9b6aa479249b744effb57f39ea820a5afb4`, `4` unduhan) & `.sha256` (`99` B, `2` unduhan).
+2. **Eksekusi Penghapusan Terbatas (Hanya `.exe`):**
+   - `gh release delete-asset v1.0.0-rc.1 JettKit-Setup-1.0.0-rc.1-x64.exe --repo jettt017/jettKit --yes` → **BERHASIL**
+   - `gh release delete-asset v1.0.0-rc.2 JettKit-Setup-1.0.0-rc.2-x64.exe --repo jettt017/jettKit --yes` → **BERHASIL**
+3. **Verifikasi Pasca-Eksekusi (`gh release view`):**
+   - `v1.0.0-rc.1`: `isPrerelease: true`, aset tersisa: `["JettKit-Setup-1.0.0-rc.1-x64.exe.sha256"]` (0 binary `.exe`); release notes diperbarui dengan banner *SUPERSEDED BY `v1.0.0-rc.3`*.
+   - `v1.0.0-rc.2`: `isPrerelease: true`, aset tersisa: `["JettKit-Setup-1.0.0-rc.2-x64.exe.sha256"]` (0 binary `.exe`); release notes diperbarui dengan banner *SUPERSEDED BY `v1.0.0-rc.3`*.
 
 ---
 

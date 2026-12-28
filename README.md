@@ -8,7 +8,7 @@
 
 A fast, local-first, privacy-focused desktop media & document utility for **Windows 10/11 (x64)** — built with **React 19, TypeScript, Tauri v2, and Rust**.
 
-[![Version](https://img.shields.io/badge/version-v1.0.0--rc.2-blue?style=flat-square)](version.json)
+[![Version](https://img.shields.io/badge/version-v1.0.0--rc.3-blue?style=flat-square)](version.json)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D6?style=flat-square&logo=windows)](docs/INSTALLATION.md)
 [![Windows CI](https://img.shields.io/github/actions/workflow/status/jettt017/jettKit/ci-windows.yml?branch=main&label=Windows%20CI&style=flat-square)](https://github.com/jettt017/jettKit/actions/workflows/ci-windows.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
@@ -18,7 +18,7 @@ A fast, local-first, privacy-focused desktop media & document utility for **Wind
 ---
 
 > [!NOTE]
-> **Release Status (`v1.0.0-rc.2` — Pre-release Testing, Feature Freeze):** JettKit has not yet published a final `v1.0.0` public release. The published GitHub Pre-release installer (`v1.0.0-rc.2`, `82.98 MiB`, SHA-256 `4f6142f9d0e6b6e1a18244eec670e9b6aa479249b744effb57f39ea820a5afb4`) and subsequent GitHub Actions CI verification builds (e.g., Run `#52123609822`, `83.25 MiB`, SHA-256 `eab19932be58e31f1099447695630072f853ea21ffd20a140dc9a03dac41fdc4`) are currently **unsigned** (no Authenticode digital signature yet; Windows SmartScreen may display a warning). Original JettKit source code is licensed under the **[MIT License](LICENSE)** (see [docs/OPEN_SOURCE_GOVERNANCE.md](docs/OPEN_SOURCE_GOVERNANCE.md) for the full dependency & bundled sidecar license audit).
+> **Release Status (`v1.0.0-rc.3` — Published GitHub Pre-release, CI-Only Canonical, Unsigned):** JettKit has not yet published a final `v1.0.0` stable release. The canonical GitHub Pre-release installer ([`v1.0.0-rc.3`](https://github.com/jettt017/jettKit/releases/tag/v1.0.0-rc.3), CI Run [`#52254617350`](https://github.com/jettt017/jettKit/actions/runs/52254617350), `40.37 MiB`, SHA-256 `0db47e8655932b02c6c243da47b0a2abe835728bbd7ab12436e3087d91cd3e77`) ships with JettKit's self-built Custom Minimal FFmpeg 7.1.3 & Custom Minimal yt-dlp 2026.12.12 plus full corresponding source archives and CycloneDX SBOM, and is currently **unsigned** (Windows SmartScreen may display a warning until Authenticode code signing is enabled before `v1.0.0`). Original JettKit source code is licensed under the **[MIT License](LICENSE)** (see [docs/OPEN_SOURCE_GOVERNANCE.md](docs/OPEN_SOURCE_GOVERNANCE.md)).
 
 ---
 
@@ -33,7 +33,7 @@ Everyday media and PDF tasks shouldn't require uploading private files to shady 
 
 ---
 
-## Feature Overview (`v1.0.0-rc.2`)
+## Feature Overview (`v1.0.0-rc.3`)
 
 | Module | Verified Capabilities | Local Engine |
 | --- | --- | --- |

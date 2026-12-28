@@ -98,7 +98,7 @@ describe('VerifyDownloadDialog', () => {
     );
 
     const input = screen.getByLabelText(/select jettkit installer/i) as HTMLInputElement;
-    const file = new File([FIXTURE_BYTES], 'JettKit-Setup-1.0.0-rc.2-x64.exe');
+    const file = new File([FIXTURE_BYTES], 'JettKit-Setup-1.0.0-rc.3-x64.exe');
     fireEvent.change(input, { target: { files: [file] } });
 
     expect(
@@ -109,7 +109,7 @@ describe('VerifyDownloadDialog', () => {
         'A matching checksum does not verify the publisher or guarantee the file is safe.'
       )
     ).toBeInTheDocument();
-    expect(screen.getByText(/JettKit-Setup-1\.0\.0-rc\.2-x64\.exe · 8 B/)).toBeInTheDocument();
+    expect(screen.getByText(/JettKit-Setup-1\.0\.0-rc\.3-x64\.exe · 8 B/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try another file' })).toBeInTheDocument();
     expect(fetchSpy).not.toHaveBeenCalled();
 
