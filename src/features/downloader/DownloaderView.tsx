@@ -239,12 +239,14 @@ function DownloadJobThumb({
 
   const outputPath =
     isNative && job.status === "completed" && job.outputDir && job.outputName
-      ? joinOutputPath(job.outputDir, job.outputName)
+      ? job.outputPath || joinOutputPath(job.outputDir, job.outputName)
       : "";
+  const directThumbUrl =
+    isNative && job.thumbnailPath ? resolveMediaUrl(job.thumbnailPath) : null;
 
   useEffect(() => {
     if (!outputPath) {
-      setSrc(null);
+      setSrc(directThumbUrl);
       return;
     }
     let active = true;
@@ -257,12 +259,12 @@ function DownloadJobThumb({
       })
       .then((res) => {
         if (!active) return;
-        setSrc(res.status === "ready" ? res.src : null);
+        setSrc(res.status === "ready" && res.src ? res.src : directThumbUrl);
       });
     return () => {
       active = false;
     };
-  }, [outputPath, isAudioOutput]);
+  }, [outputPath, isAudioOutput, directThumbUrl]);
 
   return (
     <div className="relative flex h-11 w-16 shrink-0 items-center justify-center overflow-hidden rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
@@ -525,6 +527,7 @@ export function DownloaderView({
       customFilename: customFilename.trim() || undefined,
       outputDir: outputDir.trim() || defaultOutputDir,
       estimatedBytes: selectedFormat.estimatedSizeBytes,
+      thumbnailPath: analysis.thumbnailPath,
     });
   };
 

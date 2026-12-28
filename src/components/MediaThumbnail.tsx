@@ -1,9 +1,18 @@
+import { memo, useEffect, useRef, useState } from "react";
+import { AlertTriangle, Music } from "lucide-react";
 import videoGlass from "../assets/icons/video-glass.webp";
 import imageGlass from "../assets/icons/image-glass.webp";
 import audioGlass from "../assets/icons/audio-glass.webp";
 import pdfGlass from "../assets/icons/pdf-glass.webp";
 import downloadGlass from "../assets/icons/download-glass.webp";
-import type { JobOperation } from "../services/types";
+import { resolveMediaUrl } from "../services/mediaUrl";
+import { thumbnailService } from "../services/thumbnailService";
+import type {
+  HistoryItem,
+  JobItem,
+  JobOperation,
+  ThumbnailKind,
+} from "../services/types";
 
 export const OPERATION_META: Record<
   JobOperation,
@@ -228,3 +237,276 @@ export function OperationGlassIcon({
     />
   );
 }
+
+export function joinFilePath(dir: string, fileName: string): string {
+  const cleanDir = dir.trim().replace(/[\\/]+$/, "");
+  const cleanName = fileName.trim().replace(/^[\\/]+/, "");
+  if (!cleanDir || !cleanName) return "";
+  return `${cleanDir}\\${cleanName}`;
+}
+
+export function inferThumbnailKind(
+  operation: JobOperation,
+  fileName?: string
+): ThumbnailKind {
+  const lower = (fileName ?? "").toLowerCase();
+  if (/\.(mp4|mov|mkv|webm|avi|m4v)$/.test(lower)) return "video";
+  if (/\.(png|jpe?g|webp|avif|gif|bmp)$/.test(lower)) return "image";
+  if (/\.(mp3|wav|flac|m4a|ogg|opus|aac)$/.test(lower)) return "audio";
+  if (/\.pdf$/.test(lower)) return "pdf";
+
+  if (operation === "video_extract_audio" || operation.startsWith("audio_")) {
+    return "audio";
+  }
+  if (operation.startsWith("video_")) return "video";
+  if (operation === "image_convert" || operation === "pdf_to_images") return "image";
+  if (operation.startsWith("pdf_")) return "pdf";
+  if (operation === "media_download") return "download";
+  return "auto";
+}
+
+export function resolveHistoryMediaPath(item: HistoryItem): string {
+  if (item.outputPath && item.outputPath.trim()) {
+    return item.outputPath.trim();
+  }
+  return joinFilePath(item.outputDir, item.outputName);
+}
+
+export interface QueueMediaPreviewTarget {
+  sourcePath: string | null;
+  directThumbPath: string | null;
+  kind: ThumbnailKind;
+}
+
+export function resolveQueueMediaPreview(job: JobItem): QueueMediaPreviewTarget {
+  // Completed jobs prioritize the output file so History and Queue stay consistent.
+  if (job.status === "completed") {
+    const outPath =
+      job.outputPath?.trim() ||
+      (job.outputDir && job.outputName
+        ? joinFilePath(job.outputDir, job.outputName)
+        : "");
+    if (outPath) {
+      return {
+        sourcePath: outPath,
+        directThumbPath: job.thumbnailPath?.trim() || null,
+        kind: inferThumbnailKind(job.operation, job.outputName),
+      };
+    }
+  }
+
+  // Active / queued / failed / cancelled downloader jobs use the cached analysis thumbnail.
+  if (job.operation === "media_download") {
+    return {
+      sourcePath: null,
+      directThumbPath: job.thumbnailPath?.trim() || null,
+      kind: inferThumbnailKind(job.operation, job.outputName),
+    };
+  }
+
+  // Local studio jobs preview the source media file.
+  const srcPath = job.sourcePath?.trim() || null;
+  return {
+    sourcePath: srcPath,
+    directThumbPath: null,
+    kind: inferThumbnailKind(job.operation, job.sourceName || job.outputName),
+  };
+}
+
+export interface MediaThumbnailProps {
+  sourcePath?: string | null;
+  directThumbPath?: string | null;
+  operation: JobOperation;
+  kind?: ThumbnailKind;
+  fileExists?: boolean;
+  maxWidth?: number;
+  maxHeight?: number;
+  showOperationBadge?: boolean;
+  missingLabel?: string;
+  className?: string;
+  iconSize?: "sm" | "md" | "lg";
+}
+
+export const MediaThumbnail = memo(function MediaThumbnail({
+  sourcePath,
+  directThumbPath,
+  operation,
+  kind,
+  fileExists = true,
+  maxWidth = 320,
+  maxHeight = 180,
+  showOperationBadge = true,
+  missingLabel,
+  className = "",
+  iconSize = "sm",
+}: MediaThumbnailProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [isVisible, setIsVisible] = useState(
+    () => typeof IntersectionObserver === "undefined"
+  );
+  const [resolvedSrc, setResolvedSrc] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [imgError, setImgError] = useState(false);
+
+  const meta = OPERATION_META[operation];
+  const resolvedKind = kind ?? inferThumbnailKind(operation);
+  const cleanSource = fileExists ? (sourcePath?.trim() || "") : "";
+  const cleanDirect = fileExists ? (directThumbPath?.trim() || "") : "";
+
+  useEffect(() => {
+    if (isVisible) return;
+    const node = containerRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") {
+      setIsVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setIsVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "120px" }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [isVisible]);
+
+  useEffect(() => {
+    setImgError(false);
+
+    // Never display cached or generated previews when the file is known to be missing.
+    if (!fileExists) {
+      setResolvedSrc(null);
+      setLoading(false);
+      return;
+    }
+
+    if (!isVisible) return;
+
+    let active = true;
+    const directUrl = cleanDirect ? resolveMediaUrl(cleanDirect) : null;
+
+    if (!cleanSource) {
+      setResolvedSrc(directUrl);
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    void thumbnailService
+      .getLocalThumbnail(cleanSource, {
+        kind: resolvedKind,
+        maxWidth,
+        maxHeight,
+      })
+      .then((res) => {
+        if (!active) return;
+        if (res.status === "ready" && res.src) {
+          setResolvedSrc(res.src);
+        } else {
+          setResolvedSrc(directUrl);
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setResolvedSrc(directUrl);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [fileExists, isVisible, cleanSource, cleanDirect, resolvedKind, maxWidth, maxHeight]);
+
+  if (!fileExists) {
+    return (
+      <div
+        ref={containerRef}
+        className={`relative flex shrink-0 flex-col items-center justify-center gap-1.5 overflow-hidden border border-amber-500/30 bg-amber-500/10 text-center ${className}`}
+      >
+        <AlertTriangle
+          className={
+            missingLabel
+              ? "h-8 w-8 text-amber-600 dark:text-amber-400"
+              : "h-4 w-4 text-amber-600 dark:text-amber-400"
+          }
+          aria-hidden="true"
+        />
+        {missingLabel && (
+          <span className="px-2 text-[12px] font-medium text-amber-800 dark:text-amber-300">
+            {missingLabel}
+          </span>
+        )}
+      </div>
+    );
+  }
+
+  const showImage = Boolean(resolvedSrc) && !imgError;
+
+  return (
+    <div
+      ref={containerRef}
+      className={`relative flex shrink-0 items-center justify-center overflow-hidden border border-[var(--border-subtle)] bg-gradient-to-br ${meta.thumbGradient} ${className}`}
+    >
+      {showImage ? (
+        <img
+          src={resolvedSrc!}
+          alt=""
+          aria-hidden="true"
+          loading="lazy"
+          decoding="async"
+          onError={() => setImgError(true)}
+          className="h-full w-full object-cover"
+        />
+      ) : loading ? (
+        <div
+          aria-hidden="true"
+          className="h-full w-full animate-pulse bg-[var(--bg-elevated)]/70"
+        />
+      ) : resolvedKind === "audio" ? (
+        <div className="flex flex-col items-center justify-center gap-1 text-[var(--text-primary)]/80">
+          <Music
+            className={iconSize === "lg" ? "h-7 w-7" : "h-4 w-4"}
+            aria-hidden="true"
+          />
+          <div className="flex items-end gap-0.5" aria-hidden="true">
+            <span className="h-1.5 w-0.5 rounded-full bg-current opacity-60" />
+            <span className="h-3 w-0.5 rounded-full bg-current opacity-85" />
+            <span className="h-2 w-0.5 rounded-full bg-current opacity-70" />
+            <span className="h-3.5 w-0.5 rounded-full bg-current opacity-90" />
+            <span className="h-1.5 w-0.5 rounded-full bg-current opacity-60" />
+          </div>
+        </div>
+      ) : (
+        <OperationGlassIcon
+          operation={operation}
+          size={iconSize}
+          className={
+            iconSize === "lg"
+              ? "h-14 w-14 drop-shadow-md"
+              : iconSize === "md"
+                ? "h-8 w-8 drop-shadow-xs"
+                : "h-6 w-6"
+          }
+        />
+      )}
+
+      {showOperationBadge && showImage && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute right-1 bottom-1 flex h-5 w-5 items-center justify-center rounded-md border border-white/25 bg-black/55 backdrop-blur-xs"
+        >
+          <OperationGlassIcon
+            operation={operation}
+            size="sm"
+            className="h-3.5 w-3.5"
+          />
+        </span>
+      )}
+    </div>
+  );
+});

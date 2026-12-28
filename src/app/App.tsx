@@ -55,6 +55,8 @@ const SettingsView = lazy(() =>
   }))
 );
 import { getJettKitService } from "../services";
+import { thumbnailService } from "../services/thumbnailService";
+import { resolveHistoryMediaPath } from "../components/MediaThumbnail";
 import {
   INITIAL_DEMO_HISTORY,
   INITIAL_DEMO_JOBS,
@@ -1280,6 +1282,25 @@ export function App() {
     showToast("Simulated failed task added to Needs attention.");
   };
 
+  // Refresh History on route visit so missing-file status stays accurate if files moved/deleted on disk.
+  useEffect(() => {
+    if (!isNative || (activeRoute !== "history" && activeRoute !== "home")) return;
+    let active = true;
+    void service.listHistory?.().then((fresh) => {
+      if (!active || !fresh) return;
+      for (const item of fresh) {
+        if (!item.fileExists) {
+          const p = resolveHistoryMediaPath(item);
+          if (p) thumbnailService.invalidateFrontendMemo(p);
+        }
+      }
+      setHistory(fresh);
+    });
+    return () => {
+      active = false;
+    };
+  }, [activeRoute, isNative, service]);
+
   const activeQueueCount = useMemo(
     () =>
       jobs.filter(
@@ -1472,6 +1493,7 @@ export function App() {
                   onSimulateFailedJob={handleSimulateFailedJob}
                   onBrowseFiles={() => setActiveRoute("home")}
                   onViewHistory={() => setActiveRoute("history")}
+                  onOpenFolder={(dir, fileName) => handleOpenFolder(dir, fileName)}
                 />
               )}
 
@@ -1480,6 +1502,11 @@ export function App() {
                   items={history}
                   onOpenFolderDemo={(dir) => handleOpenFolder(dir)}
                   onRemoveHistoryItem={(id) => {
+                    const target = history.find((item) => item.id === id);
+                    if (target) {
+                      const p = resolveHistoryMediaPath(target);
+                      if (p) thumbnailService.invalidateFrontendMemo(p);
+                    }
                     if (isNative) {
                       void service.deleteHistoryItem?.(id).catch((err) => {
                         showToast(
@@ -1493,6 +1520,13 @@ export function App() {
                     showToast("History record removed (files untouched).");
                   }}
                   onClearHistory={(ids) => {
+                    const idSet = new Set(ids);
+                    for (const item of history) {
+                      if (idSet.has(item.id)) {
+                        const p = resolveHistoryMediaPath(item);
+                        if (p) thumbnailService.invalidateFrontendMemo(p);
+                      }
+                    }
                     if (isNative) {
                       void service.clearHistory?.(ids).catch((err) => {
                         showToast(
@@ -1502,7 +1536,6 @@ export function App() {
                         );
                       });
                     }
-                    const idSet = new Set(ids);
                     setHistory((prev) => prev.filter((item) => !idSet.has(item.id)));
                     showToast(
                       `Cleared ${ids.length} history ${ids.length === 1 ? "record" : "records"} (files untouched).`

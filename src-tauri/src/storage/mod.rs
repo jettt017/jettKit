@@ -31,6 +31,10 @@ pub struct JobRecord {
     pub source_path: String,
     pub output_name: String,
     pub output_dir: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub output_path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thumbnail_path: Option<String>,
     pub operation: String,
     pub operation_label: String,
     pub status: String,
@@ -225,7 +229,8 @@ impl Storage {
                 j.status, j.stage_label, j.progress, j.eta_sec,
                 i.size_bytes as input_bytes,
                 o.size_bytes as output_bytes,
-                j.created_at, j.error_message, j.error_code, j.options_json
+                j.created_at, j.error_message, j.error_code, j.options_json,
+                o.output_path
              FROM jobs j
              INNER JOIN job_inputs i ON i.job_id = j.id
              LEFT JOIN outputs o ON o.job_id = j.id
@@ -253,7 +258,8 @@ impl Storage {
                 j.status, j.stage_label, j.progress, j.eta_sec,
                 i.size_bytes as input_bytes,
                 (SELECT o.size_bytes FROM outputs o WHERE o.job_id = j.id ORDER BY o.completed_at DESC LIMIT 1) as output_bytes,
-                j.created_at, j.error_message, j.error_code, j.options_json
+                j.created_at, j.error_message, j.error_code, j.options_json,
+                (SELECT o.output_path FROM outputs o WHERE o.job_id = j.id ORDER BY o.completed_at DESC LIMIT 1) as output_path
              FROM jobs j
              INNER JOIN job_inputs i ON i.job_id = j.id
              ORDER BY j.created_at DESC",
@@ -682,6 +688,15 @@ fn map_job_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<JobRecord> {
         raw_output_name
     };
     let created_iso: String = row.get(14)?;
+    let output_path: Option<String> = row.get::<_, Option<String>>(18)?.filter(|s| !s.trim().is_empty());
+    let thumbnail_path: Option<String> = serde_json::from_str::<serde_json::Value>(&options_json)
+        .ok()
+        .and_then(|v| {
+            v.get("thumbnailPath")
+                .and_then(|t| t.as_str())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+        });
 
     Ok(JobRecord {
         id: row.get(0)?,
@@ -690,6 +705,8 @@ fn map_job_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<JobRecord> {
         source_path: row.get(3)?,
         output_name,
         output_dir: row.get(5)?,
+        output_path,
+        thumbnail_path,
         operation,
         operation_label: row.get(7)?,
         status: row.get(8)?,

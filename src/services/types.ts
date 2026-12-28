@@ -189,8 +189,11 @@ export interface JobItem {
   id: string;
   title: string;
   sourceName: string;
+  sourcePath?: string;
   outputName: string;
   outputDir: string;
+  outputPath?: string;
+  thumbnailPath?: string;
   operation: JobOperation;
   operationLabel?: string;
   status: JobStatus;
@@ -234,6 +237,7 @@ export interface HistoryItem {
   sourceName: string;
   outputName: string;
   outputDir: string;
+  outputPath?: string;
   operation?: JobOperation;
   operationLabel: string;
   sourceDetail?: string;
@@ -372,6 +376,7 @@ export interface DownloadJobOptions {
   customFilename?: string;
   outputDir: string;
   estimatedBytes?: number;
+  thumbnailPath?: string;
 }
 
 export interface DownloaderFormat {

@@ -13,9 +13,12 @@ import {
 } from "lucide-react";
 import { GlassSelect } from "../../components/GlassSelect";
 import {
+  MediaThumbnail,
   OPERATION_META,
   OperationGlassIcon,
   inferOperationFromLabel,
+  inferThumbnailKind,
+  resolveHistoryMediaPath,
 } from "../../components/MediaThumbnail";
 import { formatBytes } from "../../services";
 import type { HistoryItem, JobOperation } from "../../services/types";
@@ -216,34 +219,24 @@ export function HistoryView({
     const op =
       item.operation ??
       inferOperationFromLabel(item.operationLabel, item.outputName);
-    const meta = OPERATION_META[op];
+    const mediaPath = resolveHistoryMediaPath(item);
+    const thumbKind = inferThumbnailKind(op, item.outputName);
 
     return (
       <div className="flex h-full flex-col gap-5">
         {/* Large preview */}
-        {item.fileExists ? (
-          <div
-            className={`relative aspect-[4/3] w-full overflow-hidden rounded-[16px] border border-[var(--border-subtle)] bg-gradient-to-br ${meta.thumbGradient}`}
-          >
-            <div className="flex h-full w-full items-center justify-center">
-              <OperationGlassIcon
-                operation={op}
-                size="lg"
-                className="h-16 w-16 drop-shadow-md"
-              />
-            </div>
-          </div>
-        ) : (
-          <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 rounded-[16px] border border-amber-500/30 bg-amber-500/10 p-4 text-center">
-            <AlertTriangle
-              className="h-9 w-9 text-amber-600 dark:text-amber-400"
-              aria-hidden="true"
-            />
-            <span className="text-[13px] font-medium text-amber-800 dark:text-amber-300">
-              File missing on disk
-            </span>
-          </div>
-        )}
+        <MediaThumbnail
+          sourcePath={item.isDemo ? null : mediaPath}
+          operation={op}
+          kind={thumbKind}
+          fileExists={item.fileExists}
+          maxWidth={480}
+          maxHeight={360}
+          showOperationBadge={true}
+          missingLabel="File missing on disk"
+          iconSize="lg"
+          className="aspect-[4/3] w-full rounded-[16px]"
+        />
 
         {/* Title */}
         <div className="flex items-center gap-3">
@@ -511,51 +504,54 @@ export function HistoryView({
                                   : "hover:bg-[var(--bg-elevated)]/65"
                               }`}
                             >
-                              {/* File cell: thumbnail + icon + outputName */}
-                              <div className="flex min-w-0 items-center gap-3">
-                                {item.fileExists ? (
-                                  <div
-                                    className={`hidden h-11 w-[72px] shrink-0 items-center justify-center overflow-hidden rounded-[9px] border border-[var(--border-subtle)] bg-gradient-to-br sm:flex ${meta.thumbGradient}`}
-                                  >
-                                    <OperationGlassIcon
-                                      operation={op}
-                                      size="sm"
-                                      className="h-6 w-6"
-                                    />
-                                  </div>
-                                ) : (
-                                  <div className="hidden h-11 w-[72px] shrink-0 items-center justify-center rounded-[9px] border border-amber-500/30 bg-amber-500/12 sm:flex">
-                                    <AlertTriangle
-                                      className="h-5 w-5 text-amber-600 dark:text-amber-400"
-                                      aria-hidden="true"
-                                    />
-                                  </div>
-                                )}
+                                {/* File cell: real media thumbnail + operation icon + outputName */}
+                                <div className="flex min-w-0 items-center gap-3">
+                                  <MediaThumbnail
+                                    sourcePath={
+                                      item.isDemo
+                                        ? null
+                                        : resolveHistoryMediaPath(item)
+                                    }
+                                    operation={op}
+                                    kind={inferThumbnailKind(op, item.outputName)}
+                                    fileExists={item.fileExists}
+                                    maxWidth={160}
+                                    maxHeight={100}
+                                    showOperationBadge={false}
+                                    iconSize="sm"
+                                    className="hidden h-11 w-[72px] rounded-[9px] sm:flex"
+                                  />
 
-                                <OperationGlassIcon
-                                  operation={op}
-                                  size="sm"
-                                  className="shrink-0"
-                                />
+                                  <OperationGlassIcon
+                                    operation={op}
+                                    size="sm"
+                                    className="shrink-0"
+                                  />
 
-                                <div className="min-w-0 flex-1">
-                                  <p
-                                    className="truncate text-[14px] font-semibold text-[var(--text-primary)]"
-                                    title={item.outputName}
-                                  >
-                                    {item.outputName}
-                                  </p>
-                                  <p className="truncate text-[12px] text-[var(--text-secondary)] md:hidden">
-                                    {item.operationLabel} · {item.completedAt}
-                                  </p>
+                                  <div className="min-w-0 flex-1">
+                                    <p
+                                      className="truncate text-[14px] font-semibold text-[var(--text-primary)]"
+                                      title={item.outputName}
+                                    >
+                                      {item.outputName}
+                                    </p>
+                                    <p
+                                      className="truncate text-[12px] text-[var(--text-secondary)] md:hidden"
+                                      title={`${item.operationLabel} · ${item.completedAt}`}
+                                    >
+                                      {item.operationLabel} · {item.completedAt}
+                                    </p>
+                                  </div>
                                 </div>
-                              </div>
 
-                              {/* Operation cell (preserves original operation; File missing shown as separate status) */}
-                              <div className="hidden min-w-0 md:block">
-                                <p className="truncate text-[13px] text-[var(--text-secondary)]">
-                                  {item.operationLabel}
-                                </p>
+                                {/* Operation cell (preserves original operation; File missing shown as separate status) */}
+                                <div className="hidden min-w-0 md:block">
+                                  <p
+                                    className="truncate text-[13px] text-[var(--text-secondary)]"
+                                    title={item.operationLabel}
+                                  >
+                                    {item.operationLabel}
+                                  </p>
                                 {!item.fileExists && (
                                   <span className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 dark:text-amber-400">
                                     <AlertTriangle

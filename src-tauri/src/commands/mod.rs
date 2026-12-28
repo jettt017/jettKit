@@ -152,6 +152,8 @@ pub struct EnqueueDownloadJobRequest {
     pub output_dir: String,
     #[serde(default)]
     pub estimated_bytes: Option<u64>,
+    #[serde(default)]
+    pub thumbnail_path: Option<String>,
 }
 
 fn default_download_quality() -> QualityPresetId {
@@ -1184,6 +1186,7 @@ pub fn cancel_download_analysis(
 
 #[tauri::command]
 pub fn enqueue_download_job(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     request: EnqueueDownloadJobRequest,
 ) -> Result<JobRecord, String> {
@@ -1241,7 +1244,23 @@ pub fn enqueue_download_job(
         custom_filename: clean_custom_filename.clone(),
         estimated_bytes: request.estimated_bytes,
     };
-    let options_json = serde_json::to_string(&normalized_options).map_err(|e| e.to_string())?;
+    let mut options_val = serde_json::to_value(&normalized_options).map_err(|e| e.to_string())?;
+    if let Some(ref thumb) = request.thumbnail_path {
+        let trimmed = thumb.trim();
+        if !trimmed.is_empty() {
+            let pb = PathBuf::from(trimmed);
+            if pb.is_file() {
+                allow_asset_file(&app, &pb);
+                if let Some(obj) = options_val.as_object_mut() {
+                    obj.insert(
+                        "thumbnailPath".to_string(),
+                        serde_json::Value::String(trimmed.to_string()),
+                    );
+                }
+            }
+        }
+    }
+    let options_json = serde_json::to_string(&options_val).map_err(|e| e.to_string())?;
 
     let operation_label = match request.mode {
         DownloadMediaMode::AudioOnly => format!(
@@ -1285,8 +1304,32 @@ pub fn enqueue_download_job(
 }
 
 #[tauri::command]
-pub fn list_jobs(state: State<'_, AppState>) -> Result<Vec<JobRecord>, String> {
-    state.storage.list_jobs().map_err(|e| e.to_string())
+pub fn list_jobs(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Vec<JobRecord>, String> {
+    let jobs = state.storage.list_jobs().map_err(|e| e.to_string())?;
+    for job in &jobs {
+        if let Some(ref thumb) = job.thumbnail_path {
+            let pb = PathBuf::from(thumb);
+            if pb.is_file() {
+                allow_asset_file(&app, &pb);
+            }
+        }
+        if let Some(ref out) = job.output_path {
+            let pb = PathBuf::from(out);
+            if pb.is_file() {
+                allow_asset_file(&app, &pb);
+            }
+        }
+        if job.operation != "media_download" && !job.source_path.trim().is_empty() {
+            let pb = PathBuf::from(&job.source_path);
+            if pb.is_file() {
+                allow_asset_file(&app, &pb);
+            }
+        }
+    }
+    Ok(jobs)
 }
 
 #[tauri::command]

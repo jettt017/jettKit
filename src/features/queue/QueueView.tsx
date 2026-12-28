@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
+  AlertTriangle,
+  Ban,
+  CheckCircle2,
   Clock,
   FolderOpen,
   MoreHorizontal,
@@ -11,8 +14,9 @@ import {
   X,
 } from "lucide-react";
 import {
+  MediaThumbnail,
   OPERATION_META,
-  OperationGlassIcon,
+  resolveQueueMediaPreview,
 } from "../../components/MediaThumbnail";
 import type { JobItem } from "../../services/types";
 
@@ -26,6 +30,20 @@ interface QueueViewProps {
   onSimulateFailedJob: () => void;
   onBrowseFiles: () => void;
   onViewHistory: () => void;
+  onOpenFolder?: (dir: string, fileName?: string) => void;
+}
+
+export function getQueueAttentionMessage(job: JobItem): string {
+  if (job.status === "cancelled") {
+    return job.errorMessage?.trim() || "Cancelled by user";
+  }
+  if (job.status === "interrupted") {
+    return (
+      job.errorMessage?.trim() ||
+      "Interrupted before completion. Retry to run again."
+    );
+  }
+  return job.errorMessage?.trim() || "Task could not be completed";
 }
 
 function formatEta(etaSec?: number): string | null {
@@ -46,6 +64,7 @@ export function QueueView({
   onSimulateFailedJob,
   onBrowseFiles,
   onViewHistory,
+  onOpenFolder,
 }: QueueViewProps) {
   const [devMenuOpen, setDevMenuOpen] = useState(false);
   const [editingFolderJobId, setEditingFolderJobId] = useState<string | null>(
@@ -77,7 +96,8 @@ export function QueueView({
     (j) =>
       j.status === "running" ||
       j.status === "paused" ||
-      j.status === "validating"
+      j.status === "validating" ||
+      j.status === "cancelling"
   );
   const upNextJobs = jobs.filter((j) => j.status === "queued");
   const attentionJobs = jobs.filter(
@@ -86,11 +106,13 @@ export function QueueView({
       j.status === "interrupted" ||
       j.status === "cancelled"
   );
+  const completedJobs = jobs.filter((j) => j.status === "completed").slice(0, 6);
 
   const isEmpty =
     processingJobs.length === 0 &&
     upNextJobs.length === 0 &&
-    attentionJobs.length === 0;
+    attentionJobs.length === 0 &&
+    completedJobs.length === 0;
 
   const primaryJob = processingJobs[0] ?? null;
   const secondaryProcessingJobs = processingJobs.slice(1);
@@ -200,12 +222,15 @@ export function QueueView({
         <section className="-mt-4 space-y-3" aria-label="Processing tasks">
           {(() => {
             const meta = OPERATION_META[primaryJob.operation];
-            const isIndeterminate = primaryJob.progress === null;
+            const preview = resolveQueueMediaPreview(primaryJob);
+            const isCancelling = primaryJob.status === "cancelling";
+            const isIndeterminate = primaryJob.progress === null || isCancelling;
             const pct = isIndeterminate
               ? 0
               : Math.max(0, Math.min(100, Math.round(primaryJob.progress ?? 0)));
-            const etaLabel =
-              primaryJob.status === "paused"
+            const etaLabel = isCancelling
+              ? "Cancelling…"
+              : primaryJob.status === "paused"
                 ? "Paused"
                 : isIndeterminate
                   ? "Estimating…"
@@ -216,18 +241,19 @@ export function QueueView({
                 className={`${meta.bannerClass} rounded-[22px] p-5 transition-colors sm:p-6`}
               >
                 <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-                  {/* 16:9 Thumbnail */}
-                  <div
-                    className={`relative aspect-video w-full shrink-0 overflow-hidden rounded-[14px] border border-black/10 bg-gradient-to-br sm:w-[220px] dark:border-white/10 ${meta.thumbGradient}`}
-                  >
-                    <div className="flex h-full w-full items-center justify-center">
-                      <OperationGlassIcon
-                        operation={primaryJob.operation}
-                        size="lg"
-                        className="drop-shadow-md"
-                      />
-                    </div>
-                  </div>
+                  {/* 16:9 Real Media Thumbnail (memoized by stable media identity, never flickers on progress) */}
+                  <MediaThumbnail
+                    key={`queue-primary-${primaryJob.id}`}
+                    sourcePath={primaryJob.isDemo ? null : preview.sourcePath}
+                    directThumbPath={primaryJob.isDemo ? null : preview.directThumbPath}
+                    operation={primaryJob.operation}
+                    kind={preview.kind}
+                    maxWidth={440}
+                    maxHeight={248}
+                    showOperationBadge={true}
+                    iconSize="lg"
+                    className="aspect-video w-full rounded-[14px] border-black/10 sm:w-[220px] dark:border-white/10"
+                  />
 
                   {/* Details & Progress */}
                   <div className="min-w-0 flex-1 space-y-3">
@@ -238,7 +264,10 @@ export function QueueView({
                       >
                         {primaryJob.title}
                       </h3>
-                      <p className="mt-0.5 truncate text-[15px] text-[var(--text-secondary)]">
+                      <p
+                        className="mt-0.5 truncate text-[15px] text-[var(--text-secondary)]"
+                        title={primaryJob.operationLabel ?? primaryJob.stageLabel}
+                      >
                         {primaryJob.operationLabel ?? primaryJob.stageLabel}
                       </p>
                     </div>
@@ -324,10 +353,11 @@ export function QueueView({
                         )}
                         <button
                           type="button"
+                          disabled={isCancelling}
                           onClick={() => onCancelJob(primaryJob.id)}
                           aria-label={`Cancel ${primaryJob.title}`}
-                          title="Cancel"
-                          className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-[12px] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs transition-colors hover:border-rose-500/40 hover:text-rose-600 dark:hover:text-rose-400"
+                          title={isCancelling ? "Cancelling…" : "Cancel"}
+                          className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-[12px] border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs transition-colors hover:border-rose-500/40 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-45 dark:hover:text-rose-400"
                         >
                           <X className="h-4 w-4" aria-hidden="true" />
                         </button>
@@ -343,12 +373,17 @@ export function QueueView({
           {secondaryProcessingJobs.length > 0 && (
             <div className="divide-y divide-[var(--border-subtle)] border-y border-[var(--border-subtle)]">
               {secondaryProcessingJobs.map((job) => {
+                const preview = resolveQueueMediaPreview(job);
                 const pct = Math.max(
                   0,
                   Math.min(100, Math.round(job.progress ?? 0))
                 );
                 const etaLabel =
-                  job.status === "paused" ? "Paused" : formatEta(job.etaSec);
+                  job.status === "cancelling"
+                    ? "Cancelling…"
+                    : job.status === "paused"
+                      ? "Paused"
+                      : formatEta(job.etaSec);
 
                 return (
                   <div
@@ -356,7 +391,17 @@ export function QueueView({
                     className="flex flex-wrap items-center justify-between gap-4 py-3.5"
                   >
                     <div className="flex min-w-0 flex-1 items-center gap-3.5">
-                      <OperationGlassIcon operation={job.operation} size="md" />
+                      <MediaThumbnail
+                        sourcePath={job.isDemo ? null : preview.sourcePath}
+                        directThumbPath={job.isDemo ? null : preview.directThumbPath}
+                        operation={job.operation}
+                        kind={preview.kind}
+                        maxWidth={144}
+                        maxHeight={96}
+                        showOperationBadge={true}
+                        iconSize="sm"
+                        className="h-11 w-[68px] rounded-[9px]"
+                      />
                       <div className="min-w-0 flex-1">
                         <p
                           className="truncate text-[15px] font-semibold text-[var(--text-primary)]"
@@ -364,7 +409,10 @@ export function QueueView({
                         >
                           {job.title}
                         </p>
-                        <p className="truncate text-[13px] text-[var(--text-secondary)]">
+                        <p
+                          className="truncate text-[13px] text-[var(--text-secondary)]"
+                          title={job.operationLabel ?? job.stageLabel}
+                        >
                           {job.operationLabel ?? job.stageLabel}
                         </p>
                       </div>
@@ -448,13 +496,25 @@ export function QueueView({
             Up next
           </h2>
           <ul className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)]">
-            {upNextJobs.map((job) => (
+            {upNextJobs.map((job) => {
+              const preview = resolveQueueMediaPreview(job);
+              return (
               <li
                 key={job.id}
                 className="group flex items-center justify-between gap-4 py-4"
               >
                 <div className="flex min-w-0 flex-1 items-center gap-4">
-                  <OperationGlassIcon operation={job.operation} size="md" />
+                  <MediaThumbnail
+                    sourcePath={job.isDemo ? null : preview.sourcePath}
+                    directThumbPath={job.isDemo ? null : preview.directThumbPath}
+                    operation={job.operation}
+                    kind={preview.kind}
+                    maxWidth={144}
+                    maxHeight={96}
+                    showOperationBadge={true}
+                    iconSize="sm"
+                    className="h-11 w-[68px] rounded-[9px]"
+                  />
                   <div className="min-w-0 flex-1">
                     <p
                       className="truncate text-[16px] font-semibold text-[var(--text-primary)]"
@@ -462,7 +522,10 @@ export function QueueView({
                     >
                       {job.title}
                     </p>
-                    <p className="mt-0.5 truncate text-[14px] text-[var(--text-secondary)]">
+                    <p
+                      className="mt-0.5 truncate text-[14px] text-[var(--text-secondary)]"
+                      title={job.operationLabel ?? job.stageLabel}
+                    >
                       {job.operationLabel ?? job.stageLabel}
                     </p>
                   </div>
@@ -483,7 +546,8 @@ export function QueueView({
                   </button>
                 </div>
               </li>
-            ))}
+              );
+            })}
           </ul>
         </section>
       )}
@@ -506,15 +570,29 @@ export function QueueView({
 
           <ul className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)]">
             {attentionJobs.map((job) => {
+              const preview = resolveQueueMediaPreview(job);
               const isFolderIssue = job.errorCode === "output_folder_unavailable";
               const isEditingFolder = editingFolderJobId === job.id;
               const isBusy = busyJobIds.has(job.id);
+              const isCancelled = job.status === "cancelled";
+              const isInterrupted = job.status === "interrupted";
+              const attentionMsg = getQueueAttentionMessage(job);
 
               return (
                 <li key={job.id} className="space-y-3 py-4">
                   <div className="flex flex-wrap items-center justify-between gap-4">
                     <div className="flex min-w-0 flex-1 items-center gap-4">
-                      <OperationGlassIcon operation={job.operation} size="md" />
+                      <MediaThumbnail
+                        sourcePath={job.isDemo ? null : preview.sourcePath}
+                        directThumbPath={job.isDemo ? null : preview.directThumbPath}
+                        operation={job.operation}
+                        kind={preview.kind}
+                        maxWidth={144}
+                        maxHeight={96}
+                        showOperationBadge={true}
+                        iconSize="sm"
+                        className="h-11 w-[68px] rounded-[9px]"
+                      />
                       <div className="min-w-0 shrink-0 sm:min-w-[160px]">
                         <p
                           className="truncate text-[16px] font-semibold text-[var(--text-primary)]"
@@ -522,15 +600,35 @@ export function QueueView({
                         >
                           {job.title}
                         </p>
-                        <p className="mt-0.5 inline-flex items-center gap-1.5 text-[14px] font-medium text-rose-600 dark:text-rose-400">
-                          <AlertCircle
-                            className="h-4 w-4 shrink-0"
-                            aria-hidden="true"
-                          />
+                        <p
+                          className={`mt-0.5 inline-flex items-center gap-1.5 text-[14px] font-medium ${
+                            isCancelled
+                              ? "text-[var(--text-secondary)]"
+                              : isInterrupted
+                                ? "text-amber-600 dark:text-amber-400"
+                                : "text-rose-600 dark:text-rose-400"
+                          }`}
+                        >
+                          {isCancelled ? (
+                            <Ban
+                              className="h-4 w-4 shrink-0"
+                              aria-hidden="true"
+                            />
+                          ) : isInterrupted ? (
+                            <AlertTriangle
+                              className="h-4 w-4 shrink-0"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <AlertCircle
+                              className="h-4 w-4 shrink-0"
+                              aria-hidden="true"
+                            />
+                          )}
                           <span>
-                            {job.status === "cancelled"
+                            {isCancelled
                               ? "Cancelled"
-                              : job.status === "interrupted"
+                              : isInterrupted
                                 ? "Interrupted"
                                 : "Failed"}
                           </span>
@@ -539,8 +637,11 @@ export function QueueView({
 
                       <div className="hidden h-9 w-px bg-[var(--border-subtle)] sm:block" />
 
-                      <p className="min-w-0 flex-1 truncate text-[14px] text-[var(--text-secondary)]">
-                        {job.errorMessage ?? "Task could not be completed"}
+                      <p
+                        className="min-w-0 flex-1 truncate text-[14px] text-[var(--text-secondary)]"
+                        title={attentionMsg}
+                      >
+                        {attentionMsg}
                       </p>
                     </div>
 
@@ -604,6 +705,83 @@ export function QueueView({
                         Cancel
                       </button>
                     </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {/* Recently completed Section */}
+      {completedJobs.length > 0 && (
+        <section className="space-y-3" aria-label="Completed tasks">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-[22px] font-bold tracking-tight text-[var(--text-primary)]">
+              Completed
+            </h2>
+            <button
+              type="button"
+              onClick={onViewHistory}
+              className="cursor-pointer text-[14px] font-medium text-[var(--text-primary)] underline underline-offset-4 transition-opacity hover:opacity-75"
+            >
+              View history
+            </button>
+          </div>
+
+          <ul className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)]">
+            {completedJobs.map((job) => {
+              const preview = resolveQueueMediaPreview(job);
+              return (
+                <li
+                  key={job.id}
+                  className="flex flex-wrap items-center justify-between gap-4 py-3.5"
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-4">
+                    <MediaThumbnail
+                      sourcePath={job.isDemo ? null : preview.sourcePath}
+                      directThumbPath={job.isDemo ? null : preview.directThumbPath}
+                      operation={job.operation}
+                      kind={preview.kind}
+                      maxWidth={144}
+                      maxHeight={96}
+                      showOperationBadge={true}
+                      iconSize="sm"
+                      className="h-11 w-[68px] rounded-[9px]"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className="truncate text-[15px] font-semibold text-[var(--text-primary)]"
+                        title={job.outputName || job.title}
+                      >
+                        {job.outputName || job.title}
+                      </p>
+                      <p
+                        className="mt-0.5 inline-flex items-center gap-1.5 text-[13px] text-emerald-700 dark:text-emerald-400"
+                        title={job.operationLabel ?? job.stageLabel}
+                      >
+                        <CheckCircle2
+                          className="h-3.5 w-3.5 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">
+                          {job.operationLabel ?? "Completed"}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+
+                  {onOpenFolder && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenFolder(job.outputDir, job.outputName)}
+                      aria-label={`Open output folder for ${job.outputName || job.title}`}
+                      title={`Open folder: ${job.outputDir}`}
+                      className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-[13px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
+                    >
+                      <FolderOpen className="h-4 w-4" aria-hidden="true" />
+                      <span>Open folder</span>
+                    </button>
                   )}
                 </li>
               );

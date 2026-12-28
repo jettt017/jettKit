@@ -1,4 +1,10 @@
-import { FileText, Film, Folder, Image as ImageIcon, Music } from "lucide-react";
+import { Folder } from "lucide-react";
+import {
+  MediaThumbnail,
+  inferOperationFromLabel,
+  inferThumbnailKind,
+  resolveHistoryMediaPath,
+} from "../../components/MediaThumbnail";
 import { SmartDropFolder } from "../../components/SmartDropFolder";
 import { formatBytes } from "../../services";
 import type { HistoryItem, NavRoute } from "../../services/types";
@@ -62,44 +68,21 @@ const QUICK_ACTIONS: Array<{
 ];
 
 function ActivityThumb({ item }: { item: HistoryItem }) {
-  const lower = item.sourceName.toLowerCase();
-  if (/\.(mp4|mov|mkv|webm|avi)$/.test(lower)) {
-    return (
-      <div
-        aria-hidden="true"
-        className="flex h-10 w-16 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-violet-500/20 via-sky-500/15 to-amber-400/20 text-[var(--text-primary)]"
-      >
-        <Film className="h-4 w-4 opacity-80" strokeWidth={1.75} />
-      </div>
-    );
-  }
-  if (/\.(png|jpe?g|webp|avif|gif)$/.test(lower)) {
-    return (
-      <div
-        aria-hidden="true"
-        className="flex h-10 w-16 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-400/20 via-cyan-400/20 to-sky-500/20 text-[var(--text-primary)]"
-      >
-        <ImageIcon className="h-4 w-4 opacity-80" strokeWidth={1.75} />
-      </div>
-    );
-  }
-  if (/\.pdf$/.test(lower)) {
-    return (
-      <div
-        aria-hidden="true"
-        className="flex h-10 w-16 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-rose-400/20 via-orange-300/15 to-slate-400/15 text-[var(--text-primary)]"
-      >
-        <FileText className="h-4 w-4 opacity-80" strokeWidth={1.75} />
-      </div>
-    );
-  }
+  const op =
+    item.operation ??
+    inferOperationFromLabel(item.operationLabel, item.outputName);
   return (
-    <div
-      aria-hidden="true"
-      className="flex h-10 w-16 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-amber-400/20 via-orange-400/15 to-rose-400/15 text-[var(--text-primary)]"
-    >
-      <Music className="h-4 w-4 opacity-80" strokeWidth={1.75} />
-    </div>
+    <MediaThumbnail
+      sourcePath={item.isDemo ? null : resolveHistoryMediaPath(item)}
+      operation={op}
+      kind={inferThumbnailKind(op, item.outputName)}
+      fileExists={item.fileExists}
+      maxWidth={144}
+      maxHeight={90}
+      showOperationBadge={true}
+      iconSize="sm"
+      className="h-10 w-16 rounded-lg"
+    />
   );
 }
 
@@ -186,11 +169,17 @@ export function HomeView({
               >
                 <ActivityThumb item={item} />
 
-                <span className="truncate font-medium text-[var(--text-primary)]">
-                  {item.sourceName}
+                <span
+                  className="truncate font-medium text-[var(--text-primary)]"
+                  title={item.outputName || item.sourceName}
+                >
+                  {item.outputName || item.sourceName}
                 </span>
 
-                <span className="hidden truncate text-[var(--text-secondary)] sm:block">
+                <span
+                  className="hidden truncate text-[var(--text-secondary)] sm:block"
+                  title={item.operationLabel}
+                >
                   {item.operationLabel}
                 </span>
 

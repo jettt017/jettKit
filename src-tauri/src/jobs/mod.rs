@@ -262,11 +262,11 @@ impl JobManager {
             self.storage.update_job_state(
                 job_id,
                 "cancelled",
-                "Cancelled",
+                "Cancelled by user",
                 None,
                 None,
                 None,
-                None,
+                Some("cancelled"),
             )?;
             let updated = self
                 .storage
@@ -754,11 +754,11 @@ async fn process_single_job(
             let _ = storage.update_job_state(
                 job_id,
                 "cancelled",
-                "Cancelled",
+                "Cancelled by user",
                 None,
                 None,
                 None,
-                None,
+                Some("cancelled"),
             );
         }
         UnifiedJobResult::Image(Err(err)) => {
