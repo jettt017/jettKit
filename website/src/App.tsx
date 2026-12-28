@@ -9,12 +9,12 @@ import { Footer } from './components/Footer';
 import { VerifyDownloadDialog } from './components/VerifyDownloadDialog';
 
 export default function App() {
-  const [releaseOpen, setReleaseOpen] = useState(false);
+  const [verifyOpen, setVerifyOpen] = useState(false);
   const [activeToolIndex, setActiveToolIndex] = useState(0);
   const trigger = useRef<HTMLElement | null>(null);
   const openVerifier = () => {
     trigger.current = document.activeElement as HTMLElement;
-    setReleaseOpen(true);
+    setVerifyOpen(true);
   };
   const progressRef = useRef<HTMLDivElement>(null);
 
@@ -43,7 +43,7 @@ export default function App() {
       <div ref={progressRef} className="progressLine" aria-hidden="true" />
       <header id="top">
         <Navbar />
-        <Hero onOpenRelease={openVerifier} onSelectTool={setActiveToolIndex} />
+        <Hero onVerify={openVerifier} onSelectTool={setActiveToolIndex} />
       </header>
       <main>
         <ToolsDemo
@@ -54,11 +54,11 @@ export default function App() {
         <SecuritySection />
         <FaqSection />
       </main>
-      <Footer onOpenRelease={openVerifier} />
+      <Footer onVerify={openVerifier} />
       <VerifyDownloadDialog
         returnFocusRef={trigger}
-        open={releaseOpen}
-        onClose={() => setReleaseOpen(false)}
+        open={verifyOpen}
+        onClose={() => setVerifyOpen(false)}
       />
     </>
   );

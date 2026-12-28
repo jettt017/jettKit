@@ -1,9 +1,4 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { TOOLS_DEMO } from '../../data/content';
 import { usePrefersReducedMotion } from '../../hooks/useMotion';
 import { shouldEnable3D } from '../../motion/config';
@@ -18,7 +13,7 @@ export interface GlassObject3DProps {
   isUnlocked?: boolean;
   /** Increment to trigger a subtle motion pulse (for model="shield") */
   pulseSignal?: number;
-  /** Makes the host an interactive accessible button (used for Hero folder) */
+  /** Expose separate folder and tool buttons for keyboard and pointer input */
   interactive?: boolean;
   ariaLabel?: string;
   ariaExpanded?: boolean;
@@ -45,7 +40,7 @@ export function GlassObject3D({
   const canvasSlotRef = useRef<HTMLSpanElement | null>(null);
   const controllerRef = useRef<OpalSceneController | null>(null);
   const [ready3D, setReady3D] = useState(false);
-  const [flatFallback, setFlatFallback] = useState(() => !shouldEnable3D());
+  const [flatFallback, setFlatFallback] = useState(false);
 
   const reduced = usePrefersReducedMotion();
   const latestOpen = useRef(isOpen);
@@ -53,7 +48,7 @@ export function GlassObject3D({
 
   // Lazy-load Three.js & GLB when approaching the viewport (or immediately for Hero)
   useEffect(() => {
-    if (flatFallback || reduced) return;
+    if (flatFallback || reduced || !shouldEnable3D()) return;
     const host = hostRef.current;
     const canvasMount = canvasSlotRef.current;
     if (!host || !canvasMount) {
@@ -148,7 +143,7 @@ export function GlassObject3D({
     'glass-3d-host',
     `glass-3d-${model}`,
     ready3D ? 'is-3d-ready' : '',
-    flatFallback ? 'is-flat-mode' : '',
+    flatFallback || reduced ? 'is-flat-mode' : '',
     model === 'folder' && !isOpen ? 'is-closed' : '',
     className,
   ]
@@ -175,15 +170,28 @@ export function GlassObject3D({
       data-3d-ready={ready3D ? 'true' : 'false'}
     >
       {content}
-      {interactive && <>
-        <button className="folder-body" type="button" aria-label={ariaLabel}
-          aria-expanded={ariaExpanded} onClick={onToggle} />
-        {TOOLS_DEMO.map((tool, index) => (
-          <button key={tool.id} type="button" className="folder-tool"
-            hidden={!isOpen} data-tool={tool.id} aria-label={tool.name}
-            onClick={() => onSelectTool?.(index)} />
-        ))}
-      </>}
+      {interactive && (
+        <>
+          <button
+            className="folder-body"
+            type="button"
+            aria-label={ariaLabel}
+            aria-expanded={ariaExpanded}
+            onClick={onToggle}
+          />
+          {TOOLS_DEMO.map((tool, index) => (
+            <button
+              key={tool.id}
+              type="button"
+              className="folder-tool"
+              hidden={!isOpen}
+              data-tool={tool.id}
+              aria-label={tool.name}
+              onClick={() => onSelectTool?.(index)}
+            />
+          ))}
+        </>
+      )}
     </div>
   );
 }

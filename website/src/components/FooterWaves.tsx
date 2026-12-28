@@ -8,9 +8,16 @@ export function FooterWaves({ paused }: { paused: boolean }) {
     const footer = canvas.parentElement!;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    let width = 0, height = 0, span = 0, frame = 0, last = 0;
-    let visible = false, inside = false;
-    let x = 0, y = 0, strength = 0;
+    let width = 0,
+      height = 0,
+      span = 0,
+      frame = 0,
+      last = 0;
+    let visible = false,
+      inside = false;
+    let x = 0,
+      y = 0,
+      strength = 0;
 
     const paint = () => {
       const t = time.current;
@@ -21,28 +28,47 @@ export function FooterWaves({ paused }: { paused: boolean }) {
       for (let side = 0; side < 2; side++) {
         for (let j = 0; j < lines; j++) {
           const seed = j * 2.73 + side * 1.76;
-          const length = (small ? 156 : height * .86) * [.73,1,.85,.58,.45,.3][j]
-            * (.96 + .04 * Math.sin(seed + t));
+          const length =
+            (small ? 156 : height * 0.86) *
+            [0.73, 1, 0.85, 0.58, 0.45, 0.3][j] *
+            (0.96 + 0.04 * Math.sin(seed + t));
           const count = Math.ceil(length / unit);
           for (let k = 0; k < count; k++) {
             const u = k / count;
             const row = height + unit - k * unit;
-            const offset = span * (.025 + .85*j/lines + .063*Math.sin(9*u+t+seed)
-              + .045*Math.sin(4*u-t+seed) - .055*u);
-            const hue = (side ? 282 : 169) + 55*Math.sin(3*u+t+seed*.3) + j*9;
-            const spread = unit * (.87 + .36*Math.cos(8*u+t+seed));
-            const fade = (1-u)**.42 * (.8 + .2*Math.sin(13*u-2*t+seed));
+            const offset =
+              span *
+              (0.025 +
+                (0.85 * j) / lines +
+                0.063 * Math.sin(9 * u + t + seed) +
+                0.045 * Math.sin(4 * u - t + seed) -
+                0.055 * u);
+            const hue =
+              (side ? 282 : 169) +
+              55 * Math.sin(3 * u + t + seed * 0.3) +
+              j * 9;
+            const spread = unit * (0.87 + 0.36 * Math.cos(8 * u + t + seed));
+            const fade =
+              (1 - u) ** 0.42 * (0.8 + 0.2 * Math.sin(13 * u - 2 * t + seed));
             for (let l = -3; l <= 3; l++) {
-              const noise = Math.sin(83*k+37*l+j*42)*43758.54 % 1;
-              if (Math.abs(l) >= 2 && noise < .04) continue;
-              const edge = offset + spread*l;
-              let col = side ? width-edge : edge;
-              const dx = col-x, dy = row-y;
-              const force = strength * Math.max(0, 1-(dx*dx+dy*dy)/22500)**2;
-              col += force * (dx*.32 + 8*Math.sin(14*u+t));
-              const alpha = fade * (1.14+.22*noise) * (1-Math.abs(l)*.27);
-              ctx.fillStyle = `hsla(${hue+6*l+force*38},88%,${62+4*l}%,${Math.min(.97,alpha*(1+force))})`;
-              ctx.fillRect(Math.round(col/unit)*unit, Math.round(row/unit)*unit, unit*.9, unit*.9);
+              const noise = (Math.sin(83 * k + 37 * l + j * 42) * 43758.54) % 1;
+              if (Math.abs(l) >= 2 && noise < 0.04) continue;
+              const edge = offset + spread * l;
+              let col = side ? width - edge : edge;
+              const dx = col - x,
+                dy = row - y;
+              const force =
+                strength * Math.max(0, 1 - (dx * dx + dy * dy) / 22500) ** 2;
+              col += force * (dx * 0.32 + 8 * Math.sin(14 * u + t));
+              const alpha =
+                fade * (1.14 + 0.22 * noise) * (1 - Math.abs(l) * 0.27);
+              ctx.fillStyle = `hsla(${hue + 6 * l + force * 38},88%,${62 + 4 * l}%,${Math.min(0.97, alpha * (1 + force))})`;
+              ctx.fillRect(
+                Math.round(col / unit) * unit,
+                Math.round(row / unit) * unit,
+                unit * 0.9,
+                unit * 0.9
+              );
             }
           }
         }
@@ -52,10 +78,10 @@ export function FooterWaves({ paused }: { paused: boolean }) {
     const loop = (now: number) => {
       frame = requestAnimationFrame(loop);
       // Match the reference's slower pixel motion without redrawing at display refresh rate.
-      if (now-last < 32) return;
-      time.current += Math.min(55, now-last)*.00085;
+      if (now - last < 32) return;
+      time.current += Math.min(55, now - last) * 0.00085;
       last = now;
-      strength += (Number(inside)-strength)*.16;
+      strength += (Number(inside) - strength) * 0.16;
       paint();
     };
     const sync = () => {
@@ -67,11 +93,18 @@ export function FooterWaves({ paused }: { paused: boolean }) {
     const resize = new ResizeObserver(() => {
       width = footer.clientWidth;
       height = footer.clientHeight;
-      span = width <= 720 ? width*.155 : Math.min(360, (width-footer.querySelector('.footer-inner')!.clientWidth)*.49);
+      span =
+        width <= 720
+          ? width * 0.155
+          : Math.min(
+              360,
+              (width - footer.querySelector('.footer-inner')!.clientWidth) *
+                0.49
+            );
       const ratio = Math.min(2, window.devicePixelRatio);
-      canvas.width = width*ratio;
-      canvas.height = height*ratio;
-      ctx.setTransform(ratio,0,0,ratio,0,0);
+      canvas.width = width * ratio;
+      canvas.height = height * ratio;
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       sync();
     });
     const observer = new IntersectionObserver(([entry]) => {
@@ -82,9 +115,11 @@ export function FooterWaves({ paused }: { paused: boolean }) {
       if (event.pointerType === 'touch' || paused) return;
       inside = true;
       x = event.clientX;
-      y = event.clientY-footer.getBoundingClientRect().top;
+      y = event.clientY - footer.getBoundingClientRect().top;
     };
-    const leave = () => { inside = false; };
+    const leave = () => {
+      inside = false;
+    };
     resize.observe(footer);
     observer.observe(footer);
     footer.addEventListener('pointermove', move);

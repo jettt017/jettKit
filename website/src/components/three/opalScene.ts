@@ -226,7 +226,9 @@ export async function mountOpalScene(
       HERO_ITEM_SPECS.forEach(([name, x, y, z, s, r], i) => {
         const model = cloneWithOwnGeometries(templates[i]);
         const id = name === 'download' ? 'downloader' : name;
-        const button = host.querySelector<HTMLButtonElement>('[data-tool="' + id + '"]');
+        const button = host.querySelector<HTMLButtonElement>(
+          '[data-tool="' + id + '"]'
+        );
         root.add(model);
         heroItems.push({ model, button, lift: 0, x, y, z, s, r });
       });
@@ -253,6 +255,7 @@ export async function mountOpalScene(
   const center = new THREE.Vector3();
   let last = 0;
   let clock = 0;
+  let interacting = false;
   let rafId = 0;
   let inViewport = true;
 
@@ -317,23 +320,34 @@ export async function mountOpalScene(
         hinge.rotation.x = 0.09 + 0.49 * t;
       }
       root.position.y = 0.73 * (1 - t) + 0.035 * Math.sin(clock);
-      root.rotation.y += 0.024 * Math.sin(clock * .7);
+      root.rotation.y += 0.024 * Math.sin(clock * 0.7);
+      interacting = false;
       heroItems.forEach(({ model, x, y, z, s, r }, i) => {
         const item = heroItems[i];
-        const active = item.button?.matches(':hover, :focus-visible') && openTarget;
+        const active =
+          item.button?.matches(':hover, :focus-visible') && openTarget;
         item.lift += (Number(!!active) - item.lift) * step;
         const lift = item.lift;
+        interacting ||= Math.abs(lift - Number(!!active)) > 0.001;
         const progress = THREE.MathUtils.clamp(t * 1.32 - 0.08 * i, 0, 1);
-        const q = progress + .035 * Math.sin(Math.PI * progress ** 4);
+        const q = progress + 0.095 * Math.sin(Math.PI * progress ** 5);
         const wave = Math.sin(clock * 1.3 + i * 2);
-        model.position.set(x * q, -.94 * (1 - q) + (y + wave * .035) * q + lift * .105, z * q);
-        model.rotation.set(.09 * Math.cos(i) + lift * .12, .22 * Math.sin(i) + .24 + wave * .045, r * q - lift * .085);
-        model.scale.setScalar(Math.max(.001, s * q * (1 + .085 * lift)));
+        model.position.set(
+          x * q,
+          -0.94 * (1 - q) + (y + wave * 0.035) * q + lift * 0.105,
+          z * q
+        );
+        model.rotation.set(
+          0.09 * Math.cos(i) + lift * 0.12,
+          0.22 * Math.sin(i) + 0.24 + wave * 0.045,
+          r * q - lift * 0.085
+        );
+        model.scale.setScalar(Math.max(0.001, s * q * (1 + 0.085 * lift)));
         if (item.button) {
           model.getWorldPosition(center).project(camera);
           item.button.style.left = (1 + center.x) * 50 + '%';
           item.button.style.top = (1 - center.y) * 50 + '%';
-          item.button.style.visibility = progress < .55 ? 'hidden' : '';
+          item.button.style.visibility = progress < 0.55 ? 'hidden' : '';
         }
       });
     }
@@ -350,11 +364,23 @@ export async function mountOpalScene(
     rafId = 0;
     if (disposed || !inViewport || document.hidden) return;
 
+    // Idle motion changes slowly. Limit GPU work on high refresh rate displays.
+    if (isHero && now - last < (interacting ? 13 : 32)) {
+      requestRender();
+      return;
+    }
     const delta = Math.min(50, now - last);
     last = now;
-    if (isHero && !reduced) clock += delta * .0012;
-    const k = reduced ? 1 : isHero ? 1 - Math.exp(-delta / 120) : isLock ? .14 : .145;
+    if (isHero && !reduced) clock += delta * 0.0012;
+    const k = reduced
+      ? 1
+      : isHero
+        ? 1 - Math.exp(-delta / 120)
+        : isLock
+          ? 0.14
+          : 0.145;
     const remaining = applyTransforms(k);
+    interacting ||= remaining > 0.001;
     renderer.render(scene, camera);
 
     if ((isHero && !reduced) || remaining > 0.001) {
@@ -379,12 +405,14 @@ export async function mountOpalScene(
     if (reduced || e.pointerType === 'touch') return;
     const b = host.getBoundingClientRect();
     if (!b.width || !b.height) return;
+    interacting = true;
     if (isLock) {
       pointerX = ((e.clientX - b.left) / b.width - 0.5) * 1.45;
       pointerY = ((e.clientY - b.top) / b.height - 0.5) * 0.8;
     } else {
-      pointerX = ((e.clientX - b.left) / b.width - 0.5) * (isHero ? .44 : 1.1);
-      pointerY = ((e.clientY - b.top) / b.height - 0.5) * (isHero ? .28 : .64);
+      pointerX = ((e.clientX - b.left) / b.width - 0.5) * (isHero ? 0.44 : 1.1);
+      pointerY =
+        ((e.clientY - b.top) / b.height - 0.5) * (isHero ? 0.28 : 0.64);
     }
     requestRender();
   };
@@ -451,6 +479,7 @@ export async function mountOpalScene(
     setOpen(open: boolean) {
       if (!isHero) return;
       openTarget = open;
+      interacting = true;
       requestRender();
     },
     setUnlocked(unlocked: boolean) {

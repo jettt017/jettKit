@@ -5,7 +5,6 @@ import { REPO_URL } from '../data/repository';
 export function Navbar() {
   const [scrolled, setScrolled] = useState(false);
 
-
   useEffect(() => {
     const onScroll = () => {
       setScrolled(window.scrollY > 16);
@@ -29,18 +28,24 @@ export function Navbar() {
           <a href="#faq">FAQ</a>
         </div>
         <div className="nav-actions">
-          <a className="github" href={REPO_URL} target="_blank" rel="noopener noreferrer"
-            title="View on GitHub" aria-label="View on GitHub">
+          <a
+            className="github"
+            href={REPO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="View on GitHub"
+            aria-label="View on GitHub"
+          >
             <img width={23} height={23} src="assets/icons/github.svg" alt="" />
           </a>
           <a
-          href={RELEASE_METADATA.downloadUrl}
-          download={RELEASE_METADATA.installerFileName}
-          className="pill"
-        >
-          <img width={16} height={16} src="assets/icons/windows.svg" alt="" />
-          Download for Windows
-        </a>
+            href={RELEASE_METADATA.downloadUrl}
+            download={RELEASE_METADATA.installerFileName}
+            className="pill"
+          >
+            <img width={16} height={16} src="assets/icons/windows.svg" alt="" />
+            Download for Windows
+          </a>
         </div>
       </nav>
     </div>
