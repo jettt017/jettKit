@@ -231,11 +231,11 @@ make install
 popd >/dev/null
 
 # ------------------------------------------------------------------------------
-# 9. x265 4.1 (static)
+# 9. x265 4.4 (static)
 # ------------------------------------------------------------------------------
 echo ""
-echo "=== [9/14] Building x265 4.1 (static) ==="
-extract_source "x265" "x265-4.1.tar.gz" "x265-4.1/COPYING"
+echo "=== [9/14] Building x265 4.4 (static) ==="
+extract_source "x265" "x265-4.4.tar.gz" "x265-4.4/COPYING"
 cmake -G Ninja -S "$BUILD_DIR/x265/source" -B "$BUILD_DIR/x265/build" \
   -DCMAKE_INSTALL_PREFIX="$PREFIX" \
   -DCMAKE_BUILD_TYPE=Release \
