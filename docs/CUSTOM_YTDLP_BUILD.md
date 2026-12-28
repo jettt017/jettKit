@@ -77,7 +77,57 @@ Pipeline dijalankan 100% di runner publik GitHub Actions `windows-latest` (`.git
 
 ## 4. Hasil Live GitHub Actions Verification & Reproducibility
 
-*Akan diisi dengan bukti empiris aktual (Run ID, Artifact IDs, SHA-256, hasil Build A vs B, hasil inspeksi CArchive/DLL/PYZ aktual, Defender, dan `pip-audit`) segera setelah live run `.github/workflows/build-minimal-ytdlp.yml` selesai 100% hijau.*
+Terverifikasi 100% hijau pada live GitHub Actions runner publik `windows-latest`:
+
+- **GitHub Actions Run ID & URL:** [`#52242861600`](https://github.com/jettt017/jettKit/actions/runs/52242861600) (`conclusion: success`, durasi `2m8s`, commit `e187ac778d3687047376a7fb722d9f754cc16aaa`)
+- **Artifact IDs:**
+  - `jettkit-ytdlp-minimal-win64`: **`18029500636`** (`19.208.412` B — berisi `JettKit-ytdlp-Minimal-win64.zip` + `.sha256` + `binary-manifest.json` + seluruh laporan inspeksi/SBOM/provenance/Defender/`pip-audit`/smoke test)
+  - `jettkit-ytdlp-minimal-source-archive`: **`18027883683`** (`47.268.845` B — berisi `JettKit-ytdlp-Minimal-Source-Archive.tar.gz` + `.sha256` + `source-manifest.json`)
+
+### A. Perbandingan Ukuran & Checksum Artefak
+
+| Artefak | Ukuran | SHA-256 | Catatan |
+| --- | ---: | --- | --- |
+| **Custom Minimal `yt-dlp.exe` (`2026.12.12`)** | **`18,54 MiB`** (`19.437.990` B) | `bf35c22ae2e9c926f4923b90631a52c4a5801c3724ae5949ae36ad477227c2dd` | **`-4,04 MiB` (`-17,90%`) lebih kecil** dari upstream `2026.12.12` (`22,58 MiB` / `23.676.803` B); `+1,53 MiB` dibanding upstream lama `2026.08.19` (`17,01 MiB`) karena peningkatan ke CPython `3.13.17` + OpenSSL `3.5.9` (`libcrypto-3.dll` `6,02 MB` vs `libcrypto-1_1.dll` EOL) tanpa UPX. |
+| **Binary Bundle `JettKit-ytdlp-Minimal-win64.zip`** | **`18,30 MiB`** (`19.190.455` B) | `fa5c42cba093ffa5ce1ab5a2f1fc08637bf8f20265872e6b2fde4472af50fff6` | Berisi `bin/yt-dlp.exe`, `licenses/yt-dlp-THIRD_PARTY_LICENSES.txt`, & seluruh metadata/SBOM/laporan. |
+| **Source Archive `JettKit-ytdlp-Minimal-Source-Archive.tar.gz`** | **`45,06 MiB`** (`47.252.901` B) | `5b0a48f1364e29ddedbdb35c2cd9fce10df8646eb8a2021f6f6fd3ba2f7cdb89` | Memuat `yt-dlp-2026.12.12.tar.gz`, `Python-3.13.17.tar.xz`, `pyinstaller-6.22.3.tar.gz`, seluruh 8 sdist paket runtime (termasuk `certifi` MPL-2.0), skrip build, lockfile, & teks lisensi. |
+
+### B. Hasil Evaluasi 2-Build Reproducibility (Build A vs Build B)
+
+| Metrik Reproducibility | Hasil Empiris Aktual |
+| --- | --- |
+| **Status Klasifikasi** | **`BYTE_FOR_BYTE_REPRODUCIBLE`** |
+| **Build A (`C:\ytbuild\out-a\yt-dlp.exe`)** | `19.437.990` B · SHA-256 `bf35c22ae2e9c926f4923b90631a52c4a5801c3724ae5949ae36ad477227c2dd` |
+| **Build B (`C:\ytbuild\out-b\yt-dlp.exe`)** | `19.437.990` B · SHA-256 `bf35c22ae2e9c926f4923b90631a52c4a5801c3724ae5949ae36ad477227c2dd` |
+| **Perbedaan Byte (`differingByteCount`)** | **`0` bytes** (`sha256Identical: true`, `carchiveTocIdentical: true`, `pyzPackagesIdentical: true`) |
+
+*Dua build bersih terpisah pada direktori sumber, venv, dan direktori kerja independen (`src-a`/`work-a` vs `src-b`/`work-b`) dengan `PYTHONHASHSEED=0`, `SOURCE_DATE_EPOCH=1797121004`, dan `--noupx` menghasilkan hash SHA-256 **100% identik byte-per-byte**.*
+
+### C. Hasil Inspeksi Binary Aktual (`inspection-report.json`)
+
+Inspeksi langsung terhadap CArchive/PYZ/DLL/PYD pada `yt-dlp.exe` final (bukan sekadar `pip freeze`):
+- **Struktur Binary:** PE Bootloader stub `355.840` B, `130` entri CArchive TOC, `50` DLL (`8` non-API-set + `42` `api-ms-win-*`), `63` `.pyd`, `1.422` modul di `PYZ.pyz`, **`hasUpxSignature: false`**.
+- **8 DLL Non-API-Set Aktual:**
+  1. `python313.dll` (`6.142.688` B — CPython `3.13.17`, `PSF-2.0`)
+  2. `libcrypto-3.dll` (`6.021.880` B — `OpenSSL 3.5.9 29 Sep 2026`, `Apache-2.0`)
+  3. `libssl-3.dll` (`1.308.920` B — `OpenSSL 3.5.9 29 Sep 2026`, `Apache-2.0`)
+  4. `sqlite3.dll` (`1.584.864` B — `Public Domain`)
+  5. `libffi-8.dll` (`39.696` B — `MIT`)
+  6. `ucrtbase.dll` (`1.361.448` B — Microsoft Distributable Code Terms)
+  7. `VCRUNTIME140.dll` (`178.616` B — Microsoft Distributable Code Terms)
+  8. `VCRUNTIME140_1.dll` (`50.112` B — Microsoft Distributable Code Terms)
+- **Komponen Terlarang (`forbiddenChecks.passed: true`, `0` hits):** `mutagen`, `curl_cffi`, `libcurl`, `websockets`, `secretstorage`, `cryptography`, `jeepney`, `libcrypto-1_1`, `libssl-1_1`, `UPX` — **100% ABSEN**.
+- **Komponen Wajib (`requiredChecks.passed: true`, `10/10`):** `openssl3_libcrypto`, `openssl3_libssl`, `certifi_cacert`, `yt_dlp_ejs_js`, `pycryptodomex`, `brotli`, `requests`, `urllib3`, `yt_dlp`, `third_party_licenses_txt` — **100% HADIR**.
+
+### D. Hasil Keamanan & Smoke Test Terisolasi
+
+- **`pip-audit` (`pip-audit.json`):** **PASS — `0` kerentanan** pada seluruh 8 paket runtime terpin (`certifi`, `requests`, `urllib3`, `charset-normalizer`, `idna`, `pycryptodomex`, `brotli`, `yt-dlp-ejs`).
+- **Microsoft Defender (`MpCmdRun.exe -Scan -ScanType 3`):** **`CLEAN`** (`exit=0`, `"Scanning C:\ytbuild\out-a\yt-dlp.exe found no threats."`).
+- **Stripped-PATH Smoke Tests (`C:\Windows\System32;C:\Windows` saja):** **`PASSED`** (`0` failures):
+  - `--ignore-config --version`: `2026.12.12`, startup median **`1.215,78 ms`** (lebih cepat dari baseline upstream `1.321,33 ms`).
+  - `--ignore-config --help`: `exit=0`.
+  - Unduhan HTTP lokal deterministik (`127.0.0.1`, 256 KiB): **PASS** (`1.728,98 ms`, SHA-256 100% cocok byte-per-byte).
+  - Analisis YouTube publik di runner CI: `DATACENTER_IP_BOT_CHECK` (binary berjalan normal tanpa missing DLL; IP datacenter Azure memicu pemeriksaan bot YouTube — pengujian live YouTube/TikTok/Instagram penuh dilakukan pada Stage 2 di lingkungan lokal).
 
 ---
 
