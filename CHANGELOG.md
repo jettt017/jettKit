@@ -4,6 +4,30 @@ Seluruh perubahan penting pada **JettKit** dicatat pada dokumen ini mengikuti fo
 
 ---
 
+## [1.0.0-rc.4] - 2026-12-28 (Published GitHub Pre-release · Media Previews & Interactive Editing, CI-Only Canonical)
+
+> [!NOTE]
+> Ini adalah **Published GitHub Pre-release (`v1.0.0-rc.4`)** yang dibangun secara kanonik 100% di GitHub Actions CI (`windows-latest`, Run [`#52297846695`](https://github.com/jettt017/jettKit/actions/runs/52297846695), commit `ba3adf9`). Masih **unsigned** dan belum menjadi rilis stabil `v1.0.0`. Rilis sebelumnya [`v1.0.0-rc.3`](https://github.com/jettt017/jettKit/releases/tag/v1.0.0-rc.3) dipertahankan utuh sebagai rollback release.
+
+### Artefak Kanonik CI & Metrik Terverifikasi
+- **Installer Kanonik:** `JettKit-Setup-1.0.0-rc.4-x64.exe` (`40,55 MiB` / `42.516.649` bytes)
+- **Installer SHA-256:** `2d8bda439578eeef5faaf7f53374d3cd9a5bb3f225de1d238ab66537d6ca7fb4`
+- **Installed Footprint:** `87,16 MiB` (`91.395.101` bytes; `15/15` sidecar SHA-256 cocok, `9/9` file `licenses\`)
+- **Arsip Kepatuhan Terlampir di GitHub Pre-release `v1.0.0-rc.4`:**
+  - `JettKit-FFmpeg-Corresponding-Source-minimal.tar.gz` (`50.298.994` B, SHA-256 `d2ab7d1a03807a21700f479e9db8b14efbc8992a7280bd83c12627c6b34afe92`)
+  - `JettKit-ytdlp-Minimal-Source-Archive.tar.gz` (`47.252.901` B, SHA-256 `5b0a48f1364e29ddedbdb35c2cd9fce10df8646eb8a2021f6f6fd3ba2f7cdb89`)
+  - `JettKit-ytdlp-Minimal-1.0.0-rc.4-sbom.cdx.json` (`11.828` B, SHA-256 `94e96935b55400f397209339fd7dde4348fcf880c0572f6d61595c991b2461fb`)
+  - `JettKit-Third-Party-Licenses-1.0.0-rc.4.zip` (`53.897` B, SHA-256 `8796c3c794c8c32c923f94f8e71b233e6652d24e44db067bd53a48275804d6b2`)
+  - `SHA256SUMS.txt`
+
+### Ditambahkan & Disinkronkan (Phase 7.10, 7.11 & 7.12)
+- **Rilis Publik Pre-release `v1.0.0-rc.4`:** Merilis seluruh peningkatan Phase 7.10 (Shared Media Thumbnail Service, Video Filmstrip & interactive trim handles, Audio Waveform canvas, Downloader real thumbnail + live Analyzing UX + title-based filenames, History/Queue real previews + missing-file guard, `Cancelled` status fix, 100% English UX, passive `yt-dlp.exe` discovery) yang telah dikonfirmasi secara manual oleh pemilik (`OWNER CONFIRMED`).
+- **GitHub Issue Forms:** Menambahkan `.github/ISSUE_TEMPLATE/bug_report.yml`, `feature_request.yml`, dan `config.yml` lengkap dengan peringatan privasi untuk public testing.
+- **Sinkronisasi Website Production (`https://jettkit.vercel.app/`):** Memperbarui `website/src/data/release.ts` ke `v1.0.0-rc.4` (`40.55 MiB`, SHA-256 `2d8bda43...`), menambahkan tautan *Report a bug* (`issues/new/choose`) di footer dan metadata hero, sambil mempertahankan 100% desain Phase 7.11.
+- **Panduan Public Testing & Audit Akhir:** Menambahkan [`docs/PUBLIC_TESTING_GUIDE.md`](docs/PUBLIC_TESTING_GUIDE.md) dan [`docs/PHASE_7_12_FINAL_AUDIT.md`](docs/PHASE_7_12_FINAL_AUDIT.md).
+
+---
+
 ## [1.0.0-rc.3] - 2026-12-28 (Published GitHub Pre-release · CI-Only Canonical, Custom Minimal FFmpeg & yt-dlp, Option A Remediation)
 
 > [!NOTE]

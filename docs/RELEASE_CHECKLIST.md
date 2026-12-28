@@ -1,8 +1,8 @@
-# Release Readiness Checklist — JettKit v1.0.0-rc.3
+# Release Readiness Checklist — JettKit v1.0.0-rc.4
 
-**Tanggal:** 28 Desember 2026 (WIB · diperbarui pada Phase 7.10 Stage 4)  
-**Status Rilis:** **Published GitHub Pre-release (`v1.0.0-rc.3`) — CI-Only Canonical, Unsigned**  
-**Keputusan Go/No-Go:** **GO untuk Public Pre-release Testing (`v1.0.0-rc.3`) · NO-GO untuk Public Stable `v1.0.0`** (menunggu penutupan item *Blocked* di bawah & strategi Code Signing Authenticode pasca-keputusan SignPath 28 Des 2026).
+**Tanggal:** 28 Desember 2026 (WIB · diperbarui pada Phase 7.12 Stage 2)  
+**Status Rilis:** **Published GitHub Pre-release (`v1.0.0-rc.4`) — CI-Only Canonical, Unsigned**  
+**Keputusan Go/No-Go:** **GO untuk Public Pre-release Testing (`v1.0.0-rc.4`) · NO-GO untuk Public Stable `v1.0.0`** (menunggu penutupan item *Blocked* di bawah & strategi Code Signing Authenticode pasca-keputusan SignPath 28 Des 2026).
 
 ---
 
@@ -10,12 +10,12 @@
 
 | Atribut | Nilai Aktual Terverifikasi |
 | --- | --- |
-| **Versi RC** | `v1.0.0-rc.3` (Published GitHub Pre-release kanonik dari CI Run `#52254617350`; tanpa tag `v1.0.0` final & tanpa public stable release `v1.0.0`) |
-| **Nama Installer RC** | `JettKit-Setup-1.0.0-rc.3-x64.exe` *(Sumber Tunggal Kanonik: GitHub Actions CI Run `#52254617350`, GitHub Pre-release & Website)* |
-| **Ukuran Installer** | `40,37 MiB` (`42.335.821` bytes, turun `-51,3%` dari `82,98 MiB` pada RC.2) |
-| **Installer SHA-256** | `0db47e8655932b02c6c243da47b0a2abe835728bbd7ab12436e3087d91cd3e77` |
-| **Installed Size** | `86,43 MiB` (`90.630.348` bytes; `16` file di `bin\` + `jettkit.exe`, `Uninstall.exe`, `LICENSE`, `NOTICE`, `THIRD_PARTY_LICENSES.md`, `9` file `licenses\`; turun `-63,1%` dari `234,17 MiB`) |
-| **Arsip Kepatuhan Terlampir di RC.3** | `JettKit-FFmpeg-Corresponding-Source-minimal.tar.gz` (`d2ab7d1a...`), `JettKit-ytdlp-Minimal-Source-Archive.tar.gz` (`5b0a48f1...`), `JettKit-ytdlp-Minimal-1.0.0-rc.3-sbom.cdx.json` (`94e96935...`), `JettKit-Third-Party-Licenses-1.0.0-rc.3.zip` (`b16621f6...`), `SHA256SUMS.txt` |
+| **Versi RC** | `v1.0.0-rc.4` (Published GitHub Pre-release kanonik dari CI Run `#52297846695`; tanpa tag `v1.0.0` final & tanpa public stable release `v1.0.0`; `v1.0.0-rc.3` dipertahankan utuh sebagai rollback release) |
+| **Nama Installer RC** | `JettKit-Setup-1.0.0-rc.4-x64.exe` *(Sumber Tunggal Kanonik: GitHub Actions CI Run `#52297846695`, GitHub Pre-release & Website)* |
+| **Ukuran Installer** | `40,55 MiB` (`42.516.649` bytes) |
+| **Installer SHA-256** | `2d8bda439578eeef5faaf7f53374d3cd9a5bb3f225de1d238ab66537d6ca7fb4` |
+| **Installed Size** | `87,16 MiB` (`91.395.101` bytes; `15/15` sidecar SHA-256 cocok + `jettkit.exe`, `Uninstall.exe`, `LICENSE`, `NOTICE`, `THIRD_PARTY_LICENSES.md`, `9` file `licenses\`) |
+| **Arsip Kepatuhan Terlampir di RC.4** | `JettKit-FFmpeg-Corresponding-Source-minimal.tar.gz` (`d2ab7d1a...`), `JettKit-ytdlp-Minimal-Source-Archive.tar.gz` (`5b0a48f1...`), `JettKit-ytdlp-Minimal-1.0.0-rc.4-sbom.cdx.json` (`94e96935...`), `JettKit-Third-Party-Licenses-1.0.0-rc.4.zip` (`8796c3c7...`), `SHA256SUMS.txt` |
 | **Status Code Signing** | Unsigned (Pre-release) |
 | **Binary di Git** | `0` file `.exe`/`.dll` di-commit ke repositori Git |
 
@@ -57,7 +57,8 @@
 
 - [x] **Remediasi Historis RC.1/RC.2 (Opsi A — Phase 7.8 Stage 2):** Aset `.exe` lama pada `v1.0.0-rc.1` dan `v1.0.0-rc.2` telah dihapus setelah `v1.0.0-rc.3` terverifikasi SHA-256; tag, source code, `.sha256`, dan release notes dengan banner *Superseded* tetap dipertahankan (lihat [`docs/RC2_CORRESPONDING_SOURCE_OBLIGATION.md`](RC2_CORRESPONDING_SOURCE_OBLIGATION.md)).
 - [x] **Upgrade Matrix RC.2 → RC.3 & RC.1 → RC.3 (Phase 7.8 Stage 1):** Terverifikasi `PASS` dengan `0` legacy BtbN DLL tersisa, `15/15` sidecar SHA-256 cocok, `jettkit.db` & preferensi utuh, dan uninstall `0` leftover.
-- [x] **Phase 7.10 Media Preview, Timeline, UX & AV Lifecycle Hardening (`v1.0.0-rc.3` dev):** Shared Media Thumbnail Service (`MEDIA_THUMBNAIL_SERVICE.md`), Video Filmstrip & Audio Waveform Canvas (`MEDIA_TIMELINE_ARCHITECTURE.md`), History/Queue real previews & `Cancelled` status fix, Instagram no-cookie audit (`INSTAGRAM_MEDIA_SUPPORT.md`), 100% English UX, passive `yt-dlp.exe` discovery (`ANTIVIRUS_COMPATIBILITY_AUDIT.md`), stress benchmark `phase7_10_benchmark.rs` (`PHASE_7_10_BENCHMARK.md`), `cargo test` (`112/112` + `6/6` launcher), serta internal dev installer (`40,55 MiB`) & 8 before/after screenshots (`PHASE_7_10_FINAL_AUDIT.md`).
+- [x] **Phase 7.10 Media Preview, Timeline, UX & AV Lifecycle Hardening (`OWNER CONFIRMED`):** Shared Media Thumbnail Service (`MEDIA_THUMBNAIL_SERVICE.md`), Video Filmstrip & Audio Waveform Canvas (`MEDIA_TIMELINE_ARCHITECTURE.md`), History/Queue real previews & `Cancelled` status fix, Instagram no-cookie audit (`INSTAGRAM_MEDIA_SUPPORT.md`), 100% English UX, passive `yt-dlp.exe` discovery (`ANTIVIRUS_COMPATIBILITY_AUDIT.md`), stress benchmark `phase7_10_benchmark.rs`, serta konfirmasi pengujian manual pemilik (`OWNER CONFIRMED`).
+- [x] **Phase 7.12 Canonical `v1.0.0-rc.4` Release, Upgrade Matrix RC.3→RC.4, GitHub Issue Forms & Public Testing Guide:** CI Run `#52297846695` (`4/4` jobs, `40,55 MiB`, SHA-256 `2d8bda43...`), compliance gate `26/26 PASS`, fresh install & upgrade RC.3→RC.4 & clean uninstall `PASS`, GitHub Pre-release `v1.0.0-rc.4` (6 aset terverifikasi 100% SHA-256), `v1.0.0-rc.3` rollback utuh, `.github/ISSUE_TEMPLATE/`, `website/` sync, `docs/PUBLIC_TESTING_GUIDE.md`, dan `docs/PHASE_7_12_FINAL_AUDIT.md`.
 
 ### B. BLOCKED / WAJIB SEBELUM PUBLIC RELEASE `v1.0.0`
 - [ ] **Clean Windows 10 x64 VM Test** (tanpa Rust, Node.js, FFmpeg, yt-dlp global — host dev & GitHub Actions `windows-latest` bukan pengganti clean end-user VM).

@@ -1,6 +1,6 @@
 # Kebijakan Privasi & Pemrosesan Lokal (JettKit)
 
-**Berlaku untuk:** JettKit `v1.0.0-rc.3` (Windows x64)  
+**Berlaku untuk:** JettKit `v1.0.0-rc.4` (Windows x64)  
 **Prinsip Utama:** **Local-First, Zero Telemetry, Zero Account.**
 
 ---

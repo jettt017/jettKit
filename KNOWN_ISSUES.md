@@ -1,18 +1,18 @@
-# Known Issues & Keterbatasan (JettKit v1.0.0-rc.3)
+# Known Issues & Keterbatasan (JettKit v1.0.0-rc.4)
 
-Dokumen ini mencatat seluruh keterbatasan yang diketahui, pengujian yang masih berstatus *Blocked*, serta perilaku non-blocking pada **JettKit `v1.0.0-rc.3`** secara jujur berdasarkan hasil audit aktual.
+Dokumen ini mencatat seluruh keterbatasan yang diketahui, pengujian yang masih berstatus *Blocked*, serta perilaku non-blocking pada **JettKit `v1.0.0-rc.4`** secara jujur berdasarkan hasil audit aktual.
 
 ---
 
 ## 1. Distribusi & Keamanan Windows
 
-1. **Installer Belum Ditandatangani (Unsigned Pre-release `v1.0.0-rc.3`)**
-   - **Dampak:** Windows Defender SmartScreen maupun suite keamanan heuristik (seperti 360 Total Security) dapat menampilkan peringatan pada `JettKit-Setup-1.0.0-rc.3-x64.exe` atau `yt-dlp.exe` (PyInstaller `--onefile` self-extraction `ucrtbase.dll` ke `%TEMP%\_MEI*`; lihat [`docs/ANTIVIRUS_COMPATIBILITY_AUDIT.md`](docs/ANTIVIRUS_COMPATIBILITY_AUDIT.md)).
+1. **Installer Belum Ditandatangani (Unsigned Pre-release `v1.0.0-rc.4`)**
+   - **Dampak:** Windows Defender SmartScreen maupun suite keamanan heuristik (seperti 360 Total Security) dapat menampilkan peringatan pada `JettKit-Setup-1.0.0-rc.4-x64.exe` atau `yt-dlp.exe` (PyInstaller `--onefile` self-extraction `ucrtbase.dll` ke `%TEMP%\_MEI*`; lihat [`docs/ANTIVIRUS_COMPATIBILITY_AUDIT.md`](docs/ANTIVIRUS_COMPATIBILITY_AUDIT.md)).
    - **Status SignPath Foundation (28 Desember 2026):** Aplikasi awal SignPath Foundation menerima keputusan **`APPLICATION DECLINED — INSUFFICIENT PUBLIC REPUTATION AND COMMUNITY VISIBILITY`**. SignPath mengizinkan pengajuan ulang setelah proyek memperoleh adopsi/bintang/visibilitas komunitas yang lebih luas. JettKit tetap 100% FOSS tanpa layanan berbayar, mempertahankan pipeline signing opsional (`scripts/sign-artifact.ps1`), dan tidak mengirim ulang formulir saat ini.
-   - **Workaround:** Verifikasi checksum SHA-256 terlebih dahulu (`0db47e8655932b02c6c243da47b0a2abe835728bbd7ab12436e3087d91cd3e77`, lihat [docs/INSTALLATION.md](docs/INSTALLATION.md)), lalu klik *More info* → *Run anyway*.
+   - **Workaround:** Verifikasi checksum SHA-256 terlebih dahulu (`2d8bda439578eeef5faaf7f53374d3cd9a5bb3f225de1d238ab66537d6ca7fb4`, lihat [docs/INSTALLATION.md](docs/INSTALLATION.md) atau [docs/PUBLIC_TESTING_GUIDE.md](docs/PUBLIC_TESTING_GUIDE.md)). Jangan menonaktifkan antivirus Anda.
 
-2. **Kanonisasi Artefak CI (`v1.0.0-rc.3`)**
-   - **Status:** Mulai `v1.0.0-rc.3`, ketidakcocokan checksum antara build lokal dan build CI telah diselesaikan sepenuhnya: satu artefak kanonik GitHub Actions CI Run `#52254617350` (`40,37 MiB`, SHA-256 `0db47e8655932b02c6c243da47b0a2abe835728bbd7ab12436e3087d91cd3e77`) menjadi satu-satunya sumber unduhan di GitHub Releases maupun Website.
+2. **Kanonisasi Artefak CI (`v1.0.0-rc.4`)**
+   - **Status:** Satu artefak kanonik GitHub Actions CI Run `#52297846695` (`40,55 MiB`, SHA-256 `2d8bda439578eeef5faaf7f53374d3cd9a5bb3f225de1d238ab66537d6ca7fb4`) menjadi satu-satunya sumber unduhan di GitHub Releases maupun Website. Rilis sebelumnya `v1.0.0-rc.3` tetap dipertahankan sebagai rollback release.
 
 ---
 
