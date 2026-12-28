@@ -18,10 +18,10 @@ Unicode true
 !include "nsDialogs.nsh"
 
 !ifndef APP_VERSION
-  !define APP_VERSION "1.0.0-rc.2"
+  !define APP_VERSION "1.0.0-rc.3"
 !endif
 !ifndef WIN_NUMERIC_VERSION
-  !define WIN_NUMERIC_VERSION "1.0.0.2"
+  !define WIN_NUMERIC_VERSION "1.0.0.3"
 !endif
 !ifndef OUT_FILE
   !define OUT_FILE "..\dist\JettKit-Setup-${APP_VERSION}-x64.exe"
@@ -179,10 +179,13 @@ Section "Install"
   File "${ROOT_LICENSE_PATH}"
   File "${NOTICE_PATH}"
   File "${LICENSE_PATH}"
+  ; Clean stale bundled licenses and sidecars on upgrade (prevents leftover legacy BtbN DLLs)
+  RMDir /r "$INSTDIR\licenses"
   SetOutPath "$INSTDIR\licenses"
   File "${STAGED_LICENSES_DIR}\*.*"
 
   !insertmacro WRITE_PROGRESS 45 "Installing media tools…"
+  RMDir /r "$INSTDIR\bin"
   SetOutPath "$INSTDIR\bin"
   File "${SIDECAR_DIR}\ffmpeg.exe"
   File "${SIDECAR_DIR}\ffprobe.exe"
