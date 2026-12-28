@@ -148,6 +148,11 @@ pub fn validate_trim_range(
             "Trim range must satisfy 0 <= start < end.".to_string(),
         ));
     }
+    if end_sec - start_sec < 0.05 {
+        return Err(AudioEngineError::InvalidOptions(
+            "Trim selection must be at least 0.05 seconds long.".to_string(),
+        ));
+    }
     if let Some(dur) = duration_sec {
         if dur > 0.0 && end_sec > dur + 0.05 {
             return Err(AudioEngineError::InvalidOptions(format!(
@@ -291,17 +296,23 @@ where
                     )
                 })?;
             let (valid_start, valid_end) = validate_trim_range(start, end, probed.duration_sec)?;
-            expected_duration_sec = Some((valid_end - valid_start).max(0.1));
+            let clip_duration = (valid_end - valid_start).max(0.05);
+            expected_duration_sec = Some(clip_duration);
 
-            args.push("-ss".to_string());
-            args.push(format!("{:.3}", valid_start));
-            args.push("-to".to_string());
-            args.push(format!("{:.3}", valid_end));
+            if valid_start > 0.0 {
+                args.push("-ss".to_string());
+                args.push(format!("{:.3}", valid_start));
+            }
+            args.push("-i".to_string());
+            args.push(source_path.to_string_lossy().to_string());
+            args.push("-t".to_string());
+            args.push(format!("{:.3}", clip_duration));
+            args.push("-vn".to_string());
+        } else {
+            args.push("-i".to_string());
+            args.push(source_path.to_string_lossy().to_string());
+            args.push("-vn".to_string());
         }
-
-        args.push("-i".to_string());
-        args.push(source_path.to_string_lossy().to_string());
-        args.push("-vn".to_string());
 
         if options.normalize.unwrap_or(false) {
             args.push("-af".to_string());
@@ -473,7 +484,9 @@ mod tests {
         assert!(validate_trim_range(3.0, 3.0, Some(5.0)).is_err());
         assert!(validate_trim_range(4.0, 2.0, Some(5.0)).is_err());
         assert!(validate_trim_range(1.0, 6.0, Some(5.0)).is_err());
+        assert!(validate_trim_range(1.0, 1.01, Some(5.0)).is_err());
         assert!(validate_trim_range(0.5, 4.5, Some(5.0)).is_ok());
+        assert!(validate_trim_range(2.25, 7.75, Some(20.0)).is_ok());
     }
 
     #[test]
@@ -637,6 +650,91 @@ mod tests {
             .filter(|e| e.file_name().to_string_lossy().contains(".jettkit-tmp-"))
             .collect();
         assert!(leftovers.is_empty());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn audio_trim_20s_range_3s_to_15s_and_subsecond_verified_by_ffprobe() {
+        if get_ffmpeg_binaries().is_none() {
+            return;
+        }
+        let dir =
+            std::env::temp_dir().join(format!("jettkit-aud-trim20-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("twenty_sec.wav");
+        generate_test_wav(&src, 20, 440);
+
+        let cancel = AtomicBool::new(false);
+
+        // 1. 20s audio, Start 3.0s, End 15.0s -> ~12.0s MP3 verified by ffprobe
+        let mp3_opts = AudioJobOptions {
+            mode: "trim".to_string(),
+            format: "mp3".to_string(),
+            bitrate_kbps: Some(192),
+            sample_rate_hz: Some(44_100),
+            channels: Some(2),
+            start_sec: Some(3.0),
+            end_sec: Some(15.0),
+            merge_paths: None,
+            normalize: Some(false),
+            output_dir: dir.display().to_string(),
+        };
+        let mp3_out = process_audio("job-trim-20s-mp3", &src, &mp3_opts, &cancel, None, |_, _, _| {})
+            .expect("20s trim to mp3 failed");
+        let mp3_probe = probe_media(&mp3_out.output_path).expect("ffprobe mp3 output");
+        let mp3_dur = mp3_probe.duration_sec.unwrap_or(0.0);
+        assert!(
+            (11.85..=12.15).contains(&mp3_dur),
+            "expected MP3 trimmed duration ~12.0s (within encoder delay), got {:.4}s",
+            mp3_dur
+        );
+
+        // 2. 20s audio, Start 3.0s, End 15.0s -> exact 12.0s WAV verified by ffprobe
+        let wav_opts = AudioJobOptions {
+            mode: "trim".to_string(),
+            format: "wav".to_string(),
+            bitrate_kbps: None,
+            sample_rate_hz: Some(44_100),
+            channels: Some(2),
+            start_sec: Some(3.0),
+            end_sec: Some(15.0),
+            merge_paths: None,
+            normalize: Some(false),
+            output_dir: dir.display().to_string(),
+        };
+        let wav_out = process_audio("job-trim-20s-wav", &src, &wav_opts, &cancel, None, |_, _, _| {})
+            .expect("20s trim to wav failed");
+        let wav_probe = probe_media(&wav_out.output_path).expect("ffprobe wav output");
+        let wav_dur = wav_probe.duration_sec.unwrap_or(0.0);
+        assert!(
+            (11.98..=12.02).contains(&wav_dur),
+            "expected WAV trimmed duration 12.00s, got {:.4}s",
+            wav_dur
+        );
+
+        // 3. Sub-second precision: Start 2.250s, End 7.750s -> 5.50s WAV verified by ffprobe
+        let sub_opts = AudioJobOptions {
+            mode: "trim".to_string(),
+            format: "wav".to_string(),
+            bitrate_kbps: None,
+            sample_rate_hz: Some(44_100),
+            channels: Some(2),
+            start_sec: Some(2.25),
+            end_sec: Some(7.75),
+            merge_paths: None,
+            normalize: Some(false),
+            output_dir: dir.display().to_string(),
+        };
+        let sub_out = process_audio("job-trim-subsec", &src, &sub_opts, &cancel, None, |_, _, _| {})
+            .expect("sub-second trim failed");
+        let sub_probe = probe_media(&sub_out.output_path).expect("ffprobe subsec output");
+        let sub_dur = sub_probe.duration_sec.unwrap_or(0.0);
+        assert!(
+            (5.48..=5.52).contains(&sub_dur),
+            "expected sub-second WAV trimmed duration 5.50s, got {:.4}s",
+            sub_dur
+        );
 
         let _ = fs::remove_dir_all(&dir);
     }

@@ -28,8 +28,8 @@ use crate::engines::video::{
 use crate::files::{default_output_dir, open_in_explorer, validate_output_dir};
 use crate::jobs::JobManager;
 use crate::services::thumbnail_service::{
-    FilmstripFrame, ThumbnailCacheStats, ThumbnailRequest, ThumbnailResult, ThumbnailService,
-    VideoFilmstripResult,
+    AudioWaveformResult, FilmstripFrame, ThumbnailCacheStats, ThumbnailRequest, ThumbnailResult,
+    ThumbnailService, VideoFilmstripResult,
 };
 use crate::storage::{HistoryRecord, JobRecord, NewJob, NewJobInput, Storage};
 
@@ -1076,6 +1076,27 @@ pub async fn generate_video_filmstrip(
     }
 
     Ok(result)
+}
+
+#[tauri::command]
+pub async fn generate_audio_waveform(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+    buckets: Option<u32>,
+    request_id: Option<String>,
+) -> Result<AudioWaveformResult, String> {
+    let pb = PathBuf::from(&path);
+    if !pb.is_file() {
+        return Err(format!("Audio file not found: {}", path));
+    }
+    allow_asset_file(&app, &pb);
+
+    state
+        .thumbnails
+        .generate_audio_waveform(&path, buckets.unwrap_or(240), request_id)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

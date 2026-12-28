@@ -5,6 +5,7 @@ import { demoAdapter } from "./demoAdapter";
 import type {
   AppSettings,
   AudioJobOptions,
+  AudioWaveformResult,
   DownloadAnalysisProgressEvent,
   DownloadAnalysisResult,
   DownloadJobOptions,
@@ -368,6 +369,18 @@ export const tauriAdapter: JettKitService = {
     return () => {
       unlisten();
     };
+  },
+
+  async generateAudioWaveform(
+    path: string,
+    buckets = 360,
+    requestId?: string
+  ): Promise<AudioWaveformResult> {
+    return invoke<AudioWaveformResult>("generate_audio_waveform", {
+      path,
+      buckets,
+      requestId: requestId ?? null,
+    });
   },
 
   async enqueueDownloadJob(options: DownloadJobOptions): Promise<JobItem> {

@@ -113,6 +113,7 @@ pub fn run() {
             commands::get_thumbnail_cache_stats,
             commands::clear_thumbnail_cache,
             commands::generate_video_filmstrip,
+            commands::generate_audio_waveform,
             commands::analyze_download_url,
             commands::cancel_download_analysis,
             commands::enqueue_download_job,

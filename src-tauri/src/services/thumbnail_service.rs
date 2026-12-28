@@ -149,6 +149,20 @@ pub struct VideoFilmstripResult {
     pub fallback_reason: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioWaveformResult {
+    pub status: String,
+    pub duration_sec: f64,
+    pub sample_rate_hz: Option<u32>,
+    pub channels: Option<u32>,
+    pub buckets: usize,
+    pub peaks: Vec<f32>,
+    pub rms: Vec<f32>,
+    pub cache_hit: bool,
+    pub fallback_reason: Option<String>,
+}
+
 #[derive(Debug, Clone)]
 pub struct ThumbnailCacheConfig {
     pub cache_dir: PathBuf,
@@ -609,6 +623,107 @@ impl ThumbnailService {
         Ok(result)
     }
 
+    /// Generates a real peak/RMS audio waveform envelope using chunked streaming PCM decoding
+    /// via FFmpeg (constant O(buckets) RAM regardless of audio length), cached on disk with
+    /// cancellation and bounded concurrency.
+    pub async fn generate_audio_waveform(
+        &self,
+        source_path: &str,
+        buckets: u32,
+        request_id: Option<String>,
+    ) -> Result<AudioWaveformResult, ThumbnailError> {
+        let source_pb = PathBuf::from(source_path.trim());
+        if source_path.trim().is_empty() || !source_pb.is_file() {
+            return Err(ThumbnailError::SourceNotFound(source_path.to_string()));
+        }
+
+        let target_buckets = (buckets as usize).clamp(32, 2400);
+        let source_tag = normalize_source_tag(source_path);
+
+        let meta = fs::metadata(&source_pb)?;
+        let size_bytes = meta.len();
+        let (mtime_secs, mtime_nanos) = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| (d.as_secs(), d.subsec_nanos()))
+            .unwrap_or((0, 0));
+
+        let cache_key = compute_waveform_cache_key(
+            &source_tag,
+            mtime_secs,
+            mtime_nanos,
+            size_bytes,
+            target_buckets,
+        );
+        let cache_file = self.config.cache_dir.join(format!("{}.json", cache_key));
+
+        // Fast disk cache hit check
+        if cache_file.is_file() {
+            if let Ok(raw) = fs::read_to_string(&cache_file) {
+                if let Ok(mut cached) = serde_json::from_str::<AudioWaveformResult>(&raw) {
+                    if cached.status == "ready" && cached.peaks.len() == target_buckets {
+                        cached.cache_hit = true;
+                        return Ok(cached);
+                    }
+                }
+            }
+        }
+
+        // Register optional cancellation flag
+        let cancel_flag = Arc::new(AtomicBool::new(false));
+        if let Some(ref req_id) = request_id {
+            if let Ok(mut flags) = self.cancel_flags.lock() {
+                flags.insert(req_id.clone(), Arc::clone(&cancel_flag));
+            }
+        }
+        struct WaveformCancelGuard<'a> {
+            service: &'a ThumbnailService,
+            req_id: Option<String>,
+        }
+        impl Drop for WaveformCancelGuard<'_> {
+            fn drop(&mut self) {
+                if let Some(ref id) = self.req_id {
+                    if let Ok(mut flags) = self.service.cancel_flags.lock() {
+                        flags.remove(id);
+                    }
+                }
+            }
+        }
+        let _cancel_guard = WaveformCancelGuard {
+            service: self,
+            req_id: request_id,
+        };
+
+        let _permit = self
+            .heavy_sem
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(|_| ThumbnailError::Cancelled)?;
+
+        if cancel_flag.load(Ordering::SeqCst) {
+            return Err(ThumbnailError::Cancelled);
+        }
+
+        let cache_dir = self.config.cache_dir.clone();
+        let flag_clone = Arc::clone(&cancel_flag);
+        let generated = tokio::task::spawn_blocking(move || {
+            generate_audio_waveform_blocking(
+                &source_pb,
+                target_buckets,
+                &cache_dir,
+                &cache_key,
+                &flag_clone,
+            )
+        })
+        .await
+        .map_err(|e| ThumbnailError::GenerationFailed(format!("Waveform task join error: {}", e)))??;
+
+        self.evict_disk_cache_if_needed();
+        Ok(generated)
+    }
+
     /// Safely fetches a remote media thumbnail from an allowlisted CDN (only called from backend
     /// with URLs produced by verified `yt-dlp` analysis — NEVER from arbitrary frontend input),
     /// validates every redirect & resolved IP (anti-SSRF), decodes with pixel caps, and stores
@@ -758,7 +873,10 @@ fn is_thumbnail_cache_file(path: &Path) -> bool {
         return false;
     };
     name.starts_with("thumb_")
-        && (name.ends_with(".webp") || name.ends_with(".jpg") || name.ends_with(".png"))
+        && (name.ends_with(".webp")
+            || name.ends_with(".jpg")
+            || name.ends_with(".png")
+            || name.ends_with(".json"))
 }
 
 fn scan_disk_cache(dir: &Path) -> (u64, usize) {
@@ -1037,6 +1155,264 @@ where
         cache_hit: all_cache_hits,
         fallback_reason: None,
     })
+}
+
+fn compute_waveform_cache_key(
+    normalized_source: &str,
+    mtime_secs: u64,
+    mtime_nanos: u32,
+    size_bytes: u64,
+    buckets: usize,
+) -> String {
+    let src_hash = source_hash_prefix(normalized_source);
+    let params_str = format!("waveform|{}|{}|{}|{}", mtime_secs, mtime_nanos, size_bytes, buckets);
+    let params_hash = format!("{:016x}", fnv1a_64(&params_str));
+    format!("thumb_{}_wf_{}", src_hash, params_hash)
+}
+
+fn generate_audio_waveform_blocking(
+    source_path: &Path,
+    buckets: usize,
+    cache_dir: &Path,
+    cache_key: &str,
+    cancel_flag: &AtomicBool,
+) -> Result<AudioWaveformResult, ThumbnailError> {
+    use std::io::Read;
+
+    if cancel_flag.load(Ordering::SeqCst) {
+        return Err(ThumbnailError::Cancelled);
+    }
+
+    let Some(bins) = get_ffmpeg_binaries() else {
+        return Ok(AudioWaveformResult {
+            status: "fallback".to_string(),
+            duration_sec: 0.0,
+            sample_rate_hz: None,
+            channels: None,
+            buckets,
+            peaks: Vec::new(),
+            rms: Vec::new(),
+            cache_hit: false,
+            fallback_reason: Some("ffmpeg_unavailable".to_string()),
+        });
+    };
+
+    let probed = probe_media(source_path).map_err(|e| {
+        ThumbnailError::GenerationFailed(format!("Failed to probe audio for waveform: {}", e))
+    })?;
+    if !probed.has_audio {
+        return Ok(AudioWaveformResult {
+            status: "fallback".to_string(),
+            duration_sec: probed.duration_sec.unwrap_or(0.0),
+            sample_rate_hz: probed.sample_rate_hz,
+            channels: probed.channels,
+            buckets,
+            peaks: Vec::new(),
+            rms: Vec::new(),
+            cache_hit: false,
+            fallback_reason: Some("no_audio_stream".to_string()),
+        });
+    }
+
+    let duration_sec = probed
+        .duration_sec
+        .filter(|d| d.is_finite() && *d > 0.0)
+        .unwrap_or(0.0);
+
+    // Choose adaptive downsampled analysis rate so long files stream fast with minimal CPU/RAM
+    let analysis_rate: u32 = if duration_sec > 1800.0 {
+        2000
+    } else if duration_sec > 300.0 {
+        4000
+    } else {
+        8000
+    };
+
+    let mut cmd = Command::new(&bins.ffmpeg_path);
+    cmd.args(["-hide_banner", "-loglevel", "error", "-i"])
+        .arg(source_path)
+        .args([
+            "-vn",
+            "-ac",
+            "1",
+            "-ar",
+            &analysis_rate.to_string(),
+            "-f",
+            "f32le",
+            "pipe:1",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    configure_no_window(&mut cmd);
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| ThumbnailError::GenerationFailed(format!("Failed to spawn FFmpeg: {}", e)))?;
+    let pid = child.id();
+    let mut stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| ThumbnailError::GenerationFailed("Missing FFmpeg stdout pipe".to_string()))?;
+
+    let expected_samples: f64 = if duration_sec > 0.0 {
+        (duration_sec * analysis_rate as f64).max(buckets as f64)
+    } else {
+        (analysis_rate as f64) * 60.0
+    };
+
+    let mut max_abs = vec![0.0_f32; buckets];
+    let mut sum_sq = vec![0.0_f64; buckets];
+    let mut counts = vec![0_u64; buckets];
+
+    let mut chunk = [0_u8; 16_384];
+    let mut carry = [0_u8; 4];
+    let mut carry_len: usize = 0;
+    let mut sample_idx: u64 = 0;
+
+    loop {
+        if cancel_flag.load(Ordering::SeqCst) {
+            terminate_process_tree(pid);
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(ThumbnailError::Cancelled);
+        }
+
+        let n = match stdout.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => {
+                terminate_process_tree(pid);
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(ThumbnailError::Io(e));
+            }
+        };
+
+        let mut offset = 0usize;
+        if carry_len > 0 {
+            let needed = 4 - carry_len;
+            if n < needed {
+                carry[carry_len..carry_len + n].copy_from_slice(&chunk[..n]);
+                carry_len += n;
+                continue;
+            }
+            carry[carry_len..4].copy_from_slice(&chunk[..needed]);
+            let val = f32::from_le_bytes(carry);
+            if val.is_finite() {
+                let b = (((sample_idx as f64) / expected_samples) * (buckets as f64))
+                    .floor()
+                    .clamp(0.0, (buckets - 1) as f64) as usize;
+                let a = val.abs().min(1.0);
+                if a > max_abs[b] {
+                    max_abs[b] = a;
+                }
+                sum_sq[b] += (a as f64) * (a as f64);
+                counts[b] += 1;
+            }
+            sample_idx += 1;
+            carry_len = 0;
+            offset = needed;
+        }
+
+        let usable = n - offset;
+        let full_samples = usable / 4;
+        for i in 0..full_samples {
+            let base = offset + i * 4;
+            let val = f32::from_le_bytes([
+                chunk[base],
+                chunk[base + 1],
+                chunk[base + 2],
+                chunk[base + 3],
+            ]);
+            if val.is_finite() {
+                let b = (((sample_idx as f64) / expected_samples) * (buckets as f64))
+                    .floor()
+                    .clamp(0.0, (buckets - 1) as f64) as usize;
+                let a = val.abs().min(1.0);
+                if a > max_abs[b] {
+                    max_abs[b] = a;
+                }
+                sum_sq[b] += (a as f64) * (a as f64);
+                counts[b] += 1;
+            }
+            sample_idx += 1;
+        }
+
+        let rem = usable % 4;
+        if rem > 0 {
+            carry[..rem].copy_from_slice(&chunk[n - rem..n]);
+            carry_len = rem;
+        }
+    }
+
+    let status = child
+        .wait()
+        .map_err(|e| ThumbnailError::GenerationFailed(format!("FFmpeg wait error: {}", e)))?;
+
+    if cancel_flag.load(Ordering::SeqCst) {
+        return Err(ThumbnailError::Cancelled);
+    }
+
+    if !status.success() || sample_idx == 0 {
+        return Ok(AudioWaveformResult {
+            status: "fallback".to_string(),
+            duration_sec,
+            sample_rate_hz: probed.sample_rate_hz,
+            channels: probed.channels,
+            buckets,
+            peaks: Vec::new(),
+            rms: Vec::new(),
+            cache_hit: false,
+            fallback_reason: Some("waveform_decode_failed".to_string()),
+        });
+    }
+
+    let effective_duration = if duration_sec > 0.0 {
+        duration_sec
+    } else {
+        (sample_idx as f64) / (analysis_rate as f64)
+    };
+
+    let peaks: Vec<f32> = max_abs
+        .iter()
+        .map(|&v| (v.clamp(0.0, 1.0) * 10_000.0).round() / 10_000.0)
+        .collect();
+    let rms: Vec<f32> = (0..buckets)
+        .map(|i| {
+            if counts[i] == 0 {
+                0.0
+            } else {
+                let r = (sum_sq[i] / (counts[i] as f64)).sqrt().clamp(0.0, 1.0) as f32;
+                (r * 10_000.0).round() / 10_000.0
+            }
+        })
+        .collect();
+
+    let result = AudioWaveformResult {
+        status: "ready".to_string(),
+        duration_sec: effective_duration,
+        sample_rate_hz: probed.sample_rate_hz,
+        channels: probed.channels,
+        buckets,
+        peaks,
+        rms,
+        cache_hit: false,
+        fallback_reason: None,
+    };
+
+    // Persist compact JSON envelope atomically to disk cache
+    let _ = fs::create_dir_all(cache_dir);
+    if let Ok(json) = serde_json::to_string(&result) {
+        let final_path = cache_dir.join(format!("{}.json", cache_key));
+        let tmp_path = cache_dir.join(format!(".tmp-{}-{}.json", cache_key, uuid::Uuid::new_v4()));
+        if fs::write(&tmp_path, json).is_ok() && fs::rename(&tmp_path, &final_path).is_err() {
+            let _ = fs::remove_file(&tmp_path);
+        }
+    }
+
+    Ok(result)
 }
 
 pub fn resolve_thumbnail_kind(path: &Path, requested: ThumbnailKind) -> ThumbnailKind {
@@ -2436,5 +2812,108 @@ mod tests {
             "expected Cancelled error, got {:?}",
             cancel_result
         );
+    }
+
+    #[tokio::test]
+    async fn audio_waveform_peak_rms_silence_amplitude_changes_and_cache() {
+        let Some(bins) = get_ffmpeg_binaries() else {
+            return;
+        };
+
+        let temp = tempfile::tempdir().expect("tempdir");
+        let cache_dir = temp.path().join("cache");
+        let service = ThumbnailService::new(ThumbnailCacheConfig {
+            cache_dir,
+            memory_max_entries: 16,
+            disk_max_bytes: 16 * 1024 * 1024,
+            disk_max_entries: 100,
+        });
+
+        // 6-second stereo WAV: [0..2s] silence, [2..4s] quiet (0.15), [4..6s] loud (0.85)
+        let audio_path = temp.path().join("dynamic_envelope.wav");
+        let status = Command::new(&bins.ffmpeg_path)
+            .args([
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "anullsrc=r=44100:cl=stereo:d=2",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:sample_rate=44100:duration=2,volume=1.2",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:sample_rate=44100:duration=2,volume=6.8",
+                "-filter_complex",
+                "[0:a][1:a][2:a]concat=n=3:v=0:a=1[out]",
+                "-map",
+                "[out]",
+                "-ar",
+                "44100",
+                "-ac",
+                "2",
+                "-c:a",
+                "pcm_s16le",
+            ])
+            .arg(&audio_path)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .expect("ffmpeg dynamic wav");
+        assert!(status.success(), "failed to create dynamic test wav");
+
+        let wf1 = service
+            .generate_audio_waveform(&audio_path.display().to_string(), 60, Some("wf-1".to_string()))
+            .await
+            .expect("waveform generation");
+
+        assert_eq!(wf1.status, "ready");
+        assert!(!wf1.cache_hit);
+        assert_eq!(wf1.buckets, 60);
+        assert_eq!(wf1.peaks.len(), 60);
+        assert_eq!(wf1.rms.len(), 60);
+        assert!((wf1.duration_sec - 6.0).abs() < 0.2);
+
+        // Segment 0..2s (buckets 2..18) must be near-zero silence
+        let silence_max = wf1.peaks[2..18].iter().copied().fold(0.0_f32, f32::max);
+        assert!(
+            silence_max < 0.01,
+            "expected silence peak < 0.01, got {}",
+            silence_max
+        );
+
+        // Segment 2..4s (buckets 22..38) quiet ~0.15 peak
+        let quiet_avg: f32 = wf1.peaks[22..38].iter().sum::<f32>() / 16.0;
+        assert!(
+            (0.08..=0.25).contains(&quiet_avg),
+            "expected quiet peak avg ~0.15, got {}",
+            quiet_avg
+        );
+
+        // Segment 4..6s (buckets 42..58) loud ~0.85 peak, rms ~0.60
+        let loud_avg: f32 = wf1.peaks[42..58].iter().sum::<f32>() / 16.0;
+        let loud_rms_avg: f32 = wf1.rms[42..58].iter().sum::<f32>() / 16.0;
+        assert!(
+            loud_avg > 0.70,
+            "expected loud peak avg > 0.70, got {}",
+            loud_avg
+        );
+        assert!(
+            loud_rms_avg > 0.45 && loud_rms_avg < loud_avg,
+            "expected loud rms between 0.45 and peak ({}), got {}",
+            loud_avg,
+            loud_rms_avg
+        );
+        assert!(loud_avg > quiet_avg * 3.0);
+
+        // Second call must hit disk cache
+        let wf2 = service
+            .generate_audio_waveform(&audio_path.display().to_string(), 60, Some("wf-2".to_string()))
+            .await
+            .expect("waveform cache hit");
+        assert!(wf2.cache_hit);
+        assert_eq!(wf2.peaks, wf1.peaks);
     }
 }

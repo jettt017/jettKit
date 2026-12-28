@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   AudioLines,
@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import audioGlassIcon from "../../assets/icons/audio-glass.webp";
 import { GlassSelect } from "../../components/GlassSelect";
+import { AudioWaveformEditor } from "./AudioWaveformEditor";
 import { formatBytes, getJettKitService } from "../../services";
 import { resolveMediaUrl } from "../../services/mediaUrl";
 import type { AudioJobOptions, InspectedInput } from "../../services/types";
@@ -75,14 +76,10 @@ export function AudioStudioView({
   const [endSec, setEndSec] = useState(195);
   const [playheadSec, setPlayheadSec] = useState(30);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [loopSelection, setLoopSelection] = useState(false);
   const [volume, setVolume] = useState(80);
   const [audioLoadError, setAudioLoadError] = useState(false);
   const mediaSrc = resolveMediaUrl(activeInput?.path, objectUrl);
-
-  // Neutral timeline ruler ticks (not a fake amplitude waveform)
-  const timelineTicks = useMemo(() => {
-    return Array.from({ length: 60 }, (_, i) => (i % 5 === 0 ? 52 : 28));
-  }, []);
 
   const sourceSampleRateLabel = activeInput?.audioSampleRateHz
     ? `${(activeInput.audioSampleRateHz / 1000).toFixed(1)} kHz`
@@ -163,16 +160,18 @@ export function AudioStudioView({
         }
       } else if (e.key === "ArrowLeft") {
         e.preventDefault();
+        const step = e.shiftKey ? 0.1 : 1;
         const cur = audioElRef.current && mediaSrc ? audioElRef.current.currentTime : playheadSec;
-        const next = Math.max(0, cur - 5);
+        const next = Math.max(0, Math.round((cur - step) * 100) / 100);
         setPlayheadSec(next);
         if (audioElRef.current && mediaSrc) {
           audioElRef.current.currentTime = next;
         }
       } else if (e.key === "ArrowRight") {
         e.preventDefault();
+        const step = e.shiftKey ? 0.1 : 1;
         const cur = audioElRef.current && mediaSrc ? audioElRef.current.currentTime : playheadSec;
-        const next = Math.min(durationSec, cur + 5);
+        const next = Math.min(durationSec, Math.round((cur + step) * 100) / 100);
         setPlayheadSec(next);
         if (audioElRef.current && mediaSrc) {
           audioElRef.current.currentTime = next;
@@ -189,6 +188,9 @@ export function AudioStudioView({
       setPlayheadSec((prev) => {
         const limit = mode === "trim" ? endSec : durationSec;
         if (prev + 1 >= limit) {
+          if (mode === "trim" && loopSelection) {
+            return startSec;
+          }
           setIsPlaying(false);
           return mode === "trim" ? startSec : 0;
         }
@@ -196,7 +198,7 @@ export function AudioStudioView({
       });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [isPlaying, mediaSrc, mode, startSec, endSec, durationSec]);
+  }, [isPlaying, mediaSrc, mode, startSec, endSec, durationSec, loopSelection]);
 
   const handleBrowseNativeOrFile = async () => {
     if (isNative && service.pickAudioFile && service.inspectPath) {
@@ -324,8 +326,39 @@ export function AudioStudioView({
     }
   };
 
-  const rangeValid = startSec >= 0 && startSec < endSec && endSec <= durationSec;
+  const rangeValid =
+    startSec >= 0 && endSec - startSec >= 0.05 && endSec <= durationSec + 0.05;
   const selectedDuration = rangeValid ? endSec - startSec : 0;
+
+  const handleRangeChange = (nextStart: number, nextEnd: number) => {
+    const safeDur = Math.max(0.1, durationSec);
+    const s = Math.max(0, Math.min(nextStart, safeDur));
+    const e = Math.max(s, Math.min(nextEnd, safeDur));
+    setStartSec(s);
+    setEndSec(e);
+  };
+
+  const handlePlaySelection = () => {
+    if (!rangeValid) return;
+    seekTo(startSec);
+    if (audioElRef.current && mediaSrc) {
+      const el = audioElRef.current;
+      el.volume = volume / 100;
+      el.currentTime = startSec;
+      void el
+        .play()
+        .then(() => setIsPlaying(true))
+        .catch(() => setIsPlaying(false));
+    } else {
+      setIsPlaying(true);
+    }
+  };
+
+  const handleResetSelection = () => {
+    setStartSec(0);
+    setEndSec(durationSec);
+    seekTo(0);
+  };
 
   const isLossyFormat = format === "mp3" || format === "m4a" || format === "ogg";
   const effectiveDuration =
@@ -412,6 +445,12 @@ export function AudioStudioView({
           onTimeUpdate={(e) => {
             const current = e.currentTarget.currentTime;
             if (mode === "trim" && rangeValid && current >= endSec) {
+              if (loopSelection) {
+                e.currentTarget.currentTime = startSec;
+                setPlayheadSec(startSec);
+                void e.currentTarget.play().catch(() => setIsPlaying(false));
+                return;
+              }
               e.currentTarget.pause();
               e.currentTarget.currentTime = startSec;
               setPlayheadSec(startSec);
@@ -577,76 +616,23 @@ export function AudioStudioView({
             {/* Left: Waveform Editor & Gradient Preview Card */}
             <div className="space-y-4">
               <div className="studio-card rounded-[20px] p-5">
-                <div className="mb-3 flex items-center justify-between text-[12px] text-[var(--text-muted)]">
-                  <span>00:00:00</span>
-                  <span>{formatClock(durationSec * 0.25)}</span>
-                  <span>{formatClock(durationSec * 0.5)}</span>
-                  <span>{formatClock(durationSec * 0.75)}</span>
-                  <span>{formatClock(durationSec)}</span>
-                </div>
-
-                {/* Interactive Orange Waveform */}
-                <div
-                  role="slider"
-                  tabIndex={0}
-                  aria-label="Audio timeline playhead"
-                  aria-valuemin={0}
-                  aria-valuemax={durationSec}
-                  aria-valuenow={Math.floor(playheadSec)}
-                  onKeyDown={(e) => {
-                    if (e.key === "ArrowRight") seekTo(playheadSec + 5);
-                    if (e.key === "ArrowLeft") seekTo(playheadSec - 5);
-                  }}
-                  onClick={(e) => {
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-                    seekTo(Math.round(ratio * durationSec));
-                  }}
-                  className="relative flex h-36 cursor-pointer items-center justify-between gap-[3px] overflow-hidden rounded-[14px] bg-[var(--bg-canvas)] px-3 py-6"
-                >
-                  <span className="pointer-events-none absolute left-3 top-2 z-20 rounded bg-[var(--bg-surface)]/85 px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
-                    Timeline preview
-                  </span>
-                  {/* Selection Region */}
-                  {rangeValid && (
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-y-0 border-x-2 border-orange-500 bg-orange-500/14"
-                      style={{
-                        left: `${(startSec / Math.max(1, durationSec)) * 100}%`,
-                        width: `${((endSec - startSec) / Math.max(1, durationSec)) * 100}%`,
-                      }}
-                    />
-                  )}
-
-                  {/* Neutral timeline ruler ticks */}
-                  {timelineTicks.map((heightPct, idx) => {
-                    const tickSec = (idx / timelineTicks.length) * durationSec;
-                    const inSelection =
-                      rangeValid && tickSec >= startSec && tickSec <= endSec;
-                    return (
-                      <span
-                        key={idx}
-                        aria-hidden="true"
-                        className={`relative z-10 w-full rounded-full transition-colors ${
-                          inSelection
-                            ? "bg-orange-500 dark:bg-orange-400"
-                            : "bg-orange-400/35 dark:bg-orange-400/25"
-                        }`}
-                        style={{ height: `${heightPct}%` }}
-                      />
-                    );
-                  })}
-
-                  {/* Playhead line */}
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-y-0 z-20 w-0.5 bg-[var(--text-primary)]"
-                    style={{
-                      left: `${(playheadSec / Math.max(1, durationSec)) * 100}%`,
-                    }}
-                  />
-                </div>
+                <AudioWaveformEditor
+                  sourcePath={activeInput.path}
+                  sourceId={activeInput.id}
+                  durationSec={durationSec}
+                  isTrimMode={mode === "trim"}
+                  startSec={startSec}
+                  endSec={endSec}
+                  playheadSec={playheadSec}
+                  isPlaying={isPlaying}
+                  loopSelection={loopSelection}
+                  audioElRef={audioElRef}
+                  onSeek={seekTo}
+                  onRangeChange={handleRangeChange}
+                  onPlaySelection={handlePlaySelection}
+                  onToggleLoopSelection={() => setLoopSelection((v) => !v)}
+                  onResetSelection={handleResetSelection}
+                />
 
                 {/* Transport Controls */}
                 {audioLoadError && (
@@ -783,15 +769,18 @@ export function AudioStudioView({
                       <input
                         id="aud-start"
                         type="number"
+                        step={0.1}
                         min={0}
-                        max={durationSec - 1}
-                        value={startSec}
+                        max={Math.max(0, durationSec - 0.1)}
+                        value={Math.round(startSec * 100) / 100}
                         onChange={(e) => {
                           const v = Number(e.target.value);
-                          setStartSec(v);
-                          if (v >= 0 && v < endSec) seekTo(v);
+                          if (!Number.isFinite(v)) return;
+                          const clamped = Math.max(0, Math.min(v, durationSec));
+                          setStartSec(clamped);
+                          if (clamped >= 0 && clamped < endSec) seekTo(clamped);
                         }}
-                        className="w-32 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-right text-[14px] font-medium"
+                        className="w-32 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-right text-[14px] font-medium tabular-nums"
                       />
                     </div>
                     <div className="flex items-center justify-between gap-3">
@@ -801,11 +790,18 @@ export function AudioStudioView({
                       <input
                         id="aud-end"
                         type="number"
-                        min={1}
+                        step={0.1}
+                        min={0.1}
                         max={durationSec}
-                        value={endSec}
-                        onChange={(e) => setEndSec(Number(e.target.value))}
-                        className="w-32 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-right text-[14px] font-medium"
+                        value={Math.round(endSec * 100) / 100}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          if (!Number.isFinite(v)) return;
+                          const clamped = Math.max(0, Math.min(v, durationSec));
+                          setEndSec(clamped);
+                          if (clamped > startSec) seekTo(clamped);
+                        }}
+                        className="w-32 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-right text-[14px] font-medium tabular-nums"
                       />
                     </div>
                     <div className="flex items-center justify-between text-[13px]">

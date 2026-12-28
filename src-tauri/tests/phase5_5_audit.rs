@@ -73,7 +73,7 @@ fn stderr_classifier_distinguishes_rate_limit_media_unavailable_login_and_extrac
     let login_only = classify_yt_dlp_stderr(
         "ERROR: [Instagram] Login required to view this private post. Use --cookies-from-browser",
     );
-    assert_eq!(login_only.code(), "access_restricted");
+    assert_eq!(login_only.code(), "login_required");
 
     let extractor = classify_yt_dlp_stderr(
         "ERROR: [Instagram] Unable to extract shared data; please report this issue on https://github.com/yt-dlp/yt-dlp",

@@ -329,6 +329,18 @@ export interface VideoFilmstripFrameEvent {
   frame: FilmstripFrame;
 }
 
+export interface AudioWaveformResult {
+  status: "ready" | "fallback";
+  durationSec: number;
+  sampleRateHz?: number;
+  channels?: number;
+  buckets: number;
+  peaks: number[];
+  rms: number[];
+  cacheHit: boolean;
+  fallbackReason?: string;
+}
+
 export interface DownloadAnalysisProgressEvent {
   requestId: string;
   stage: "validating" | "retrieving" | "checking_formats" | "finalizing" | string;
@@ -453,6 +465,11 @@ export interface JettKitService {
   subscribeVideoFilmstripFrame?(
     onFrame: (event: VideoFilmstripFrameEvent) => void
   ): Promise<() => void>;
+  generateAudioWaveform?(
+    path: string,
+    buckets?: number,
+    requestId?: string
+  ): Promise<AudioWaveformResult>;
   enqueueDownloadJob?(options: DownloadJobOptions): Promise<JobItem>;
   renderPdfThumbnail?(
     path: string,
