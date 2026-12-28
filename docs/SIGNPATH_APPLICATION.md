@@ -1,9 +1,9 @@
 # SignPath Foundation Application Draft — JettKit
 
-**Prepared:** December 28, 2026 (Updated for `v1.0.0-rc.3` · Phase 7.10 Stage 1)  
+**Prepared:** December 28, 2026 (Updated for `v1.0.0-rc.3` · Phase 7.10 Stage 4)  
 **Target Program:** [SignPath Foundation](https://signpath.org/apply) (Free Open Source Code Signing)  
-**Application Status:** **`APPLICATION SUBMITTED — PENDING EXTERNAL REVIEW`** *(Submitted manually by the project owner on December 28, 2026. Do not claim SignPath approval or an Authenticode digital signature until formally reviewed and accepted by SignPath Foundation.)*  
-**Next External Milestone:** Await manual review and decision from SignPath Foundation; do not re-submit duplicate applications or claim signed builds before official written approval.
+**Application Status:** **`APPLICATION DECLINED — INSUFFICIENT PUBLIC REPUTATION AND COMMUNITY VISIBILITY`** *(Official response received from SignPath Foundation on December 28, 2026. SignPath permits re-application once the project achieves broader public recognition and community visibility.)*  
+**Re-application Policy & Plan:** Do **not** resubmit immediately and do **not** adopt paid code-signing services. Keep JettKit's optional signing pipeline (`scripts/sign-artifact.ps1`) and transparent unsigned-installer SHA-256 verification intact; plan a future re-application to SignPath Foundation once organic GitHub stars, community adoption, releases, and public visibility grow sufficiently.
 
 ---
 

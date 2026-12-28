@@ -26,6 +26,15 @@ Seluruh perubahan penting pada **JettKit** dicatat pada dokumen ini mengikuti fo
 - **Sinkronisasi Website & Remediasi Historis Opsi A:** `website/src/data/release.ts` dialihkan ke artefak kanonik `v1.0.0-rc.3`; aset `.exe` lama pada `v1.0.0-rc.1` dan `v1.0.0-rc.2` dihapus sesuai Opsi A sambil mempertahankan tag, source code, `.sha256`, dan release notes dengan banner *Superseded*.
 - **Laporan Audit Akhir Phase 7.8:** Lihat [`docs/PHASE_7_8_FINAL_AUDIT.md`](docs/PHASE_7_8_FINAL_AUDIT.md).
 
+### Phase 7.10 — Media Previews, Interactive Timelines, English UX & Antivirus Lifecycle Hardening (Unpublished Dev Improvements on `1.0.0-rc.3`)
+- **Shared Media Thumbnail Service (M7.10.1):** Layanan thumbnail lokal & remote terpadu (`src-tauri/src/services/thumbnail_service.rs`) dengan dua lapis cache LRU (memori `128` entri + disk `64 MiB` / `500` entri), tulis atomik, izin `assetProtocol` per-file, SSRF protection ketat, serta kontrol cache pratinjau di Settings (`docs/MEDIA_THUMBNAIL_SERVICE.md`).
+- **Downloader Native Thumbnails, Live Analyzing UX & Title-Based Filenames (M7.10.2):** Pengambilan thumbnail remote aman via backend Rust, status loading *Analyzing...* beranimasi dengan timer & tombol *Cancel*, serta penamaan file default berbasis judul media yang aman untuk Windows (`sanitize_custom_filename` + collision-safe `(1)`).
+- **Video Filmstrip Timeline & Audio Waveform Canvas Editor (M7.10.3 & M7.10.4):** Filmstrip video FFmpeg nyata (O(1) `-ss` fast seek) dengan handle trim interaktif & `Preview range`, serta waveform audio `<canvas>` streaming PCM O(buckets) RAM dengan seleksi drag sub-detik, hover tooltip, zoom, dan loop (`docs/MEDIA_TIMELINE_ARCHITECTURE.md`).
+- **History/Queue Real Previews, Missing-File Guards & `Cancelled` Status (M7.10.5):** Pratinjau media nyata pada History dan Queue, guard `file_exists` agar file hilang tidak menampilkan cache basi atau terhapus, serta pemisahan tegas status `Cancelled` dari `Failed`.
+- **Instagram No-Cookie Audit & 100% English UX (M7.10.6 & M7.10.7):** Audit empiris `yt-dlp` tanpa cookie (`docs/INSTAGRAM_MEDIA_SUPPORT.md`) dengan klasifikasi error akurat (`unsupported_media_type`, `login_required`, `private_content`, `rate_limited`, `metadata_unavailable`) dan standardisasi 100% pesan/tooltip berbahasa Inggris.
+- **Passive `yt-dlp.exe` Discovery & AV Compatibility Audit (Stage 3):** Menurunkan spawn `yt-dlp.exe` saat membuka Settings/Downloader dari `1–2` ke `0` lewat deteksi filesystem pasif & cache TTL (`docs/ANTIVIRUS_COMPATIBILITY_AUDIT.md`).
+- **Stress Test Benchmark & Final Audit (M7.10.8–M7.10.10):** Lihat [`docs/PHASE_7_10_BENCHMARK.md`](docs/PHASE_7_10_BENCHMARK.md) dan [`docs/PHASE_7_10_FINAL_AUDIT.md`](docs/PHASE_7_10_FINAL_AUDIT.md).
+
 ---
 
 ## [1.0.0-rc.2] - 2026-12-26 (Superseded · Binary Removed via Option A)

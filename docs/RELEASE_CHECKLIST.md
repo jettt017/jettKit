@@ -1,8 +1,8 @@
 # Release Readiness Checklist — JettKit v1.0.0-rc.3
 
-**Tanggal:** 28 Desember 2026 (WIB · diperbarui pada Phase 7.8 Stage 2)  
+**Tanggal:** 28 Desember 2026 (WIB · diperbarui pada Phase 7.10 Stage 4)  
 **Status Rilis:** **Published GitHub Pre-release (`v1.0.0-rc.3`) — CI-Only Canonical, Unsigned**  
-**Keputusan Go/No-Go:** **GO untuk Public Pre-release Testing (`v1.0.0-rc.3`) · NO-GO untuk Public Stable `v1.0.0`** (menunggu penutupan item *Blocked* di bawah & Code Signing Authenticode).
+**Keputusan Go/No-Go:** **GO untuk Public Pre-release Testing (`v1.0.0-rc.3`) · NO-GO untuk Public Stable `v1.0.0`** (menunggu penutupan item *Blocked* di bawah & strategi Code Signing Authenticode pasca-keputusan SignPath 28 Des 2026).
 
 ---
 
@@ -57,6 +57,7 @@
 
 - [x] **Remediasi Historis RC.1/RC.2 (Opsi A — Phase 7.8 Stage 2):** Aset `.exe` lama pada `v1.0.0-rc.1` dan `v1.0.0-rc.2` telah dihapus setelah `v1.0.0-rc.3` terverifikasi SHA-256; tag, source code, `.sha256`, dan release notes dengan banner *Superseded* tetap dipertahankan (lihat [`docs/RC2_CORRESPONDING_SOURCE_OBLIGATION.md`](RC2_CORRESPONDING_SOURCE_OBLIGATION.md)).
 - [x] **Upgrade Matrix RC.2 → RC.3 & RC.1 → RC.3 (Phase 7.8 Stage 1):** Terverifikasi `PASS` dengan `0` legacy BtbN DLL tersisa, `15/15` sidecar SHA-256 cocok, `jettkit.db` & preferensi utuh, dan uninstall `0` leftover.
+- [x] **Phase 7.10 Media Preview, Timeline, UX & AV Lifecycle Hardening (`v1.0.0-rc.3` dev):** Shared Media Thumbnail Service (`MEDIA_THUMBNAIL_SERVICE.md`), Video Filmstrip & Audio Waveform Canvas (`MEDIA_TIMELINE_ARCHITECTURE.md`), History/Queue real previews & `Cancelled` status fix, Instagram no-cookie audit (`INSTAGRAM_MEDIA_SUPPORT.md`), 100% English UX, passive `yt-dlp.exe` discovery (`ANTIVIRUS_COMPATIBILITY_AUDIT.md`), stress benchmark `phase7_10_benchmark.rs` (`PHASE_7_10_BENCHMARK.md`), `cargo test` (`112/112` + `6/6` launcher), serta internal dev installer (`40,55 MiB`) & 8 before/after screenshots (`PHASE_7_10_FINAL_AUDIT.md`).
 
 ### B. BLOCKED / WAJIB SEBELUM PUBLIC RELEASE `v1.0.0`
 - [ ] **Clean Windows 10 x64 VM Test** (tanpa Rust, Node.js, FFmpeg, yt-dlp global — host dev & GitHub Actions `windows-latest` bukan pengganti clean end-user VM).
@@ -64,5 +65,5 @@
 - [ ] **Fallback Installer Test saat WebView2 Runtime Absen**.
 - [ ] **Air-Gapped UI Desktop Test** (NIC fisik dimatikan total).
 - [ ] **Soak Test 30–60 Menit Penuh** *(profiling 60s idle sudah stabil, namun klaim bebas memory leak jangka panjang hanya boleh diberikan setelah soak test 30–60 menit lulus)*.
-- [ ] **Code Signing Authenticode** (SignPath Foundation — formulir siap di `docs/SIGNPATH_APPLICATION.md`, menunggu pengiriman & persetujuan eksternal).
-- [ ] **Review Visual Pemilik** (2 tema pada ukuran layar laptop).
+- [ ] **Code Signing Authenticode (SignPath Foundation — `APPLICATION DECLINED` 28 Des 2026):** Pengajuan awal ditolak karena *Insufficient public reputation and community visibility*; SignPath mengizinkan pengajuan ulang setelah adopsi/bintang/komunitas berkembang. Pipeline opsional (`scripts/sign-artifact.ps1`) dipertahankan, tanpa layanan berbayar, tanpa pengajuan ulang sekarang.
+- [ ] **Review Visual Pemilik** (2 tema pada ukuran layar laptop + review 8 screenshot AFTER Phase 7.10 di `docs/phase-7-10-screenshots/`).

@@ -7,8 +7,8 @@ Dokumen ini mencatat seluruh keterbatasan yang diketahui, pengujian yang masih b
 ## 1. Distribusi & Keamanan Windows
 
 1. **Installer Belum Ditandatangani (Unsigned Pre-release `v1.0.0-rc.3`)**
-   - **Dampak:** Windows Defender SmartScreen dapat menampilkan peringatan *"Windows protected your PC"* saat menjalankan `JettKit-Setup-1.0.0-rc.3-x64.exe` di perangkat baru.
-   - **Rencana:** Terapkan sertifikat Code Signing Authenticode (SignPath Foundation) sebelum rilis publik `v1.0.0`.
+   - **Dampak:** Windows Defender SmartScreen maupun suite keamanan heuristik (seperti 360 Total Security) dapat menampilkan peringatan pada `JettKit-Setup-1.0.0-rc.3-x64.exe` atau `yt-dlp.exe` (PyInstaller `--onefile` self-extraction `ucrtbase.dll` ke `%TEMP%\_MEI*`; lihat [`docs/ANTIVIRUS_COMPATIBILITY_AUDIT.md`](docs/ANTIVIRUS_COMPATIBILITY_AUDIT.md)).
+   - **Status SignPath Foundation (28 Desember 2026):** Aplikasi awal SignPath Foundation menerima keputusan **`APPLICATION DECLINED — INSUFFICIENT PUBLIC REPUTATION AND COMMUNITY VISIBILITY`**. SignPath mengizinkan pengajuan ulang setelah proyek memperoleh adopsi/bintang/visibilitas komunitas yang lebih luas. JettKit tetap 100% FOSS tanpa layanan berbayar, mempertahankan pipeline signing opsional (`scripts/sign-artifact.ps1`), dan tidak mengirim ulang formulir saat ini.
    - **Workaround:** Verifikasi checksum SHA-256 terlebih dahulu (`0db47e8655932b02c6c243da47b0a2abe835728bbd7ab12436e3087d91cd3e77`, lihat [docs/INSTALLATION.md](docs/INSTALLATION.md)), lalu klik *More info* → *Run anyway*.
 
 2. **Kanonisasi Artefak CI (`v1.0.0-rc.3`)**
@@ -18,9 +18,9 @@ Dokumen ini mencatat seluruh keterbatasan yang diketahui, pengujian yang masih b
 
 ## 2. Platform & Fitur
 
-2. **Instagram pada Downloader (No-Cookie Policy v1.0)**
-   - **Perilaku:** Tautan Instagram yang memerlukan login atau dibatasi oleh platform akan mengembalikan error terstruktur `access_restricted` (sesuai desain privasi v1.0 yang melarang `--cookies-from-browser` dan bypass autentikasi).
-   - **Workaround:** Hanya tautan publik yang tidak dibatasi login oleh platform yang dapat diunduh tanpa cookie.
+2. **Instagram Photo/Carousel & TikTok Photo Slideshow pada Downloader (No-Cookie Policy v1.0)**
+   - **Perilaku:** Di bawah kebijakan privasi ketat tanpa cookie (`--no-cookies-from-browser`), unggahan foto tunggal/carousel Instagram dan slideshow foto TikTok tidak dapat diekstrak secara andal oleh `yt-dlp` dan diklasifikasikan secara jelas sebagai `unsupported_media_type`, sementara tautan yang memerlukan login/dibatasi platform mengembalikan `login_required`, `private_content`, `rate_limited`, atau `metadata_unavailable` dalam bahasa Inggris yang jelas (lihat [`docs/INSTAGRAM_MEDIA_SUPPORT.md`](docs/INSTAGRAM_MEDIA_SUPPORT.md)).
+   - **Workaround:** Downloader v1.0 ditujukan untuk aliran video/audio publik yang dapat diakses tanpa login/cookie.
 
 3. **PDF Terenkripsi / Berpassword**
    - **Perilaku:** JettKit v1.0 secara sengaja menolak PDF terenkripsi dengan pesan jelas agar tidak merusak struktur enkripsi atau gagal diam-diam.
