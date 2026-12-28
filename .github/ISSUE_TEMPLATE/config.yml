@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Public Testing Guide
+    url: https://github.com/jettt017/jettKit/blob/main/docs/PUBLIC_TESTING_GUIDE.md
+    about: Step-by-step guide for installing, verifying SHA-256, and testing JettKit pre-releases safely.
+  - name: Troubleshooting & Known Issues
+    url: https://github.com/jettt017/jettKit/blob/main/KNOWN_ISSUES.md
+    about: Check documented limitations and workarounds before opening a new report.
+  - name: Security Vulnerability Disclosure
+    url: https://github.com/jettt017/jettKit/blob/main/SECURITY.md
+    about: Please report security issues responsibly rather than in a public issue.

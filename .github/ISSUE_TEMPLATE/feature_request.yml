@@ -1,0 +1,53 @@
+name: Feature Request
+description: Suggest an improvement or new local-first capability for JettKit.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        We welcome practical ideas that fit JettKit's **local-first, zero-telemetry, Windows desktop** philosophy.
+
+        > **Privacy Notice:** Do **not** include passwords, cookies, tokens, private files, or sensitive URLs.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Image Studio
+        - Video Studio
+        - Audio Studio
+        - PDF Studio
+        - Downloader
+        - Queue / History / Workflow
+        - UI / Accessibility / Settings
+        - Installer / Distribution
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case
+      description: Describe the workflow problem you are trying to solve.
+      placeholder: "When I try to..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: How would you like this feature to work in JettKit?
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Additional Context or Alternatives
+      description: Optional screenshots, mockups, or workarounds you currently use.
+    validations:
+      required: false

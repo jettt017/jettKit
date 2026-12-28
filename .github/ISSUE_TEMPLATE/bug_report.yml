@@ -1,0 +1,102 @@
+name: Bug Report
+description: Report a bug, crash, or unexpected behavior in JettKit.
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping test JettKit! Please fill out the details below so we can reproduce and fix the issue quickly.
+
+        > **Privacy Notice:** Do **not** upload passwords, browser cookies, authentication tokens, private personal files, or sensitive/private URLs in this report or in attached screenshots/logs.
+
+  - type: input
+    id: jettkit-version
+    attributes:
+      label: JettKit Version
+      description: Check Settings -> About or the installer filename.
+      placeholder: "e.g., 1.0.0-rc.4"
+    validations:
+      required: true
+
+  - type: input
+    id: windows-version
+    attributes:
+      label: Windows Version
+      description: Run `winver` or check Settings -> System -> About.
+      placeholder: "e.g., Windows 11 24H2 (64-bit) / Windows 10 22H2 (64-bit)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: affected-tool
+    attributes:
+      label: Affected Tool
+      description: Which part of JettKit did the issue happen in?
+      options:
+        - Installer / Setup / Uninstall
+        - Home / Navigation / Settings
+        - Image Studio
+        - Video Studio
+        - Audio Studio
+        - PDF Studio
+        - Downloader
+        - Queue / History
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: Clear step-by-step instructions to reproduce the problem.
+      placeholder: |
+        1. Open Video Studio
+        2. Load a 1080p MP4 file
+        3. Drag the trim handle and click Start
+        4. See error
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+      description: What did you expect to happen?
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual Behavior
+      description: What actually happened instead?
+    validations:
+      required: true
+
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Optional Screenshot
+      description: Drag and drop a screenshot if helpful. Make sure no personal files, private URLs, or credentials are visible.
+      placeholder: "Paste or drag-and-drop an image here (optional)."
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Optional Sanitized Error Log
+      description: Paste any relevant error message from JettKit. Remove personal file paths, usernames, tokens, or sensitive URLs before submitting.
+      render: text
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: privacy-check
+    attributes:
+      label: Privacy Confirmation
+      options:
+        - label: I confirm this report does not contain passwords, cookies, auth tokens, private personal files, or sensitive URLs.
+          required: true
