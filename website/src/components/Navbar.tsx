@@ -1,12 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { RELEASE_METADATA } from '../data/release';
-import { useMagnetic } from '../motion';
+import { REPO_URL } from '../data/repository';
 
 export function Navbar() {
   const [scrolled, setScrolled] = useState(false);
-  const ctaRef = useRef<HTMLAnchorElement>(null);
 
-  useMagnetic(ctaRef, 0.14);
 
   useEffect(() => {
     const onScroll = () => {
@@ -30,8 +28,12 @@ export function Navbar() {
           <a href="#security">Security</a>
           <a href="#faq">FAQ</a>
         </div>
-        <a
-          ref={ctaRef}
+        <div className="nav-actions">
+          <a className="github" href={REPO_URL} target="_blank" rel="noopener noreferrer"
+            title="View on GitHub" aria-label="View on GitHub">
+            <img width={23} height={23} src="assets/icons/github.svg" alt="" />
+          </a>
+          <a
           href={RELEASE_METADATA.downloadUrl}
           download={RELEASE_METADATA.installerFileName}
           className="pill"
@@ -39,6 +41,7 @@ export function Navbar() {
           <img width={16} height={16} src="assets/icons/windows.svg" alt="" />
           Download for Windows
         </a>
+        </div>
       </nav>
     </div>
   );

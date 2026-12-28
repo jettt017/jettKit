@@ -1,8 +1,11 @@
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { TitleInk } from './TitleInk';
 import { RELEASE_METADATA } from '../data/release';
 import { GlassObject3D } from './three/GlassObject3D';
-import { useMagnetic, useSectionReveal } from '../motion';
+import { REPO_URL } from '../data/repository';
+import { useSectionReveal } from '../motion';
+
+const FeatureTour = lazy(() => import('./FeatureTour'));
 
 interface HeroProps {
   onOpenRelease: () => void;
@@ -10,11 +13,10 @@ interface HeroProps {
 
 export function Hero({ onOpenRelease }: HeroProps) {
   const sectionRef = useRef<HTMLElement>(null);
-  const downloadBtnRef = useRef<HTMLAnchorElement>(null);
+  const [tour, setTour] = useState(false);
   const [folderOpen, setFolderOpen] = useState(true);
 
   useSectionReveal(sectionRef, { immediate: true });
-  useMagnetic(downloadBtnRef, 0.18);
 
   const toggleFolder = () => {
     setFolderOpen((prev) => !prev);
@@ -23,6 +25,9 @@ export function Hero({ onOpenRelease }: HeroProps) {
   return (
     <section ref={sectionRef} className="hero">
       <div className="hero-copy">
+        <a className="open-source" href={REPO_URL} target="_blank" rel="noopener noreferrer">
+          Free &amp; open source
+        </a>
         <h1>
           <span className="reveal-mask">
             <span className="reveal-line" data-reveal-mask="">
@@ -43,7 +48,6 @@ export function Hero({ onOpenRelease }: HeroProps) {
         </p>
         <div className="cta" data-reveal-item="">
           <a
-            ref={downloadBtnRef}
             className="pill"
             href={RELEASE_METADATA.downloadUrl}
             download={RELEASE_METADATA.installerFileName}
@@ -51,14 +55,16 @@ export function Hero({ onOpenRelease }: HeroProps) {
             <img width={16} height={16} src="assets/icons/windows.svg" alt="" />
             Download for Windows
           </a>
-          <button type="button" className="release" onClick={onOpenRelease}>
-            SHA-256 &amp; SmartScreen info
+          <button type="button" className="pill watch" onClick={() => setTour(true)} aria-haspopup="dialog">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1 15 8 3 15Z" /></svg>
+            Watch demo
           </button>
         </div>
         <div className="meta" data-reveal-item="">
           {RELEASE_METADATA.versionTag} &nbsp;&middot;&nbsp;{' '}
           {RELEASE_METADATA.channel} &nbsp;&middot;&nbsp;{' '}
-          {RELEASE_METADATA.installerSizeMiB}
+          {RELEASE_METADATA.installerSizeMiB} ·
+          <button type="button" onClick={onOpenRelease} aria-haspopup="dialog">Verify download</button>
         </div>
       </div>
 
@@ -88,6 +94,7 @@ export function Hero({ onOpenRelease }: HeroProps) {
             : 'Click the folder to open it'}
         </span>
       </div>
+      {tour && <Suspense fallback={null}><FeatureTour onClose={() => setTour(false)} /></Suspense>}
     </section>
   );
 }

@@ -6,11 +6,16 @@ import { PrivacySection } from './components/PrivacySection';
 import { SecuritySection } from './components/SecuritySection';
 import { FaqSection } from './components/FaqSection';
 import { Footer } from './components/Footer';
-import { ReleaseDialog } from './components/ReleaseDialog';
+import { VerifyDownloadDialog } from './components/VerifyDownloadDialog';
 
 export default function App() {
   const [releaseOpen, setReleaseOpen] = useState(false);
   const [activeToolIndex, setActiveToolIndex] = useState(0);
+  const trigger = useRef<HTMLElement | null>(null);
+  const openVerifier = () => {
+    trigger.current = document.activeElement as HTMLElement;
+    setReleaseOpen(true);
+  };
   const progressRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -38,7 +43,7 @@ export default function App() {
       <div ref={progressRef} className="progressLine" aria-hidden="true" />
       <header id="top">
         <Navbar />
-        <Hero onOpenRelease={() => setReleaseOpen(true)} />
+        <Hero onOpenRelease={openVerifier} />
       </header>
       <main>
         <ToolsDemo
@@ -49,8 +54,9 @@ export default function App() {
         <SecuritySection />
         <FaqSection />
       </main>
-      <Footer onOpenRelease={() => setReleaseOpen(true)} />
-      <ReleaseDialog
+      <Footer onOpenRelease={openVerifier} />
+      <VerifyDownloadDialog
+        returnFocusRef={trigger}
         open={releaseOpen}
         onClose={() => setReleaseOpen(false)}
       />
