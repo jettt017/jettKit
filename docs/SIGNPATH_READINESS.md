@@ -1,12 +1,12 @@
 # SignPath Foundation Readiness & Code Signing Integration Guide — JettKit (`v1.0.0-rc.3`)
 
-**Tanggal Evaluasi:** 28 Desember 2026 (WIB · diperbarui pada Phase 7.8 Stage 2)  
+**Tanggal Evaluasi:** 28 Desember 2026 (WIB · diperbarui pada Phase 7.10 Stage 1)  
 **Versi Acuan:** `v1.0.0-rc.3` (Published GitHub Pre-release · CI-Only Canonical — **Unsigned**)  
-**Status SignPath Foundation:** **BELUM MENDAFTAR & BELUM DISETUJUI (`PENDING EXTERNAL APPROVAL` setelah pengajuan resmi pemilik)**  
-**Formulir Siap Kirim (Bahasa Inggris):** [`docs/SIGNPATH_APPLICATION.md`](SIGNPATH_APPLICATION.md)
+**Status SignPath Foundation:** **`APPLICATION SUBMITTED — PENDING EXTERNAL REVIEW`** *(Aplikasi dikirim manual oleh pemilik proyek pada 28 Desember 2026; belum ada persetujuan resmi maupun tanda tangan digital Authenticode.)*  
+**Formulir Pengajuan (Bahasa Inggris):** [`docs/SIGNPATH_APPLICATION.md`](SIGNPATH_APPLICATION.md)
 
 > [!IMPORTANT]
-> Dokumen ini menyajikan audit kesiapan yang **100% jujur dan berbasis bukti aktual** terhadap persyaratan resmi [SignPath Foundation](https://signpath.org/) (`signpath.org`, `/terms`, `/apply`, dan [docs.signpath.io](https://docs.signpath.io/)). JettKit **belum** terdaftar di SignPath Foundation dan **tidak** mengklaim sertifikat Authenticode maupun dukungan SignPath sebelum persetujuan resmi tertulis diterima.
+> Dokumen ini menyajikan status kesiapan yang **100% jujur dan berbasis bukti aktual** terhadap persyaratan resmi [SignPath Foundation](https://signpath.org/) (`signpath.org`, `/terms`, `/apply`, dan [docs.signpath.io](https://docs.signpath.io/)). Aplikasi SignPath Foundation telah **dikirim manual oleh pemilik proyek pada 28 Desember 2026** dan saat ini berstatus **`APPLICATION SUBMITTED — PENDING EXTERNAL REVIEW`**. JettKit **belum** disetujui oleh SignPath Foundation dan **tidak** mengklaim sertifikat Authenticode, tanda tangan digital, maupun dukungan SignPath sebelum persetujuan resmi tertulis diterima.
 
 ---
 
@@ -40,7 +40,7 @@ SignPath Foundation menyediakan layanan **Authenticode Code Signing gratis** (te
 | 12 | **Kepatuhan Distribusi Publik GPLv3 *Corresponding Source* FFmpeg & Custom Minimal `yt-dlp.exe`** | **`PASSED` (`v1.0.0-rc.3` `COMPLIANT_COMPLETE` + Opsi A RC.1/RC.2 Dieksekusi)** | `v1.0.0-rc.3` terpublikasi lengkap dengan `JettKit-FFmpeg-Corresponding-Source-minimal.tar.gz` (`d2ab7d1a...`), `JettKit-ytdlp-Minimal-Source-Archive.tar.gz` (`5b0a48f1...`), CycloneDX SBOM, dan `JettKit-Third-Party-Licenses-1.0.0-rc.3.zip` (`26/26 PASS`). Aset `.exe` lama pada `v1.0.0-rc.1` & `v1.0.0-rc.2` telah ditarik (Opsi A) sambil mempertahankan tag, `.sha256`, dan catatan historis di [`docs/RC2_CORRESPONDING_SOURCE_OBLIGATION.md`](RC2_CORRESPONDING_SOURCE_OBLIGATION.md). |
 | 13 | **Rilis publik dalam format target signing (`v1.0.0-rc.3` `.exe` kanonik CI tersedia; `v1.0.0` stabil belum rilis)** | **`PASSED` (Pre-release) / `BLOCKED` (Stable `v1.0.0`)** | GitHub Pre-release kanonik [`v1.0.0-rc.3`](https://github.com/jettt017/jettKit/releases/tag/v1.0.0-rc.3) (`40,37 MiB`, SHA-256 `0db47e86...`) aktif dan tersinkronisasi 100% dengan Website. Rilis stabil `v1.0.0` menunggu clean VM Win 10/11, soak test 30–60 menit, dan signing. |
 | 14 | **Reputasi & adopsi komunitas (tinjauan manual SignPath Foundation)** | **`PENDING EXTERNAL APPROVAL` *(Tahap Awal)*** | Data aktual `gh api` (28 Des 2026): `0` stars, `0` forks, `1` kontributor (`@jettt017`), `90+` commits, `8` unduhan installer historis RC.1/RC.2 + rilis baru `v1.0.0-rc.3`. Tinjauan reputasi bersifat manual oleh SignPath Foundation (lihat [`docs/SIGNPATH_APPLICATION.md`](SIGNPATH_APPLICATION.md) §Reputation). |
-| 15 | **Pengajuan formulir resmi, instalasi SignPath GitHub App & persetujuan sertifikat** | **`PENDING EXTERNAL APPROVAL`** | Formulir belum dikirim (harus dikirim langsung oleh pemilik di `https://signpath.org/apply` dengan email kontak pemilik). Integrasi `signpath/github-action-submit-signing-request` baru diaktifkan setelah persetujuan resmi diterima. |
+| 15 | **Pengajuan formulir resmi, instalasi SignPath GitHub App & persetujuan sertifikat** | **`APPLICATION SUBMITTED — PENDING EXTERNAL REVIEW`** | Aplikasi telah dikirim manual oleh pemilik proyek di `https://signpath.org/apply` pada **28 Desember 2026** dan sedang menunggu tinjauan eksternal SignPath Foundation. Belum ada persetujuan atau tanda tangan digital; integrasi `signpath/github-action-submit-signing-request` baru diaktifkan setelah persetujuan resmi diterima. |
 
 ---
 

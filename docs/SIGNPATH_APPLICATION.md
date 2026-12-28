@@ -1,9 +1,9 @@
 # SignPath Foundation Application Draft — JettKit
 
-**Prepared:** December 28, 2026 (Updated for `v1.0.0-rc.3`)  
+**Prepared:** December 28, 2026 (Updated for `v1.0.0-rc.3` · Phase 7.10 Stage 1)  
 **Target Program:** [SignPath Foundation](https://signpath.org/apply) (Free Open Source Code Signing)  
-**Application Status:** **DRAFT READY FOR OWNER SUBMISSION** *(Do not claim SignPath approval until formally reviewed and accepted by SignPath Foundation.)*  
-**Action Required by Owner:** Complete Field #13 (`[OWNER TO COMPLETE]` — Contact Email), review all 18 fields below, and submit manually at `https://signpath.org/apply`.
+**Application Status:** **`APPLICATION SUBMITTED — PENDING EXTERNAL REVIEW`** *(Submitted manually by the project owner on December 28, 2026. Do not claim SignPath approval or an Authenticode digital signature until formally reviewed and accepted by SignPath Foundation.)*  
+**Next External Milestone:** Await manual review and decision from SignPath Foundation; do not re-submit duplicate applications or claim signed builds before official written approval.
 
 ---
 
@@ -49,7 +49,7 @@ JettKit is a free, open-source, local-first Windows (x64) desktop utility for ev
 `Independent personal project`
 
 ### 13. Contact Email
-`[OWNER TO COMPLETE]`
+`[Submitted privately by owner on December 28, 2026 — omitted from public Git repository for privacy]`
 
 ### 14. Build System / CI Platform
 - **Build System:** `GitHub Actions` (GitHub-hosted `windows-latest` runners only)
