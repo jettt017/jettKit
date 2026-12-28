@@ -1036,10 +1036,11 @@ pub fn enqueue_download_job(
         DownloadMediaMode::Video => format!("Download video ({} MP4)", request.quality.label()),
     };
 
-    let display_title = request
+    let display_title: String = request
         .title
         .as_deref()
-        .map(|s| s.trim().to_string())
+        .map(|s| s.chars().filter(|c| !c.is_control()).collect::<String>())
+        .map(|s| s.trim().chars().take(200).collect::<String>())
         .filter(|s| !s.is_empty())
         .or(clean_custom_filename)
         .unwrap_or_else(|| format!("{} media", validated.platform.display_name()));

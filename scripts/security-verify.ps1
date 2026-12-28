@@ -39,6 +39,8 @@ param(
   [string]$SidecarDir = (Join-Path $PSScriptRoot '..\src-tauri\resources\sidecars'),
   [ValidateSet('', 'custom-minimal', 'btbn')]
   [string]$FfmpegProfile = '',
+  [ValidateSet('', 'custom-minimal', 'upstream')]
+  [string]$YtDlpProfile = '',
   [string[]]$ScanTargets = @(),
   [switch]$RequireSidecars,
   [switch]$RequireCargoAudit,
@@ -200,10 +202,20 @@ $activeFfmpegProfile = if (-not [string]::IsNullOrWhiteSpace($FfmpegProfile)) {
 } else {
   'custom-minimal'
 }
+$activeYtDlpProfile = if (-not [string]::IsNullOrWhiteSpace($YtDlpProfile)) {
+  $YtDlpProfile
+} elseif ($manifest.PSObject.Properties['defaultYtDlpProfile'] -and -not [string]::IsNullOrWhiteSpace([string]$manifest.defaultYtDlpProfile)) {
+  [string]$manifest.defaultYtDlpProfile
+} else {
+  'custom-minimal'
+}
 
-Write-Host "`n[3/4] Verifying sidecar provenance & pinned SHA-256 manifest (FFmpeg profile: $activeFfmpegProfile)..."
+Write-Host "`n[3/4] Verifying sidecar provenance & pinned SHA-256 manifest (FFmpeg: $activeFfmpegProfile | yt-dlp: $activeYtDlpProfile)..."
 $pinnedFiles = @()
-if ($manifest.PSObject.Properties['ffmpegProfiles'] -and $manifest.ffmpegProfiles.PSObject.Properties[$activeFfmpegProfile]) {
+$hasFfmpegProfile = $manifest.PSObject.Properties['ffmpegProfiles'] -and $manifest.ffmpegProfiles.PSObject.Properties[$activeFfmpegProfile]
+$hasYtDlpProfile = $manifest.PSObject.Properties['ytDlpProfiles'] -and $manifest.ytDlpProfiles.PSObject.Properties[$activeYtDlpProfile]
+
+if ($hasFfmpegProfile) {
   $ffComp = $manifest.ffmpegProfiles.$activeFfmpegProfile
   foreach ($f in $ffComp.files) {
     $pinnedFiles += @{
@@ -214,28 +226,29 @@ if ($manifest.PSObject.Properties['ffmpegProfiles'] -and $manifest.ffmpegProfile
       Sha256    = ([string]$f.sha256).ToLowerInvariant()
     }
   }
-  foreach ($comp in $manifest.components) {
-    if ([string]$comp.id -match '^ffmpeg-') { continue }
-    foreach ($f in $comp.files) {
-      $pinnedFiles += @{
-        Component = $comp.name
-        Version   = $comp.version
-        License   = $comp.license
-        Name      = [string]$f.name
-        Sha256    = ([string]$f.sha256).ToLowerInvariant()
-      }
+}
+if ($hasYtDlpProfile) {
+  $ytComp = $manifest.ytDlpProfiles.$activeYtDlpProfile
+  foreach ($f in $ytComp.files) {
+    $pinnedFiles += @{
+      Component = $ytComp.name
+      Version   = $ytComp.version
+      License   = $ytComp.license
+      Name      = [string]$f.name
+      Sha256    = ([string]$f.sha256).ToLowerInvariant()
     }
   }
-} else {
-  foreach ($comp in $manifest.components) {
-    foreach ($f in $comp.files) {
-      $pinnedFiles += @{
-        Component = $comp.name
-        Version   = $comp.version
-        License   = $comp.license
-        Name      = [string]$f.name
-        Sha256    = ([string]$f.sha256).ToLowerInvariant()
-      }
+}
+foreach ($comp in $manifest.components) {
+  if ($hasFfmpegProfile -and ([string]$comp.id -match '^ffmpeg-')) { continue }
+  if ($hasYtDlpProfile -and ([string]$comp.id -eq 'yt-dlp')) { continue }
+  foreach ($f in $comp.files) {
+    $pinnedFiles += @{
+      Component = $comp.name
+      Version   = $comp.version
+      License   = $comp.license
+      Name      = [string]$f.name
+      Sha256    = ([string]$f.sha256).ToLowerInvariant()
     }
   }
 }

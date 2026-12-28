@@ -1,8 +1,9 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "releaseVersion": "1.0.0-rc.2",
   "defaultFfmpegProfile": "custom-minimal",
-  "description": "Pinned SHA-256 provenance manifest for JettKit Windows x64 bundled sidecars (0 binaries committed in Git). Default profile uses JettKit Custom Minimal FFmpeg (GPLv3 COMPLIANT_COMPLETE); legacy BtbN profile is retained for explicit rollback.",
+  "defaultYtDlpProfile": "custom-minimal",
+  "description": "Pinned SHA-256 provenance manifest for JettKit Windows x64 bundled sidecars (0 binaries committed in Git). Default profiles use JettKit Custom Minimal FFmpeg (GPLv3 COMPLIANT_COMPLETE) and JettKit Custom Minimal yt-dlp (Python 3.13.17, OpenSSL 3.5.9, no mutagen/curl_cffi, byte-for-byte reproducible); legacy BtbN and upstream yt-dlp profiles are retained for explicit rollback.",
   "ffmpegProfiles": {
     "custom-minimal": {
       "id": "ffmpeg-custom-minimal-gpl-shared",
@@ -144,6 +145,60 @@
       ]
     }
   },
+  "ytDlpProfiles": {
+    "custom-minimal": {
+      "id": "yt-dlp-custom-minimal",
+      "name": "yt-dlp (JettKit Custom Minimal win64 — Python 3.13.17, OpenSSL 3.5.9, no mutagen/curl_cffi)",
+      "upstream": "https://github.com/jettt017/jettKit",
+      "ytdlpSource": "https://github.com/yt-dlp/yt-dlp/archive/86991dfea6bcfd83eb25c29579026f60460aed13.tar.gz",
+      "version": "2026.12.12",
+      "ytdlpCommit": "86991dfea6bcfd83eb25c29579026f60460aed13",
+      "pythonVersion": "3.13.17",
+      "opensslVersion": "OpenSSL 3.5.9 29 Sep 2026",
+      "pyinstallerVersion": "6.22.3",
+      "upxEnabled": false,
+      "license": "Composite (Unlicense yt-dlp + Apache-2.0 OpenSSL 3.x/requests + MIT urllib3/brotli/charset-normalizer/libffi + BSD-2/3-Clause pycryptodomex/idna + MPL-2.0 certifi + PSF-2.0 CPython + GPL-2.0-or-later WITH Bootloader-exception PyInstaller)",
+      "complianceStatus": "TECHNICALLY_VERIFIED_CUSTOM_MINIMAL",
+      "reproducibility": "BYTE_FOR_BYTE_REPRODUCIBLE",
+      "buildWorkflow": ".github/workflows/build-minimal-ytdlp.yml",
+      "githubRepo": "jettt017/jettKit",
+      "githubRunId": "52242861600",
+      "githubSha": "e187ac778d3687047376a7fb722d9f754cc16aaa",
+      "binaryArtifactName": "jettkit-ytdlp-minimal-win64",
+      "binaryArtifactId": "18029500636",
+      "binaryZipName": "JettKit-ytdlp-Minimal-win64.zip",
+      "binaryZipSizeBytes": 19190455,
+      "binaryZipSha256": "fa5c42cba093ffa5ce1ab5a2f1fc08637bf8f20265872e6b2fde4472af50fff6",
+      "sourceArchiveArtifactName": "jettkit-ytdlp-minimal-source-archive",
+      "sourceArchiveArtifactId": "18027883683",
+      "sourceArchiveName": "JettKit-ytdlp-Minimal-Source-Archive.tar.gz",
+      "sourceArchiveSizeBytes": 47252901,
+      "sourceArchiveSha256": "5b0a48f1364e29ddedbdb35c2cd9fce10df8646eb8a2021f6f6fd3ba2f7cdb89",
+      "files": [
+        {
+          "name": "yt-dlp.exe",
+          "sizeBytes": 19437990,
+          "sha256": "bf35c22ae2e9c926f4923b90631a52c4a5801c3724ae5949ae36ad477227c2dd"
+        }
+      ]
+    },
+    "upstream": {
+      "id": "yt-dlp-upstream",
+      "name": "yt-dlp (Upstream Prebuilt Windows x64 — Legacy Rollback)",
+      "upstream": "https://github.com/yt-dlp/yt-dlp",
+      "version": "2026.08.19",
+      "license": "Composite (Unlicense + PyInstaller bundled libs: GPL-2.0+ mutagen, PSF-2.0, OpenSSL 1.1.1t EOL)",
+      "complianceStatus": "PARTIAL_UPSTREAM_BINARY_PROVENANCE",
+      "downloadUrl": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/yt-dlp.exe",
+      "files": [
+        {
+          "name": "yt-dlp.exe",
+          "sizeBytes": 17840399,
+          "sha256": "66674953fe251b89f4d08c5f0e35e0728679bd67ab3d7d05c0562af101dd3e7a"
+        }
+      ]
+    }
+  },
   "components": [
     {
       "id": "ffmpeg-custom-minimal-gpl-shared",
@@ -221,14 +276,14 @@
     },
     {
       "id": "yt-dlp",
-      "name": "yt-dlp (Windows x64)",
-      "upstream": "https://github.com/yt-dlp/yt-dlp",
-      "version": "2026.08.19",
-      "license": "Composite (Unlicense + PyInstaller bundled libs: GPL-2.0+ mutagen, PSF-2.0, OpenSSL)",
+      "name": "yt-dlp (JettKit Custom Minimal win64)",
+      "upstream": "https://github.com/jettt017/jettKit",
+      "version": "2026.12.12",
+      "license": "Composite (Unlicense yt-dlp + Apache-2.0 OpenSSL 3.x/requests + MIT urllib3/brotli/charset-normalizer/libffi + BSD-2/3-Clause pycryptodomex/idna + MPL-2.0 certifi + PSF-2.0 CPython + GPL-2.0-or-later WITH Bootloader-exception PyInstaller)",
       "files": [
         {
           "name": "yt-dlp.exe",
-          "sha256": "66674953fe251b89f4d08c5f0e35e0728679bd67ab3d7d05c0562af101dd3e7a"
+          "sha256": "bf35c22ae2e9c926f4923b90631a52c4a5801c3724ae5949ae36ad477227c2dd"
         }
       ]
     }

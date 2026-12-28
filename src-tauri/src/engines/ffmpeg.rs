@@ -434,10 +434,10 @@ pub fn discover_ffmpeg_report_with_roots(
         ));
     }
 
-    // (c) System PATH as development fallback only
+    // (c) System PATH as development fallback only (strictly absolute directories — never CWD)
     if let Some(path_var) = path_env {
         for dir in std::env::split_paths(path_var) {
-            if !dir.as_os_str().is_empty() {
+            if dir.is_absolute() {
                 candidate_dirs.push((dir, FfmpegBinarySource::SystemPath));
             }
         }

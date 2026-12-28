@@ -11,6 +11,8 @@
 param(
   [ValidateSet('custom-minimal', 'btbn')]
   [string]$FfmpegProfile = 'custom-minimal',
+  [ValidateSet('custom-minimal', 'upstream')]
+  [string]$YtDlpProfile = 'custom-minimal',
   [switch]$SkipAppBuild,
   [switch]$SkipRustBuild,
   [switch]$UiOnly
@@ -210,9 +212,9 @@ if ($makensisPath) {
   }
 
   # 5a. Provenance & Pinned SHA-256 Gate for all bundled sidecars (fails on mismatch/missing)
-  Write-Host "`nMenjalankan Provenance & SHA-256 Sidecar Gate (FFmpeg profile: $FfmpegProfile)..."
+  Write-Host "`nMenjalankan Provenance & SHA-256 Sidecar Gate (FFmpeg: $FfmpegProfile | yt-dlp: $YtDlpProfile)..."
   $securityVerifyScript = Join-Path $PSScriptRoot 'security-verify.ps1'
-  & powershell -ExecutionPolicy Bypass -File $securityVerifyScript -SidecarDir $sidecarDir -FfmpegProfile $FfmpegProfile -RequireSidecars -SkipNpmAudit -SkipCargoAudit -SkipDefender
+  & powershell -ExecutionPolicy Bypass -File $securityVerifyScript -SidecarDir $sidecarDir -FfmpegProfile $FfmpegProfile -YtDlpProfile $YtDlpProfile -RequireSidecars -SkipNpmAudit -SkipCargoAudit -SkipDefender
   if ($LASTEXITCODE -ne 0) { throw "Sidecar provenance & SHA-256 verification gate GAGAL." }
 
   # 5b. Optional Authenticode signing of jettkit.exe prior to NSIS packaging (safe no-op if unsigned)
@@ -240,6 +242,11 @@ if ($makensisPath) {
     }
     Write-Host "  [OK] Staged yt-dlp internal THIRD_PARTY_LICENSES.txt ($((Get-Item $ytdlpTplOut).Length) B)"
   }
+  $ytDlpNoticeLine = if ($YtDlpProfile -eq 'custom-minimal') {
+    "yt-dlp         : custom-minimal 2026.12.12 (JettKit CI Run 52242861600, Python 3.13.17 + OpenSSL 3.5.9 Apache-2.0, no mutagen/curl_cffi, byte-for-byte reproducible; see yt-dlp-THIRD_PARTY_LICENSES.txt, NOTICE, and THIRD_PARTY_LICENSES.md)"
+  } else {
+    "yt-dlp         : upstream 2026.08.19 legacy rollback PyInstaller composite executable (see yt-dlp-THIRD_PARTY_LICENSES.txt, NOTICE, and THIRD_PARTY_LICENSES.md)"
+  }
   $profileSummary = if ($FfmpegProfile -eq 'custom-minimal') {
 @"
 JettKit Bundled Sidecar Profile Notice
@@ -251,8 +258,7 @@ MinGW Runtime  : libgcc_s_seh-1.dll & libstdc++-6.dll (GPL-3.0-or-later WITH GCC
                  libwinpthread-1.dll (MIT AND BSD-3-Clause-Clear)
 FFmpeg CS Gate : COMPLIANT_COMPLETE (13/13 pinned codec/header sources from build Run 52218307406)
 PDFium         : chromium/8230 (Apache-2.0 AND BSD-3-Clause)
-yt-dlp         : 2026.08.19 PyInstaller composite executable (see yt-dlp-THIRD_PARTY_LICENSES.txt,
-                 NOTICE, and THIRD_PARTY_LICENSES.md)
+$ytDlpNoticeLine
 "@
   } else {
 @"
@@ -263,8 +269,7 @@ FFmpeg Profile : btbn (Legacy Rollback — BtbN win64-gpl-shared N-130772-g8f210
 FFmpeg License : GNU GPL v3.0 (GPL-3.0-only)
 FFmpeg CS Gate : BLOCKED_FOR_PUBLIC_GPLV3_DISTRIBUTION (Internal rollback only; ~70 static libs)
 PDFium         : chromium/8230 (Apache-2.0 AND BSD-3-Clause)
-yt-dlp         : 2026.08.19 PyInstaller composite executable (see yt-dlp-THIRD_PARTY_LICENSES.txt,
-                 NOTICE, and THIRD_PARTY_LICENSES.md)
+$ytDlpNoticeLine
 "@
   }
   [System.IO.File]::WriteAllText((Join-Path $stagedLicensesDir 'BUNDLED_PROFILE_NOTICE.txt'), $profileSummary, [System.Text.UTF8Encoding]::new($false))
@@ -319,7 +324,7 @@ yt-dlp         : 2026.08.19 PyInstaller composite executable (see yt-dlp-THIRD_P
 
   # 5d. Microsoft Defender scan gate on final installer (fails on any detected threat)
   Write-Host "`nMenjalankan Microsoft Defender scan pada $installerFileName..."
-  & powershell -ExecutionPolicy Bypass -File $securityVerifyScript -SidecarDir $sidecarDir -FfmpegProfile $FfmpegProfile -ScanTargets @($installerExe) -SkipNpmAudit -SkipCargoAudit
+  & powershell -ExecutionPolicy Bypass -File $securityVerifyScript -SidecarDir $sidecarDir -FfmpegProfile $FfmpegProfile -YtDlpProfile $YtDlpProfile -ScanTargets @($installerExe) -SkipNpmAudit -SkipCargoAudit
   if ($LASTEXITCODE -ne 0) { throw "Microsoft Defender scan gate GAGAL untuk $installerFileName." }
 
   $hash = Get-FileSha256Hex $installerExe

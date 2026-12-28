@@ -316,6 +316,7 @@ fn probe_yt_dlp_version(path: &Path) -> Option<String> {
             }
             Ok(None) => {
                 if start.elapsed() >= timeout {
+                    terminate_process_tree(child.id());
                     let _ = child.kill();
                     let _ = child.wait();
                     return None;
@@ -323,6 +324,7 @@ fn probe_yt_dlp_version(path: &Path) -> Option<String> {
                 std::thread::sleep(Duration::from_millis(25));
             }
             Err(_) => {
+                terminate_process_tree(child.id());
                 let _ = child.kill();
                 let _ = child.wait();
                 return None;
@@ -331,45 +333,93 @@ fn probe_yt_dlp_version(path: &Path) -> Option<String> {
     }
 }
 
-fn find_in_path_env() -> Option<PathBuf> {
-    let path_var = std::env::var_os("PATH")?;
+fn to_clean_absolute_path(path: &Path) -> PathBuf {
+    let abs = if let Ok(canon) = fs::canonicalize(path) {
+        canon
+    } else {
+        path.to_path_buf()
+    };
+    #[cfg(target_os = "windows")]
+    {
+        let s = abs.to_string_lossy();
+        if let Some(stripped) = s.strip_prefix(r"\\?\") {
+            return PathBuf::from(stripped);
+        }
+    }
+    abs
+}
+
+fn find_in_path_env_with(path_var: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
+    let path_var = path_var?;
     #[cfg(target_os = "windows")]
     let candidates = ["yt-dlp.exe"];
     #[cfg(not(target_os = "windows"))]
     let candidates = ["yt-dlp"];
 
-    for dir in std::env::split_paths(&path_var) {
+    for dir in std::env::split_paths(path_var) {
+        // Security hardening: NEVER search relative directories (e.g. "." or empty PATH entries)
+        // to prevent CWD binary hijacking on Windows.
+        if !dir.is_absolute() {
+            continue;
+        }
         for name in candidates {
             let candidate = dir.join(name);
             if is_valid_yt_dlp_file(&candidate) {
-                return Some(candidate);
+                return Some(to_clean_absolute_path(&candidate));
             }
         }
     }
     None
 }
 
-fn find_in_local_bin_dir() -> Option<PathBuf> {
-    let exe_path = std::env::current_exe().ok()?;
-    let exe_dir = exe_path.parent()?;
-    #[cfg(target_os = "windows")]
-    let candidates = [exe_dir.join("bin").join("yt-dlp.exe"), exe_dir.join("yt-dlp.exe")];
-    #[cfg(not(target_os = "windows"))]
-    let candidates = [exe_dir.join("bin").join("yt-dlp"), exe_dir.join("yt-dlp")];
-
-    candidates.into_iter().find(|p| is_valid_yt_dlp_file(p))
+fn find_in_path_env() -> Option<PathBuf> {
+    let path_var = std::env::var_os("PATH");
+    find_in_path_env_with(path_var.as_deref())
 }
 
-/// Resolves `yt-dlp` using explicit override (for tests) or the standard local priority:
-/// 1. `YT_DLP_PATH` env var
-/// 2. `<exe_dir>/bin/yt-dlp.exe` (or `<exe_dir>/yt-dlp.exe`)
-/// 3. Validated `PATH` lookup
-pub fn resolve_yt_dlp_binary_with_override(override_path: Option<&Path>) -> Option<YtDlpBinary> {
+fn find_in_local_bin_dir_with(exe_dir: Option<&Path>) -> Option<PathBuf> {
+    let exe_dir = exe_dir?;
+    if !exe_dir.is_absolute() {
+        return None;
+    }
+    #[cfg(target_os = "windows")]
+    let candidates = [
+        exe_dir.join("bin").join("yt-dlp.exe"),
+        exe_dir.join("yt-dlp.exe"),
+        exe_dir.join("resources").join("sidecars").join("yt-dlp.exe"),
+    ];
+    #[cfg(not(target_os = "windows"))]
+    let candidates = [
+        exe_dir.join("bin").join("yt-dlp"),
+        exe_dir.join("yt-dlp"),
+        exe_dir.join("resources").join("sidecars").join("yt-dlp"),
+    ];
+
+    candidates
+        .into_iter()
+        .find(|p| is_valid_yt_dlp_file(p))
+        .map(|p| to_clean_absolute_path(&p))
+}
+
+fn find_in_local_bin_dir() -> Option<PathBuf> {
+    let exe_path = std::env::current_exe().ok()?;
+    find_in_local_bin_dir_with(exe_path.parent())
+}
+
+/// Testable resolver with explicit roots enforcing bundled-first priority and strict
+/// CWD-hijack prevention (relative `YT_DLP_PATH` and relative `PATH` entries are ignored).
+pub fn resolve_yt_dlp_binary_with_roots(
+    override_path: Option<&Path>,
+    yt_dlp_env: Option<&str>,
+    exe_dir: Option<&Path>,
+    path_env: Option<&std::ffi::OsStr>,
+) -> Option<YtDlpBinary> {
     if let Some(path) = override_path {
         if is_valid_yt_dlp_file(path) {
-            let version = probe_yt_dlp_version(path)?;
+            let abs = to_clean_absolute_path(path);
+            let version = probe_yt_dlp_version(&abs)?;
             return Some(YtDlpBinary {
-                path: path.to_path_buf(),
+                path: abs,
                 version: Some(version),
                 source: "override".to_string(),
             });
@@ -377,14 +427,16 @@ pub fn resolve_yt_dlp_binary_with_override(override_path: Option<&Path>) -> Opti
         return None;
     }
 
-    if let Ok(env_val) = std::env::var("YT_DLP_PATH") {
+    if let Some(env_val) = yt_dlp_env {
         let trimmed = env_val.trim();
         if !trimmed.is_empty() {
             let candidate = PathBuf::from(trimmed);
-            if is_valid_yt_dlp_file(&candidate) {
-                if let Some(version) = probe_yt_dlp_version(&candidate) {
+            // Security hardening: reject relative YT_DLP_PATH values to prevent CWD hijacking.
+            if candidate.is_absolute() && is_valid_yt_dlp_file(&candidate) {
+                let abs = to_clean_absolute_path(&candidate);
+                if let Some(version) = probe_yt_dlp_version(&abs) {
                     return Some(YtDlpBinary {
-                        path: candidate,
+                        path: abs,
                         version: Some(version),
                         source: "YT_DLP_PATH".to_string(),
                     });
@@ -393,7 +445,7 @@ pub fn resolve_yt_dlp_binary_with_override(override_path: Option<&Path>) -> Opti
         }
     }
 
-    if let Some(local_bin) = find_in_local_bin_dir() {
+    if let Some(local_bin) = find_in_local_bin_dir_with(exe_dir) {
         if let Some(version) = probe_yt_dlp_version(&local_bin) {
             return Some(YtDlpBinary {
                 path: local_bin,
@@ -403,7 +455,7 @@ pub fn resolve_yt_dlp_binary_with_override(override_path: Option<&Path>) -> Opti
         }
     }
 
-    if let Some(path_bin) = find_in_path_env() {
+    if let Some(path_bin) = find_in_path_env_with(path_env) {
         if let Some(version) = probe_yt_dlp_version(&path_bin) {
             return Some(YtDlpBinary {
                 path: path_bin,
@@ -414,6 +466,24 @@ pub fn resolve_yt_dlp_binary_with_override(override_path: Option<&Path>) -> Opti
     }
 
     None
+}
+
+/// Resolves `yt-dlp` using explicit override (for tests) or the standard local priority:
+/// 1. `YT_DLP_PATH` env var (absolute paths only)
+/// 2. `<exe_dir>/bin/yt-dlp.exe` (bundled-first)
+/// 3. Validated `PATH` lookup (absolute directories only; never CWD)
+pub fn resolve_yt_dlp_binary_with_override(override_path: Option<&Path>) -> Option<YtDlpBinary> {
+    let env_val = std::env::var("YT_DLP_PATH").ok();
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()));
+    let path_env = std::env::var_os("PATH");
+    resolve_yt_dlp_binary_with_roots(
+        override_path,
+        env_val.as_deref(),
+        exe_dir.as_deref(),
+        path_env.as_deref(),
+    )
 }
 
 /// Lazy-initialized singleton lookup for local `yt-dlp`.
@@ -428,8 +498,8 @@ fn find_first_yt_dlp_candidate() -> Option<(PathBuf, &'static str)> {
         let trimmed = env_val.trim();
         if !trimmed.is_empty() {
             let candidate = PathBuf::from(trimmed);
-            if is_valid_yt_dlp_file(&candidate) {
-                return Some((candidate, "YT_DLP_PATH"));
+            if candidate.is_absolute() && is_valid_yt_dlp_file(&candidate) {
+                return Some((to_clean_absolute_path(&candidate), "YT_DLP_PATH"));
             }
         }
     }
@@ -841,6 +911,77 @@ pub fn classify_yt_dlp_stderr(stderr: &str) -> DownloaderError {
     ))
 }
 
+/// Sanitizes a `yt-dlp` stderr snippet so sensitive headers (`Authorization`, `Cookie`,
+/// `Set-Cookie`, `Proxy-Authorization`), URL userinfo (`user:pass@`), and sensitive query
+/// parameters are never leaked to UI errors or logs.
+pub fn sanitize_stderr_snippet(raw: &str) -> String {
+    let mut sanitized = raw.replace(['\r', '\n'], " ");
+
+    // Redact sensitive HTTP header values if echoed in stderr
+    for header in [
+        "authorization:",
+        "proxy-authorization:",
+        "set-cookie:",
+        "cookie:",
+    ] {
+        let lower = sanitized.to_ascii_lowercase();
+        if let Some(idx) = lower.find(header) {
+            let prefix_end = idx + header.len();
+            sanitized.truncate(prefix_end);
+            sanitized.push_str(" [redacted]");
+        }
+    }
+
+    // Redact URL userinfo (scheme://user:pass@host) and sensitive query strings in embedded URLs
+    let tokens: Vec<String> = sanitized
+        .split_whitespace()
+        .map(|tok| {
+            let trimmed_tok = tok.trim_matches(|c| matches!(c, '\'' | '"' | '(' | ')' | '[' | ']' | '<' | '>' | ',' | ';'));
+            let lower_tok = trimmed_tok.to_ascii_lowercase();
+            if lower_tok.starts_with("http://") || lower_tok.starts_with("https://") {
+                let mut url_clean = trimmed_tok.to_string();
+                if let Some(scheme_pos) = url_clean.find("://") {
+                    let after_scheme = scheme_pos + 3;
+                    let path_start = url_clean[after_scheme..]
+                        .find('/')
+                        .map(|p| after_scheme + p)
+                        .unwrap_or(url_clean.len());
+                    if let Some(at_rel) = url_clean[after_scheme..path_start].rfind('@') {
+                        let at_abs = after_scheme + at_rel;
+                        url_clean = format!(
+                            "{}[redacted]@{}",
+                            &url_clean[..after_scheme],
+                            &url_clean[at_abs + 1..]
+                        );
+                    }
+                }
+                if let Some(q_idx) = url_clean.find('?') {
+                    let query = &url_clean[q_idx + 1..];
+                    let has_sensitive = query.split('&').any(|pair| {
+                        let key = pair.split('=').next().unwrap_or("");
+                        is_sensitive_query_key(key)
+                    });
+                    if has_sensitive {
+                        url_clean.truncate(q_idx);
+                        url_clean.push_str("?[redacted]");
+                    }
+                }
+                tok.replace(trimmed_tok, &url_clean)
+            } else {
+                tok.to_string()
+            }
+        })
+        .collect();
+    sanitized = tokens.join(" ");
+
+    if sanitized.chars().count() > 240 {
+        let truncated: String = sanitized.chars().take(240).collect();
+        format!("{}...", truncated.trim_end())
+    } else {
+        sanitized
+    }
+}
+
 fn summarize_yt_dlp_stderr(stderr: &str) -> String {
     let preferred = stderr
         .lines()
@@ -857,21 +998,7 @@ fn summarize_yt_dlp_stderr(stderr: &str) -> String {
         })
         .unwrap_or("Unknown yt-dlp error");
 
-    let mut sanitized = preferred.to_string();
-    // Redact any accidental query-string secrets if a URL appears in stderr
-    if let Some(q_idx) = sanitized.find('?') {
-        let lower = sanitized.to_ascii_lowercase();
-        if lower.contains("token=") || lower.contains("cookie") || lower.contains("sig=") {
-            sanitized.truncate(q_idx);
-            sanitized.push_str("?[redacted]");
-        }
-    }
-    if sanitized.chars().count() > 240 {
-        let truncated: String = sanitized.chars().take(240).collect();
-        format!("{}...", truncated.trim_end())
-    } else {
-        sanitized
-    }
+    sanitize_stderr_snippet(preferred)
 }
 
 #[derive(Debug, Deserialize)]
@@ -1890,8 +2017,13 @@ pub fn temp_download_dir(output_dir: &Path, job_id: &str) -> PathBuf {
 }
 
 fn cleanup_temp_dir(dir: &Path) {
-    if dir.exists() {
-        let _ = fs::remove_dir_all(dir);
+    if let Ok(meta) = fs::symlink_metadata(dir) {
+        // Security hardening: never recursively follow symlinks/junctions when cleaning temp dirs.
+        if meta.file_type().is_symlink() {
+            let _ = fs::remove_dir(dir).or_else(|_| fs::remove_file(dir));
+        } else {
+            let _ = fs::remove_dir_all(dir);
+        }
     }
 }
 
@@ -2178,7 +2310,12 @@ where
     let expected_meta = build_resume_metadata(job_id, validated, options, &output_dir);
     let mut resumed_from_partial = false;
 
-    if temp_dir.exists() {
+    if let Ok(meta) = fs::symlink_metadata(&temp_dir) {
+        if meta.file_type().is_symlink() {
+            return Err(DownloaderError::InvalidOutputPath(
+                "Temporary download directory cannot be a symbolic link or junction.".to_string(),
+            ));
+        }
         let can_resume = read_resume_metadata(&temp_dir)
             .map(|existing| {
                 resume_metadata_matches(&existing, &expected_meta, DEFAULT_PARTIAL_TTL_SECS)

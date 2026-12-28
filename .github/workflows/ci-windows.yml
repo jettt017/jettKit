@@ -160,12 +160,12 @@ jobs:
         shell: pwsh
         run: powershell -ExecutionPolicy Bypass -File scripts/build-hybrid-installer.ps1 -UiOnly
 
-      - name: Download, stage & strictly verify pinned sidecars (SHA-256, custom-minimal FFmpeg)
+      - name: Download, stage & strictly verify pinned sidecars (SHA-256, custom-minimal FFmpeg + custom-minimal yt-dlp)
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: powershell -ExecutionPolicy Bypass -File scripts/fetch-sidecars.ps1 -FfmpegProfile custom-minimal
+        run: powershell -ExecutionPolicy Bypass -File scripts/fetch-sidecars.ps1 -FfmpegProfile custom-minimal -YtDlpProfile custom-minimal
 
       - name: Run cargo clippy --all-targets (src-tauri)
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets
@@ -245,12 +245,12 @@ jobs:
             Write-Host "[OK] Found makensis at $($makensis.Source)"
           }
 
-      - name: Download, stage & strictly verify pinned sidecars (SHA-256, custom-minimal FFmpeg)
+      - name: Download, stage & strictly verify pinned sidecars (SHA-256, custom-minimal FFmpeg + custom-minimal yt-dlp)
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: powershell -ExecutionPolicy Bypass -File scripts/fetch-sidecars.ps1 -FfmpegProfile custom-minimal
+        run: powershell -ExecutionPolicy Bypass -File scripts/fetch-sidecars.ps1 -FfmpegProfile custom-minimal -YtDlpProfile custom-minimal
 
       - name: Build Tauri release binary (--features custom-protocol)
         run: cargo build --manifest-path src-tauri/Cargo.toml --release --features custom-protocol
@@ -259,7 +259,7 @@ jobs:
         if: github.event_name == 'pull_request'
         shell: pwsh
         run: |
-          powershell -ExecutionPolicy Bypass -File scripts/build-hybrid-installer.ps1 -SkipAppBuild
+          powershell -ExecutionPolicy Bypass -File scripts/build-hybrid-installer.ps1 -FfmpegProfile custom-minimal -YtDlpProfile custom-minimal -SkipAppBuild
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build Hybrid NSIS Installer (Trusted Main/Dispatch)
@@ -271,7 +271,7 @@ jobs:
           JETTKIT_SIGN_PFX_PASSWORD: ${{ secrets.JETTKIT_SIGN_PFX_PASSWORD }}
           JETTKIT_TIMESTAMP_URL: ${{ vars.JETTKIT_TIMESTAMP_URL }}
         run: |
-          powershell -ExecutionPolicy Bypass -File scripts/build-hybrid-installer.ps1 -SkipAppBuild
+          powershell -ExecutionPolicy Bypass -File scripts/build-hybrid-installer.ps1 -FfmpegProfile custom-minimal -YtDlpProfile custom-minimal -SkipAppBuild
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Optional SignPath Foundation Signing (Trusted Main/Dispatch Only, Safe No-Op Without Secrets)
@@ -300,10 +300,12 @@ jobs:
           $appExePath = "src-tauri\target\release\jettkit.exe"
           $ffmpegPath = "src-tauri\resources\sidecars\ffmpeg.exe"
           $ffprobePath = "src-tauri\resources\sidecars\ffprobe.exe"
+          $ytdlpPath = "src-tauri\resources\sidecars\yt-dlp.exe"
           powershell -ExecutionPolicy Bypass -File scripts/security-verify.ps1 `
             -SidecarDir src-tauri\resources\sidecars `
             -FfmpegProfile custom-minimal `
-            -ScanTargets @($appExePath, $ffmpegPath, $ffprobePath, $installerPath) `
+            -YtDlpProfile custom-minimal `
+            -ScanTargets @($appExePath, $ffmpegPath, $ffprobePath, $ytdlpPath, $installerPath) `
             -RequireSidecars `
             -RequireDefender `
             -SkipNpmAudit `

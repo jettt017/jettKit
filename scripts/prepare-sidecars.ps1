@@ -9,6 +9,12 @@
 .PARAMETER FfmpegProfile
   Profil FFmpeg yang digunakan: 'custom-minimal' (default, GPLv3 COMPLIANT_COMPLETE) atau 'btbn' (rollback legacy).
 
+.PARAMETER YtDlpProfile
+  Profil yt-dlp yang digunakan: 'custom-minimal' (default, Python 3.13.17 + OpenSSL 3.5.9, tanpa mutagen/curl_cffi) atau 'upstream' (rollback legacy 2026.08.19).
+
+.PARAMETER YtDlpZipPath
+  Opsional. Path ke arsip JettKit-ytdlp-Minimal-win64.zip. Akan diverifikasi SHA-256 terhadap scripts/sidecar-manifest.json (jika profil custom-minimal) sebelum diekstrak.
+
 .PARAMETER FfmpegDir
   Opsional. Direktori sumber FFmpeg/FFprobe (mendukung build shared-DLL *.dll atau static).
   Jika kosong, otomatis mendeteksi dari FfmpegZipPath, cache lokal, atau PATH sistem.
@@ -32,10 +38,13 @@ param(
   [string]$StagingDir = (Join-Path $PSScriptRoot '..\src-tauri\resources\sidecars'),
   [ValidateSet('custom-minimal', 'btbn')]
   [string]$FfmpegProfile = 'custom-minimal',
+  [ValidateSet('custom-minimal', 'upstream')]
+  [string]$YtDlpProfile = 'custom-minimal',
   [string]$FfmpegDir = '',
   [string]$FfmpegZipPath = '',
   [string]$PdfiumPath = '',
   [string]$YtDlpPath = '',
+  [string]$YtDlpZipPath = '',
   [switch]$ValidateOnly
 )
 
@@ -70,12 +79,13 @@ function Resolve-BinaryPath([string]$explicit, [string]$envVar, [string]$cmdName
   return $null
 }
 
-Write-Host "=== JettKit Sidecar Preparation & Codec Validation (Profile: $FfmpegProfile) ==="
+Write-Host "=== JettKit Sidecar Preparation & Codec Validation (FFmpeg: $FfmpegProfile | yt-dlp: $YtDlpProfile) ==="
 
 $manifestPath = Join-Path $PSScriptRoot 'sidecar-manifest.json'
 $manifest = if (Test-Path $manifestPath) { Get-Content -Path $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json } else { $null }
 
 $tempExtractDir = $null
+$tempYtDlpExtractDir = $null
 try {
   # 0. Jika -FfmpegZipPath diberikan (atau tersedia di env), verifikasi SHA-256 & ekstrak ke temp
   if (-not $FfmpegDir -and -not $FfmpegZipPath -and $env:JETTKIT_FFMPEG_ZIP_PATH -and (Test-Path $env:JETTKIT_FFMPEG_ZIP_PATH)) {
@@ -100,6 +110,30 @@ try {
     $foundExe = Get-ChildItem -Path $tempExtractDir -Filter 'ffmpeg.exe' -Recurse | Select-Object -First 1
     if (-not $foundExe) { throw "ffmpeg.exe tidak ditemukan di dalam $FfmpegZipPath" }
     $FfmpegDir = $foundExe.DirectoryName
+  }
+
+  # 0b. Jika -YtDlpZipPath diberikan (atau tersedia di env), verifikasi SHA-256 & ekstrak yt-dlp.exe ke temp
+  if (-not $YtDlpPath -and -not $YtDlpZipPath -and $env:JETTKIT_YTDLP_ZIP_PATH -and (Test-Path $env:JETTKIT_YTDLP_ZIP_PATH)) {
+    $YtDlpZipPath = $env:JETTKIT_YTDLP_ZIP_PATH
+  }
+  if (-not $YtDlpPath -and $YtDlpZipPath) {
+    if (-not (Test-Path $YtDlpZipPath)) { throw "YtDlpZipPath tidak ditemukan: $YtDlpZipPath" }
+    if ($YtDlpProfile -eq 'custom-minimal' -and $manifest -and $manifest.ytDlpProfiles.'custom-minimal'.binaryZipSha256) {
+      $expectedYtZipSha = ([string]$manifest.ytDlpProfiles.'custom-minimal'.binaryZipSha256).ToLowerInvariant()
+      $actualYtZipSha = Get-Sha256Hex $YtDlpZipPath
+      if ($actualYtZipSha -ne $expectedYtZipSha) {
+        throw "SHA-256 MISMATCH pada $YtDlpZipPath`: expected $expectedYtZipSha, got $actualYtZipSha"
+      }
+      Write-Host "  [OK] yt-dlp Zip SHA-256 verified: $actualYtZipSha" -ForegroundColor Green
+    }
+    $tempBase = if ($env:TEMP -and (Test-Path $env:TEMP)) { $env:TEMP } else { [System.IO.Path]::GetTempPath() }
+    $tempYtDlpExtractDir = Join-Path $tempBase ("jettkit-ytdlp-stage-" + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $tempYtDlpExtractDir -Force | Out-Null
+    & tar.exe -xf $YtDlpZipPath -C $tempYtDlpExtractDir
+    if ($LASTEXITCODE -ne 0) { throw "Gagal mengekstrak $YtDlpZipPath (tar exit=$LASTEXITCODE)" }
+    $foundYtExe = Get-ChildItem -Path $tempYtDlpExtractDir -Filter 'yt-dlp.exe' -Recurse | Select-Object -First 1
+    if (-not $foundYtExe) { throw "yt-dlp.exe tidak ditemukan di dalam $YtDlpZipPath" }
+    $YtDlpPath = $foundYtExe.FullName
   }
 
   # 1. Resolusi binary sumber
@@ -130,7 +164,8 @@ try {
   $ytDlpBytes = (Get-Item $ytDlpExe).Length
   $grandTotalBytes = $ffmpegTotalBytes + $pdfiumBytes + $ytDlpBytes
 
-  Write-Host ("Profile : {0}" -f $FfmpegProfile)
+  Write-Host ("FFmpeg Profile : {0}" -f $FfmpegProfile)
+  Write-Host ("yt-dlp Profile : {0}" -f $YtDlpProfile)
   Write-Host ("FFmpeg  : {0} ({1:N2} MiB)" -f $ffmpegExe, ($ffmpegBytes / 1MB))
   Write-Host ("FFprobe : {0} ({1:N2} MiB)" -f $ffprobeExe, ($ffprobeBytes / 1MB))
   Write-Host ("Build   : {0} (shared/runtime DLLs: {1}, total FFmpeg+FFprobe: {2:N2} MiB)" -f ($(if ($isSharedBuild) { 'Shared-DLL (Optimal)' } else { 'Static (Besar - perlu shared-DLL untuk rilis)' }), $sharedDlls.Count, ($ffmpegTotalBytes / 1MB)))
@@ -227,13 +262,18 @@ try {
   $checksumPath = Join-Path $StagingDir 'SHA256SUMS.txt'
   $checksumLines | Set-Content -Path $checksumPath -Encoding ASCII
 
-  # 5. Verifikasi eksekusi terisolasi (tanpa PATH global) untuk memastikan seluruh shared + MinGW DLL lengkap
-  Write-Host "`nMemverifikasi eksekusi terisolasi ffmpeg.exe & ffprobe.exe dari $StagingDir (PATH kosong)..."
-  foreach ($binName in @('ffmpeg.exe', 'ffprobe.exe')) {
+  # 5. Verifikasi eksekusi terisolasi (tanpa PATH global) untuk memastikan seluruh shared + MinGW DLL & yt-dlp mandiri
+  Write-Host "`nMemverifikasi eksekusi terisolasi ffmpeg.exe, ffprobe.exe & yt-dlp.exe dari $StagingDir (PATH kosong)..."
+  foreach ($binSpec in @(
+    @{ Name = 'ffmpeg.exe'; Args = '-version' },
+    @{ Name = 'ffprobe.exe'; Args = '-version' },
+    @{ Name = 'yt-dlp.exe'; Args = '--ignore-config --version' }
+  )) {
+    $binName = $binSpec.Name
     $binPath = Join-Path $StagingDir $binName
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $binPath
-    $psi.Arguments = '-version'
+    $psi.Arguments = $binSpec.Args
     $psi.WorkingDirectory = $StagingDir
     $psi.UseShellExecute = $false
     $psi.RedirectStandardOutput = $true
@@ -243,10 +283,10 @@ try {
     $proc = [System.Diagnostics.Process]::Start($psi)
     $stdout = $proc.StandardOutput.ReadToEnd()
     $stderr = $proc.StandardError.ReadToEnd()
-    $proc.WaitForExit(15000) | Out-Null
+    $proc.WaitForExit(20000) | Out-Null
     if (-not $proc.HasExited) {
       $proc.Kill()
-      throw "Verifikasi terisolasi $binName timeout (>15s)."
+      throw "Verifikasi terisolasi $binName timeout (>20s)."
     }
     if ($proc.ExitCode -ne 0) {
       throw "Verifikasi terisolasi $binName gagal (exit code $($proc.ExitCode), kemungkinan shared/runtime DLL kurang): $stderr"
@@ -255,9 +295,12 @@ try {
     Write-Host "  [OK] $binName (isolated): $firstLine"
   }
 
-  Write-Host "`n[OK] Staging selesai di $StagingDir ($($stagedFiles.Count) file, profile=$FfmpegProfile) + SHA256SUMS.txt dibuat."
+  Write-Host "`n[OK] Staging selesai di $StagingDir ($($stagedFiles.Count) file, ffmpeg=$FfmpegProfile, ytdlp=$YtDlpProfile) + SHA256SUMS.txt dibuat."
 } finally {
   if ($tempExtractDir -and (Test-Path $tempExtractDir)) {
     Remove-Item -Path $tempExtractDir -Recurse -Force -ErrorAction SilentlyContinue
+  }
+  if ($tempYtDlpExtractDir -and (Test-Path $tempYtDlpExtractDir)) {
+    Remove-Item -Path $tempYtDlpExtractDir -Recurse -Force -ErrorAction SilentlyContinue
   }
 }
