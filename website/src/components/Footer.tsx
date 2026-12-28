@@ -1,75 +1,65 @@
-import { useRef } from 'react';
+import { useState } from 'react';
 import { RELEASE_METADATA } from '../data/release';
-import { useSectionReveal } from '../motion';
-import { isReducedMotion } from '../motion/config';
+import { REPO_URL } from '../data/repository';
+import { FooterWaves } from './FooterWaves';
+import { usePrefersReducedMotion } from '../hooks/useMotion';
+import './footer.css';
 
-const REPO_URL = 'https://github.com/jettt017/jettKit';
+const files = REPO_URL + '/blob/main/';
 
-interface FooterProps {
-  onOpenRelease: () => void;
-}
-
-export function Footer({ onOpenRelease }: FooterProps) {
-  const footerRef = useRef<HTMLElement>(null);
-
-  useSectionReveal(footerRef, { start: 'top 95%' });
-
-  const handleBackToTop = () => {
-    window.scrollTo({
-      top: 0,
-      behavior: isReducedMotion() ? 'auto' : 'smooth',
-    });
-  };
+export function Footer({ onOpenRelease }: { onOpenRelease: () => void }) {
+  const reduced = usePrefersReducedMotion();
+  const [paused, setPaused] = useState(false);
 
   return (
-    <footer ref={footerRef} className="site-footer">
-      <div className="footer-brand-group" data-reveal-item="">
-        <img
-          src="assets/webp/prism.webp"
-          alt=""
-          width={48}
-          height={48}
-          loading="lazy"
-          decoding="async"
-          className="footer-prism"
-        />
-        <div>
-          <a className="brand" href="#top">
-            JettKit
-          </a>
-          <small className="footer-credit">
-            Designed by Gani Abi Saputra Van Sigu &middot; MIT License
-          </small>
+    <footer className="site-footer">
+      <FooterWaves paused={paused || reduced} />
+      <div className="footer-inner">
+        <div className="footer-cols">
+          <div>
+            <a href="#top" className="brand">
+              <img width={30} height={34} src="assets/brand/jettkit.svg" alt="" />
+              JettKit
+            </a>
+            <p>Free, open-source tools for media and PDFs. Built for Windows, with your files kept local.</p>
+          </div>
+          <div>
+            <h3>Product</h3>
+            <a href={RELEASE_METADATA.downloadUrl} download={RELEASE_METADATA.installerFileName}>Download</a>
+            <a href="#tools">Tools</a>
+            <a href={files + 'CHANGELOG.md'}>Changelog</a>
+            <a href="#faq">FAQ</a>
+          </div>
+          <div>
+            <h3>Community</h3>
+            <a href={REPO_URL} target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+            <a href={REPO_URL + '/issues'}>Report an issue</a>
+            <a href={files + 'CONTRIBUTING.md'}>Contributing</a>
+            <a href={REPO_URL + '/releases'}>Releases</a>
+          </div>
+          <div>
+            <h3>Resources</h3>
+            <a href="#privacy">Privacy</a>
+            <a href="#security">Security</a>
+            <button onClick={onOpenRelease}>Verify download</button>
+            <a href={files + 'LICENSE'}>License</a>
+          </div>
         </div>
-      </div>
-
-      <div className="footer-links" data-reveal-item="">
-        <a
-          href={REPO_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-arrow-link"
-        >
-          GitHub <span className="arrow-glyph" aria-hidden="true">↗</span>
-        </a>
-        <a
-          href={RELEASE_METADATA.releasePageUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-arrow-link"
-        >
-          Releases <span className="arrow-glyph" aria-hidden="true">↗</span>
-        </a>
-        <button type="button" className="release" onClick={onOpenRelease}>
-          Release info
-        </button>
-        <button
-          type="button"
-          className="back-to-top-btn"
-          onClick={handleBackToTop}
-        >
-          Back to top <span className="arrow-up" aria-hidden="true">↑</span>
-        </button>
+        <div className="footer-bar">
+          <span>© {new Date().getFullYear()} Gani Abi Saputra Van Sigu</span>
+          <span>Made in Indonesia ♡</span>
+          {!reduced && <button aria-label={paused ? 'Play animation' : 'Pause animation'}
+            onClick={() => setPaused(!paused)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d={paused ? 'M8 5L19 12L8 19Z' : 'M7 5h3v14H7zM14 5h3v14h-3z'} />
+            </svg>
+          </button>}
+          <a href="#top" aria-label="Back to top">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <path d="M12 20V4m-7 7 7-7 7 7"/>
+            </svg>
+          </a>
+        </div>
       </div>
     </footer>
   );
