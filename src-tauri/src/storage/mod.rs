@@ -481,6 +481,29 @@ impl Storage {
         Ok(items)
     }
 
+    pub fn get_history_output_paths(&self, ids: &[String]) -> Result<Vec<String>, StorageError> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let conn = self.conn.lock().map_err(|_| StorageError::LockPoisoned)?;
+        let mut paths = Vec::new();
+        for id in ids {
+            if let Some(p) = conn
+                .query_row(
+                    "SELECT output_path FROM outputs WHERE id = ?1",
+                    params![id],
+                    |row| row.get::<_, String>(0),
+                )
+                .optional()?
+            {
+                if !p.trim().is_empty() {
+                    paths.push(p);
+                }
+            }
+        }
+        Ok(paths)
+    }
+
     pub fn delete_history_item(&self, history_id: &str) -> Result<(), StorageError> {
         let conn = self.conn.lock().map_err(|_| StorageError::LockPoisoned)?;
         conn.execute(

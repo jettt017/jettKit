@@ -6,22 +6,26 @@ import {
   FileText,
   Film,
   FolderOpen,
+  HardDrive,
   Image as ImageIcon,
   Layers,
   Link2,
   Rocket,
   RotateCcw,
+  Trash2,
   Wind,
 } from "lucide-react";
 import { getVersion } from "@tauri-apps/api/app";
 import packageJson from "../../../package.json";
 import heroFolder from "../../assets/illustrations/hero-folder.webp";
 import { GlassSelect } from "../../components/GlassSelect";
-import { getJettKitService } from "../../services";
+import { formatBytes, getJettKitService } from "../../services";
+import { thumbnailService } from "../../services/thumbnailService";
 import type {
   AppSettings,
   EngineCapability,
   ThemeMode,
+  ThumbnailCacheStats,
   TransparencyMode,
 } from "../../services/types";
 
@@ -205,6 +209,8 @@ export function SettingsView({
   const [appVersion, setAppVersion] = useState<string>(packageJson.version);
   const [folderHint, setFolderHint] = useState<string | null>(null);
   const [folderError, setFolderError] = useState<string | null>(null);
+  const [cacheStats, setCacheStats] = useState<ThumbnailCacheStats | null>(null);
+  const [clearingCache, setClearingCache] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -221,11 +227,34 @@ export function SettingsView({
         .catch(() => {
           // Fallback to packageJson.version
         });
+      void thumbnailService.getCacheStats().then((stats) => {
+        if (active && stats) setCacheStats(stats);
+      });
     }
     return () => {
       active = false;
     };
   }, [isDemoMode]);
+
+  const handleClearPreviewCache = async () => {
+    if (isDemoMode) {
+      onShowNotice("Preview cache is only used in the native desktop app.");
+      return;
+    }
+    setClearingCache(true);
+    try {
+      const updated = await thumbnailService.clearCache();
+      if (updated) {
+        setCacheStats(updated);
+      }
+      onShowNotice("Preview cache cleared. Your media files were not affected.");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      onShowNotice(`Failed to clear preview cache: ${msg}`);
+    } finally {
+      setClearingCache(false);
+    }
+  };
 
   const handleThemeKeyDown = (
     e: React.KeyboardEvent<HTMLButtonElement>,
@@ -577,6 +606,38 @@ export function SettingsView({
                 ]}
               />
             </div>
+          </div>
+
+          {/* Preview cache */}
+          <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-center gap-3.5">
+              <HardDrive
+                className="h-5 w-5 shrink-0 text-[var(--text-secondary)]"
+                aria-hidden="true"
+              />
+              <div className="min-w-0">
+                <p className="text-[15px] font-semibold text-[var(--text-primary)]">
+                  Preview cache
+                </p>
+                <p className="text-[13px] text-[var(--text-secondary)]">
+                  {isDemoMode
+                    ? "Local thumbnail cache is active in the Windows desktop app."
+                    : cacheStats
+                      ? `${formatBytes(cacheStats.diskBytes)} used across ${cacheStats.diskEntries} cached ${cacheStats.diskEntries === 1 ? "preview" : "previews"} (limit ${formatBytes(cacheStats.maxDiskBytes)}).`
+                      : "Stores local media thumbnails for faster browsing. Never deletes original files."}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={clearingCache || isDemoMode}
+              onClick={() => void handleClearPreviewCache()}
+              className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-[14px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Trash2 className="h-4 w-4 text-[var(--text-secondary)]" aria-hidden="true" />
+              <span>{clearingCache ? "Clearing..." : "Clear preview cache"}</span>
+            </button>
           </div>
         </div>
       </section>

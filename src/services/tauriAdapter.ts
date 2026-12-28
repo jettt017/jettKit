@@ -5,6 +5,7 @@ import { demoAdapter } from "./demoAdapter";
 import type {
   AppSettings,
   AudioJobOptions,
+  DownloadAnalysisProgressEvent,
   DownloadAnalysisResult,
   DownloadJobOptions,
   EngineCapability,
@@ -18,6 +19,9 @@ import type {
   JobProgressEvent,
   PdfJobOptions,
   PdfThumbnailResponse,
+  ThumbnailCacheStats,
+  ThumbnailRequest,
+  ThumbnailResult,
   VideoJobOptions,
   VideoMergeCompatibility,
 } from "./types";
@@ -295,8 +299,47 @@ export const tauriAdapter: JettKitService = {
     });
   },
 
-  async analyzeDownloadUrl(url: string): Promise<DownloadAnalysisResult> {
-    return invoke<DownloadAnalysisResult>("analyze_download_url", { url });
+  async analyzeDownloadUrl(
+    url: string,
+    _scenario?: "ok" | "invalid" | "offline" | "private" | "restricted",
+    requestId?: string
+  ): Promise<DownloadAnalysisResult> {
+    return invoke<DownloadAnalysisResult>("analyze_download_url", {
+      url,
+      requestId: requestId ?? null,
+    });
+  },
+
+  async cancelDownloadAnalysis(requestId: string): Promise<boolean> {
+    return invoke<boolean>("cancel_download_analysis", { requestId });
+  },
+
+  async subscribeDownloadAnalysisProgress(
+    onProgress: (event: DownloadAnalysisProgressEvent) => void
+  ): Promise<() => void> {
+    const unlisten = await listen<DownloadAnalysisProgressEvent>(
+      "download_analysis_progress",
+      (event) => onProgress(event.payload)
+    );
+    return () => {
+      unlisten();
+    };
+  },
+
+  async getMediaThumbnail(request: ThumbnailRequest): Promise<ThumbnailResult> {
+    return invoke<ThumbnailResult>("get_media_thumbnail", { request });
+  },
+
+  async cancelThumbnailRequest(requestId: string): Promise<boolean> {
+    return invoke<boolean>("cancel_thumbnail_request", { requestId });
+  },
+
+  async getThumbnailCacheStats(): Promise<ThumbnailCacheStats> {
+    return invoke<ThumbnailCacheStats>("get_thumbnail_cache_stats");
+  },
+
+  async clearThumbnailCache(): Promise<ThumbnailCacheStats> {
+    return invoke<ThumbnailCacheStats>("clear_thumbnail_cache");
   },
 
   async enqueueDownloadJob(options: DownloadJobOptions): Promise<JobItem> {

@@ -209,13 +209,22 @@ export interface JobItem {
     | "pdfium_unavailable"
     | "invalid_url"
     | "unsupported_platform"
+    | "unsupported_media_type"
     | "network_error"
     | "access_restricted"
+    | "login_required"
+    | "private_content"
+    | "media_unavailable"
+    | "metadata_unavailable"
+    | "rate_limited"
+    | "extractor_error"
     | "engine_unavailable"
     | "timeout"
     | "parse_error"
     | "validation_failed"
     | "process_error"
+    | "insufficient_storage"
+    | "cancelled"
     | "unknown";
   isDemo: boolean;
 }
@@ -268,11 +277,50 @@ export interface DownloadFormatOption {
   requiresFfmpegMerge: boolean;
 }
 
+export type ThumbnailKind = "auto" | "video" | "image" | "audio" | "pdf" | "download";
+
+export interface ThumbnailRequest {
+  sourcePath: string;
+  kind?: ThumbnailKind;
+  maxWidth?: number;
+  maxHeight?: number;
+  requestId?: string;
+}
+
+export interface ThumbnailResult {
+  status: "ready" | "fallback";
+  cacheKey: string;
+  resolvedKind: string;
+  thumbnailPath?: string;
+  width?: number;
+  height?: number;
+  sizeBytes?: number;
+  mimeType?: string;
+  cacheHit: boolean;
+  fallbackReason?: string;
+}
+
+export interface ThumbnailCacheStats {
+  cacheDir: string;
+  diskBytes: number;
+  diskEntries: number;
+  memoryEntries: number;
+  maxDiskBytes: number;
+}
+
+export interface DownloadAnalysisProgressEvent {
+  requestId: string;
+  stage: "validating" | "retrieving" | "checking_formats" | "finalizing" | string;
+  label: string;
+}
+
 export interface DownloadAnalysisResult {
   title: string;
   uploader?: string;
   durationSec?: number;
   thumbnailUrl?: string;
+  thumbnailPath?: string;
+  defaultFilename?: string;
   platform: "youtube" | "tiktok" | "instagram";
   extractor?: string;
   sanitizedUrl: string;
@@ -364,8 +412,17 @@ export interface JettKitService {
   enqueuePdfJob?(sourcePath: string, options: PdfJobOptions): Promise<JobItem>;
   analyzeDownloadUrl?(
     url: string,
-    scenario?: "ok" | "invalid" | "offline" | "private" | "restricted"
+    scenario?: "ok" | "invalid" | "offline" | "private" | "restricted",
+    requestId?: string
   ): Promise<DownloadAnalysisResult>;
+  cancelDownloadAnalysis?(requestId: string): Promise<boolean>;
+  subscribeDownloadAnalysisProgress?(
+    onProgress: (event: DownloadAnalysisProgressEvent) => void
+  ): Promise<() => void>;
+  getMediaThumbnail?(request: ThumbnailRequest): Promise<ThumbnailResult>;
+  cancelThumbnailRequest?(requestId: string): Promise<boolean>;
+  getThumbnailCacheStats?(): Promise<ThumbnailCacheStats>;
+  clearThumbnailCache?(): Promise<ThumbnailCacheStats>;
   enqueueDownloadJob?(options: DownloadJobOptions): Promise<JobItem>;
   renderPdfThumbnail?(
     path: string,
