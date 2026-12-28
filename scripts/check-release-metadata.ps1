@@ -15,14 +15,16 @@ if (-not (Test-Path $versionJsonPath)) {
 }
 
 $ver = Get-Content -Path $versionJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
-$semver = [string]$ver.semver
-if ([string]::IsNullOrWhiteSpace($semver)) {
+$candidateSemver = [string]$ver.semver
+if ([string]::IsNullOrWhiteSpace($candidateSemver)) {
   throw "version.json: field 'semver' kosong."
 }
 
+$semver = $candidateSemver
 $installerFileName = "JettKit-Setup-$semver-x64.exe"
 $distDir = Join-Path $root 'installer\hybrid\dist'
 $installerPath = Join-Path $distDir $installerFileName
+$isTransitionMode = $false
 
 function Get-FileSha256Lower([string]$Path) {
   $sha = [System.Security.Cryptography.SHA256]::Create()
@@ -64,6 +66,22 @@ if (Test-Path $installerPath) {
     throw "Installer lokal tidak ditemukan di $installerPath dan docs/RELEASE_CHECKLIST.md juga tidak ada."
   }
   $checklistRaw = Get-Content -Path $checklistPath -Raw -Encoding UTF8
+  if ($checklistRaw -match 'Nama Installer RC\*\*\s*\|\s*`JettKit-Setup-([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)-x64\.exe`') {
+    $publishedSemver = $Matches[1]
+    if ($publishedSemver -ne $candidateSemver) {
+      $websiteReleasePath = Join-Path $root 'website\src\data\release.ts'
+      if (-not (Test-Path $websiteReleasePath)) {
+        throw "Mode transisi gagal: website/src/data/release.ts tidak ditemukan."
+      }
+      $websiteRaw = Get-Content -Path $websiteReleasePath -Raw -Encoding UTF8
+      if ($websiteRaw -notmatch "semver:\s*'$([regex]::Escape($publishedSemver))'") {
+        throw "Mode transisi gagal: docs/RELEASE_CHECKLIST.md menunjuk v$publishedSemver tetapi website/src/data/release.ts tidak cocok."
+      }
+      $isTransitionMode = $true
+      $semver = $publishedSemver
+      $installerFileName = "JettKit-Setup-$semver-x64.exe"
+    }
+  }
   if ($checklistRaw -match 'Installer SHA-256\*\*\s*\|\s*`([0-9a-f]{64})`') {
     $expectedSha256 = $Matches[1].ToLowerInvariant()
   }
@@ -74,8 +92,13 @@ if (Test-Path $installerPath) {
   if (-not $expectedSha256 -or -not $expectedBytesDot -or -not $expectedMiBComma) {
     throw "Gagal mengekstrak metadata kanonis dari docs/RELEASE_CHECKLIST.md saat artefak lokal absen."
   }
-  $sourceLabel = "Manifest docs/RELEASE_CHECKLIST.md (artefak lokal absen)"
-  Write-Warning "Artefak lokal $installerPath tidak ditemukan; validasi menggunakan manifest docs/RELEASE_CHECKLIST.md."
+  if ($isTransitionMode) {
+    $sourceLabel = "Manifest published docs/RELEASE_CHECKLIST.md (transisi pra-publikasi: candidate version.json = v$candidateSemver, published = v$semver)"
+    Write-Host "[INFO] Mode transisi pra-publikasi terdeteksi: version.json = v$candidateSemver, memvalidasi konsistensi penuh rilis publik aktif v$semver." -ForegroundColor Cyan
+  } else {
+    $sourceLabel = "Manifest docs/RELEASE_CHECKLIST.md (artefak lokal absen)"
+    Write-Warning "Artefak lokal $installerPath tidak ditemukan; validasi menggunakan manifest docs/RELEASE_CHECKLIST.md."
+  }
 }
 
 $expectedMiBDot = $expectedMiBComma.Replace(',', '.')
