@@ -1,0 +1,241 @@
+name: Build Custom Minimal FFmpeg (Windows x64 GPLv3)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-ffmpeg-windows-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-minimal-ffmpeg-win64:
+    name: Build Minimal FFmpeg x64 + Smoke Test + GPLv3 Corresponding Source
+    runs-on: windows-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup MSYS2 (MINGW64 toolchain)
+        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-meson
+            mingw-w64-x86_64-nasm
+            mingw-w64-x86_64-yasm
+            mingw-w64-x86_64-pkgconf
+            mingw-w64-x86_64-python
+            mingw-w64-x86_64-binutils
+            make
+            diffutils
+            patch
+            tar
+            xz
+            gzip
+            curl
+
+      - name: Build FFmpeg & 12 pinned external components (MSYS2 MINGW64)
+        shell: msys2 {0}
+        env:
+          WORK_DIR: /c/ffbuild
+          OUT_DIR: /c/ffbuild/out
+        run: |
+          bash scripts/ffmpeg-build/build-minimal-ffmpeg.sh
+
+      - name: Run isolated-PATH FFmpeg & FFprobe smoke tests
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File scripts/ffmpeg-build/smoke-test-ffmpeg.ps1 -BinDir 'C:\ffbuild\out\bin'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package Binary Bundle (JettKit-FFmpeg-Minimal-win64-gpl.zip + manifest + .sha256)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $outRoot = 'C:\ffbuild\out'
+          $binDir = Join-Path $outRoot 'bin'
+          $metaDir = Join-Path $outRoot 'metadata'
+          $licDir = Join-Path $outRoot 'licenses'
+          $artifactDir = 'C:\ffbuild\artifacts\binary'
+          $stageDir = 'C:\ffbuild\stage-binary'
+
+          New-Item -ItemType Directory -Path $artifactDir -Force | Out-Null
+          if (Test-Path $stageDir) { Remove-Item -Path $stageDir -Recurse -Force }
+          New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
+
+          function Get-Sha256Hex([string]$p) {
+            $sha = [System.Security.Cryptography.SHA256]::Create()
+            try {
+              $fs = [System.IO.File]::OpenRead($p)
+              try { return ([System.BitConverter]::ToString($sha.ComputeHash($fs)) -replace '-', '').ToLowerInvariant() }
+              finally { $fs.Dispose() }
+            } finally { $sha.Dispose() }
+          }
+
+          Copy-Item -Path $binDir -Destination (Join-Path $stageDir 'bin') -Recurse -Force
+          Copy-Item -Path $metaDir -Destination (Join-Path $stageDir 'metadata') -Recurse -Force
+          Copy-Item -Path $licDir -Destination (Join-Path $stageDir 'licenses') -Recurse -Force
+
+          $sourcesManifest = Get-Content 'scripts/ffmpeg-build-sources.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+          $binFiles = Get-ChildItem -Path $binDir -File | Sort-Object Name
+          $fileEntries = @()
+          $totalBytes = [int64]0
+          $shaLines = @()
+          foreach ($f in $binFiles) {
+            $h = Get-Sha256Hex $f.FullName
+            $totalBytes += $f.Length
+            $shaLines += "$h  $($f.Name)"
+            $fileEntries += [ordered]@{
+              name = $f.Name
+              sizeBytes = $f.Length
+              sizeMiB = [math]::Round($f.Length / 1MB, 2)
+              sha256 = $h
+            }
+          }
+
+          $shaSumsPath = Join-Path $stageDir 'metadata\SHA256SUMS.txt'
+          [System.IO.File]::WriteAllText($shaSumsPath, ($shaLines -join "`n") + "`n", [System.Text.UTF8Encoding]::new($false))
+
+          $ffmpegVersionLine = (Get-Content (Join-Path $metaDir 'ffmpeg-version.txt') -TotalCount 1).Trim()
+          $buildconfText = (Get-Content (Join-Path $metaDir 'ffmpeg-buildconf.txt') -Raw -Encoding UTF8).Trim()
+
+          $binaryManifest = [ordered]@{
+            schemaVersion = 1
+            profile = $sourcesManifest.profile
+            ffmpegVersion = $sourcesManifest.ffmpegVersion
+            ffmpegVersionBanner = $ffmpegVersionLine
+            license = 'GPL-3.0-only'
+            nonfreeEnabled = ($buildconfText -match '--enable-nonfree')
+            generatedAtUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+            githubRunId = $env:GITHUB_RUN_ID
+            githubSha = $env:GITHUB_SHA
+            totalUncompressedBytes = $totalBytes
+            totalUncompressedMiB = [math]::Round($totalBytes / 1MB, 2)
+            fileCount = $fileEntries.Count
+            files = $fileEntries
+          }
+
+          $manifestJsonPath = Join-Path $artifactDir 'binary-manifest.json'
+          $binaryManifest | ConvertTo-Json -Depth 10 | Set-Content -Path $manifestJsonPath -Encoding UTF8
+          Copy-Item -Path $manifestJsonPath -Destination (Join-Path $stageDir 'binary-manifest.json') -Force
+
+          $zipName = 'JettKit-FFmpeg-Minimal-win64-gpl.zip'
+          $zipPath = Join-Path $artifactDir $zipName
+          if (Test-Path $zipPath) { Remove-Item -Path $zipPath -Force }
+          Compress-Archive -Path (Join-Path $stageDir '*') -DestinationPath $zipPath -CompressionLevel Optimal
+
+          $zipSha = Get-Sha256Hex $zipPath
+          $zipSize = (Get-Item $zipPath).Length
+          "$zipSha  $zipName" | Set-Content -Path "$zipPath.sha256" -Encoding ASCII
+
+          Write-Host "=== Binary Bundle Summary ==="
+          Write-Host ("Zip Archive : {0} ({1:N2} MiB)" -f $zipName, ($zipSize / 1MB))
+          Write-Host ("Zip SHA-256 : {0}" -f $zipSha)
+          Write-Host ("Uncompressed: {0:N2} MiB ({1} files)" -f ($totalBytes / 1MB), $fileEntries.Count)
+          foreach ($fe in $fileEntries) {
+            Write-Host ("  - {0,-24} {1,8:N2} MiB  {2}" -f $fe.name, $fe.sizeMiB, $fe.sha256)
+          }
+
+          $summary = @(
+            "## Custom Minimal FFmpeg Windows x64 Build Summary",
+            "",
+            "- **FFmpeg Version:** ``$($sourcesManifest.ffmpegVersion)`` (``$ffmpegVersionLine``)",
+            "- **Binary Bundle:** ``$zipName`` ($([math]::Round($zipSize / 1MB, 2)) MiB) | SHA-256: ``$zipSha``",
+            "- **Uncompressed Binary Total:** $([math]::Round($totalBytes / 1MB, 2)) MiB ($($fileEntries.Count) files vs BtbN 193.35 MiB)",
+            "",
+            "| File | Size (MiB) | SHA-256 |",
+            "| --- | ---: | --- |"
+          )
+          foreach ($fe in $fileEntries) {
+            $summary += "| ``$($fe.name)`` | $($fe.sizeMiB) | ``$($fe.sha256)`` |"
+          }
+          $summary | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+
+      - name: Upload Minimal FFmpeg Binary Bundle Artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: jettkit-ffmpeg-minimal-win64-gpl
+          path: |
+            C:/ffbuild/artifacts/binary/JettKit-FFmpeg-Minimal-win64-gpl.zip
+            C:/ffbuild/artifacts/binary/JettKit-FFmpeg-Minimal-win64-gpl.zip.sha256
+            C:/ffbuild/artifacts/binary/binary-manifest.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Build GPLv3 Corresponding Source Archive (minimal)
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File scripts/prepare-corresponding-source.ps1 `
+            -Mode minimal `
+            -OutputDir 'C:\ffbuild\artifacts\corresponding-source' `
+            -SidecarDir 'C:\ffbuild\out\bin' `
+            -SourcesCacheDir 'C:\ffbuild\sources' `
+            -LicensesDir 'C:\ffbuild\out\licenses' `
+            -MetadataDir 'C:\ffbuild\out\metadata'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run Fail-Closed GPLv3 Corresponding Source Release Gate
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File scripts/verify-corresponding-source.ps1 `
+            -Mode minimal `
+            -OutputDir 'C:\ffbuild\artifacts\corresponding-source' `
+            -SidecarDir 'C:\ffbuild\out\bin' `
+            -RequireArchive `
+            -FailOnBlockedCompliance
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run Corresponding Source Gate Unit/Validation Tests
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File scripts/test-corresponding-source-gate.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Log Corresponding Source Summary
+        shell: pwsh
+        run: |
+          $csDir = 'C:\ffbuild\artifacts\corresponding-source'
+          $manifest = Get-Content (Join-Path $csDir 'source-manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+          $archiveName = $manifest.outputArchive.fileName
+          $archiveSha = $manifest.outputArchive.sha256
+          $archiveMiB = [math]::Round($manifest.outputArchive.sizeBytes / 1MB, 2)
+          Write-Host "=== Corresponding Source Summary ==="
+          Write-Host "Archive          : $archiveName ($archiveMiB MiB)"
+          Write-Host "SHA-256          : $archiveSha"
+          Write-Host "Compliance Status: $($manifest.complianceStatus)"
+          Write-Host "Included Sources : $($manifest.includedSources.Count)"
+
+          $summary = @(
+            "",
+            "## GPLv3 Corresponding Source Bundle",
+            "",
+            "- **Archive:** ``$archiveName`` ($archiveMiB MiB)",
+            "- **SHA-256:** ``$archiveSha``",
+            "- **Compliance Gate Status:** ``$($manifest.complianceStatus)``",
+            "- **Included Pinned Sources:** $($manifest.includedSources.Count) (FFmpeg + 12 external components)"
+          )
+          $summary | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+
+      - name: Upload GPLv3 Corresponding Source Artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: jettkit-ffmpeg-corresponding-source-minimal
+          path: |
+            C:/ffbuild/artifacts/corresponding-source/JettKit-FFmpeg-Corresponding-Source-minimal.tar.gz
+            C:/ffbuild/artifacts/corresponding-source/JettKit-FFmpeg-Corresponding-Source-minimal.tar.gz.sha256
+            C:/ffbuild/artifacts/corresponding-source/source-manifest.json
+          if-no-files-found: error
+          retention-days: 14
