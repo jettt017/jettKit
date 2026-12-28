@@ -4,6 +4,8 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { TOOLS_DEMO } from '../../data/content';
+import { usePrefersReducedMotion } from '../../hooks/useMotion';
 import { shouldEnable3D } from '../../motion/config';
 import type { OpalModelId, OpalSceneController } from './opalScene';
 
@@ -20,6 +22,7 @@ export interface GlassObject3DProps {
   interactive?: boolean;
   ariaLabel?: string;
   ariaExpanded?: boolean;
+  onSelectTool?: (index: number) => void;
   onToggle?: () => void;
   /** WebP poster shown ONLY until the first WebGL frame is rendered (or when fallback is active) */
   children: ReactNode;
@@ -35,6 +38,7 @@ export function GlassObject3D({
   ariaLabel,
   ariaExpanded,
   onToggle,
+  onSelectTool,
   children,
 }: GlassObject3DProps) {
   const hostRef = useRef<HTMLElement | null>(null);
@@ -43,9 +47,13 @@ export function GlassObject3D({
   const [ready3D, setReady3D] = useState(false);
   const [flatFallback, setFlatFallback] = useState(() => !shouldEnable3D());
 
+  const reduced = usePrefersReducedMotion();
+  const latestOpen = useRef(isOpen);
+  latestOpen.current = isOpen;
+
   // Lazy-load Three.js & GLB when approaching the viewport (or immediately for Hero)
   useEffect(() => {
-    if (flatFallback) return;
+    if (flatFallback || reduced) return;
     const host = hostRef.current;
     const canvasMount = canvasSlotRef.current;
     if (!host || !canvasMount) {
@@ -63,7 +71,7 @@ export function GlassObject3D({
           host,
           canvasMount,
           modelId: model,
-          initialOpen: isOpen,
+          initialOpen: latestOpen.current,
           initialUnlocked: isUnlocked,
           onReady: () => {
             if (!cancelled) setReady3D(true);
@@ -80,6 +88,7 @@ export function GlassObject3D({
           return;
         }
         controllerRef.current = controller;
+        controller.setOpen(latestOpen.current);
       } catch {
         if (!cancelled) {
           setReady3D(false);
@@ -119,7 +128,7 @@ export function GlassObject3D({
     };
     // Mount once per model/fallback mode; dynamic state syncs via effects below
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [model, flatFallback]);
+  }, [model, flatFallback, reduced]);
 
   useEffect(() => {
     controllerRef.current?.setOpen(isOpen);
@@ -157,24 +166,6 @@ export function GlassObject3D({
     </>
   );
 
-  if (interactive) {
-    return (
-      <button
-        ref={(el) => {
-          hostRef.current = el;
-        }}
-        type="button"
-        className={stateClasses}
-        data-3d-ready={ready3D ? 'true' : 'false'}
-        aria-label={ariaLabel}
-        aria-expanded={ariaExpanded}
-        onClick={onToggle}
-      >
-        {content}
-      </button>
-    );
-  }
-
   return (
     <div
       ref={(el) => {
@@ -184,6 +175,15 @@ export function GlassObject3D({
       data-3d-ready={ready3D ? 'true' : 'false'}
     >
       {content}
+      {interactive && <>
+        <button className="folder-body" type="button" aria-label={ariaLabel}
+          aria-expanded={ariaExpanded} onClick={onToggle} />
+        {TOOLS_DEMO.map((tool, index) => (
+          <button key={tool.id} type="button" className="folder-tool"
+            hidden={!isOpen} data-tool={tool.id} aria-label={tool.name}
+            onClick={() => onSelectTool?.(index)} />
+        ))}
+      </>}
     </div>
   );
 }

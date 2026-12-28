@@ -276,13 +276,40 @@ header {
   border-radius: 24px;
 }
 
-button.glass-3d-host {
-  cursor: pointer;
+.folder-body, .folder-tool {
+  position: absolute;
+  border-radius: 22%;
 }
-
-button.glass-3d-host:focus-visible {
-  outline: 2px solid #634be4;
-  outline-offset: 6px;
+.folder-body { inset: 47% 14% 9% 10%; }
+.is-closed .folder-body { inset: 28% 13%; }
+.folder-tool { transform: translate(-50%, -50%); width: 24%; height: 21%; }
+.folder-tool[data-tool="video"] { left: 28%; top: 32%; }
+.folder-tool[data-tool="image"] { left: 70%; top: 31%; width: 27%; }
+.folder-tool[data-tool="pdf"] { left: 48%; top: 24%; width: 17%; height: 24%; }
+.folder-tool[data-tool="audio"] { left: 40%; top: 40%; width: 20%; height: 16%; z-index: 2; }
+.folder-tool[data-tool="downloader"] { left: 82%; top: 52%; width: 17%; height: 18%; }
+.folder-tool::after {
+  content: attr(aria-label);
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translate(-50%, 0);
+  opacity: 0;
+  transition: opacity .18s, transform .18s;
+  color: white;
+  background: #18181b;
+  font-size: 13px;
+  padding: 8px 13px;
+  border-radius: 32px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.folder-tool:is(:hover,:focus-visible)::after { opacity: 1; transform: translate(-50%, -6px); }
+.hint-copy { display: block; animation: backdropFadeIn .36s ease; }
+.touch-hint { display: none; }
+@media (pointer: coarse) {
+  .mouse-hint { display: none; }
+  .touch-hint { display: inline; }
 }
 
 .glass-3d-canvas-slot {
@@ -325,9 +352,7 @@ button.glass-3d-host:focus-visible {
   transition: transform 0.36s var(--ease-out-expo);
 }
 
-.glass-3d-folder.is-flat-mode:hover .glass-folder-poster {
-  transform: translateY(-4px) scale(1.015);
-}
+
 
 .hero-art-hint {
   position: relative;

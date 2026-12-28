@@ -43,7 +43,7 @@ export default function App() {
       <div ref={progressRef} className="progressLine" aria-hidden="true" />
       <header id="top">
         <Navbar />
-        <Hero onOpenRelease={openVerifier} />
+        <Hero onOpenRelease={openVerifier} onSelectTool={setActiveToolIndex} />
       </header>
       <main>
         <ToolsDemo

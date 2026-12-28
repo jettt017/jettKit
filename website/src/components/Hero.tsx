@@ -8,10 +8,11 @@ import { useSectionReveal } from '../motion';
 const FeatureTour = lazy(() => import('./FeatureTour'));
 
 interface HeroProps {
+  onSelectTool: (index: number) => void;
   onOpenRelease: () => void;
 }
 
-export function Hero({ onOpenRelease }: HeroProps) {
+export function Hero({ onOpenRelease, onSelectTool }: HeroProps) {
   const sectionRef = useRef<HTMLElement>(null);
   const [tour, setTour] = useState(false);
   const [folderOpen, setFolderOpen] = useState(true);
@@ -72,6 +73,12 @@ export function Hero({ onOpenRelease }: HeroProps) {
         <span className="hero-art-backdrop" aria-hidden="true" />
         <GlassObject3D
           model="folder"
+          onSelectTool={(index) => {
+            onSelectTool(index);
+            const tools = document.getElementById('tools');
+            tools?.querySelectorAll('button')[index]?.focus({ preventScroll: true });
+            tools?.scrollIntoView({ block: 'start' });
+          }}
           interactive
           isOpen={folderOpen}
           ariaExpanded={folderOpen}
@@ -89,9 +96,12 @@ export function Hero({ onOpenRelease }: HeroProps) {
           />
         </GlassObject3D>
         <span className="hero-art-hint" aria-live="polite">
+          <span key={String(folderOpen)} className="hint-copy">
           {folderOpen
-            ? 'Click the folder to close it'
+            ? <><span className="mouse-hint">Choose a tool or click the folder to close it</span>
+                <span className="touch-hint">Tap a tool to explore</span></>
             : 'Click the folder to open it'}
+          </span>
         </span>
       </div>
       {tour && <Suspense fallback={null}><FeatureTour onClose={() => setTour(false)} /></Suspense>}
