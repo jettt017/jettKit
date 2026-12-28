@@ -50,6 +50,25 @@ jobs:
       - name: Verify Single Source of Truth version consistency
         run: npm run check:version
 
+      - name: Run Automated Release Compliance Gate (internal-rc) & Fail-Closed Unit Tests
+        shell: pwsh
+        run: |
+          Write-Host "=== Release Compliance Gate (internal-rc) ==="
+          powershell -ExecutionPolicy Bypass -File scripts/check-release-compliance.ps1 -Target internal-rc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          Write-Host "`n=== Corresponding Source Gate Unit Tests ==="
+          powershell -ExecutionPolicy Bypass -File scripts/test-corresponding-source-gate.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          Write-Host "`n=== yt-dlp Compliance Gate Unit Tests ==="
+          powershell -ExecutionPolicy Bypass -File scripts/test-ytdlp-compliance-gate.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          Write-Host "`n=== Release Compliance Gate Unit Tests (proves public-release fail-closed) ==="
+          powershell -ExecutionPolicy Bypass -File scripts/test-release-compliance-gate.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Typecheck & production build (root)
         run: |
           npm run typecheck
