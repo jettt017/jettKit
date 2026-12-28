@@ -300,3 +300,75 @@ fn pdf_and_downloader_user_facing_errors_are_consistent_english() {
         }
     }
 }
+
+#[test]
+fn yt_dlp_capability_cache_deduplicates_concurrent_probes_and_respects_ttl() {
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use jettkit_lib::engines::downloader::{YtDlpBinary, YtDlpCapabilityCache};
+
+    let cache = Arc::new(YtDlpCapabilityCache::new(
+        Duration::from_secs(60),
+        Duration::from_millis(40),
+    ));
+    let probe_calls = Arc::new(AtomicUsize::new(0));
+
+    // 1. Concurrent deduplication: 4 threads racing on an empty cache must invoke probe_fn EXACTLY ONCE.
+    let mut handles = Vec::new();
+    for _ in 0..4 {
+        let c = Arc::clone(&cache);
+        let calls = Arc::clone(&probe_calls);
+        handles.push(std::thread::spawn(move || {
+            c.get_or_probe_with(false, || {
+                calls.fetch_add(1, Ordering::SeqCst);
+                std::thread::sleep(Duration::from_millis(30));
+                Some(YtDlpBinary {
+                    path: PathBuf::from(r"D:\jettKit\src-tauri\resources\sidecars\yt-dlp.exe"),
+                    version: Some("2026.12.12".to_string()),
+                    source: "test".to_string(),
+                })
+            })
+        }));
+    }
+    for h in handles {
+        let res = h.join().expect("thread join");
+        assert_eq!(res.unwrap().version.as_deref(), Some("2026.12.12"));
+    }
+    assert_eq!(
+        probe_calls.load(Ordering::SeqCst),
+        1,
+        "concurrent callers must deduplicate into a single probe"
+    );
+
+    // 2. Cached hit within TTL: 0 additional probes
+    let hit = cache.get_or_probe_with(false, || {
+        probe_calls.fetch_add(1, Ordering::SeqCst);
+        None
+    });
+    assert!(hit.is_some());
+    assert_eq!(probe_calls.load(Ordering::SeqCst), 1);
+
+    // 3. Explicit force_refresh bypasses TTL and updates cache
+    let refreshed = cache.get_or_probe_with(true, || {
+        probe_calls.fetch_add(1, Ordering::SeqCst);
+        None
+    });
+    assert!(refreshed.is_none());
+    assert_eq!(probe_calls.load(Ordering::SeqCst), 2);
+
+    // 4. Short failure TTL expires cleanly so transient AV blocks recover without restart
+    std::thread::sleep(Duration::from_millis(55));
+    let recovered = cache.get_or_probe_with(false, || {
+        probe_calls.fetch_add(1, Ordering::SeqCst);
+        Some(YtDlpBinary {
+            path: PathBuf::from(r"D:\jettKit\src-tauri\resources\sidecars\yt-dlp.exe"),
+            version: Some("2026.12.12".to_string()),
+            source: "test".to_string(),
+        })
+    });
+    assert!(recovered.is_some());
+    assert_eq!(probe_calls.load(Ordering::SeqCst), 3);
+}

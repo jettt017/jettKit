@@ -272,7 +272,7 @@ fn test_detect_and_reject_encrypted_pdf() {
     assert!(inspected
         .warnings
         .iter()
-        .any(|w| w.contains("terenkripsi")));
+        .any(|w| w.to_lowercase().contains("encrypted")));
 
     let cancel = AtomicBool::new(false);
     let merge_err = merge_pdfs(

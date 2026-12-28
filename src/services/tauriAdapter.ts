@@ -29,6 +29,10 @@ import type {
   VideoMergeCompatibility,
 } from "./types";
 
+const CAPABILITIES_CACHE_TTL_MS = 60_000;
+let cachedCapabilities: { data: EngineCapability[]; fetchedAt: number } | null = null;
+let inFlightCapabilities: Promise<EngineCapability[]> | null = null;
+
 /**
  * Phase 2 native Tauri v2 IPC adapter.
  * Communicates directly with Rust commands, SQLite storage, and the single-worker queue.
@@ -36,8 +40,31 @@ import type {
 export const tauriAdapter: JettKitService = {
   mode: "native",
 
-  async getCapabilities(): Promise<EngineCapability[]> {
-    return invoke<EngineCapability[]>("get_capabilities");
+  async getCapabilities(forceRefresh = false): Promise<EngineCapability[]> {
+    if (
+      !forceRefresh &&
+      cachedCapabilities &&
+      Date.now() - cachedCapabilities.fetchedAt < CAPABILITIES_CACHE_TTL_MS
+    ) {
+      return cachedCapabilities.data;
+    }
+    if (!forceRefresh && inFlightCapabilities) {
+      return inFlightCapabilities;
+    }
+    const req = invoke<EngineCapability[]>("get_capabilities", {
+      forceRefresh,
+    })
+      .then((data) => {
+        cachedCapabilities = { data, fetchedAt: Date.now() };
+        return data;
+      })
+      .finally(() => {
+        if (inFlightCapabilities === req) {
+          inFlightCapabilities = null;
+        }
+      });
+    inFlightCapabilities = req;
+    return req;
   },
 
   async inspectFile(file: File): Promise<InspectedInput> {

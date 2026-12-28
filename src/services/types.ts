@@ -426,7 +426,7 @@ export interface JobProgressEvent {
 
 export interface JettKitService {
   readonly mode: "demo" | "native";
-  getCapabilities(): Promise<EngineCapability[]>;
+  getCapabilities(forceRefresh?: boolean): Promise<EngineCapability[]>;
   inspectFile(file: File): Promise<InspectedInput>;
   inspectPath?(path: string): Promise<InspectedInput>;
   pickSupportedFiles?(): Promise<string[]>;

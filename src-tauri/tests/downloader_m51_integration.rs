@@ -164,7 +164,7 @@ fn m51_graceful_when_yt_dlp_missing_and_local_engines_remain_active() {
     assert_eq!(err.code(), "engine_unavailable");
 
     // Local engines (Image, PDF) remain connected regardless of downloader / network state
-    let caps = get_capabilities();
+    let caps = get_capabilities(None);
     let image_cap = caps.iter().find(|c| c.id == "image").unwrap();
     let pdf_cap = caps.iter().find(|c| c.id == "pdf").unwrap();
     let ytdlp_cap = caps.iter().find(|c| c.id == "ytdlp").unwrap();

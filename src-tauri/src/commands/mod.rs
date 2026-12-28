@@ -8,9 +8,9 @@ use tauri::{Emitter, Manager, State};
 
 use crate::engines::audio::AudioJobOptions;
 use crate::engines::downloader::{
-    analyze_url_with_progress, get_downloader_capabilities, validate_and_sanitize_url,
-    AudioOutputFormat, DownloadAnalysisResult, DownloadMediaMode, DownloadMediaOptions,
-    QualityPresetId,
+    analyze_url_with_progress, get_downloader_capabilities, refresh_downloader_capabilities,
+    validate_and_sanitize_url, AudioOutputFormat, DownloadAnalysisResult, DownloadMediaMode,
+    DownloadMediaOptions, QualityPresetId,
 };
 use crate::engines::ffmpeg::{
     get_ffmpeg_binaries, get_ffmpeg_discovery_report, probe_media, FfmpegProbeStatus,
@@ -237,7 +237,7 @@ impl Default for AppSettingsDto {
 }
 
 #[tauri::command]
-pub fn get_capabilities() -> Vec<EngineCapability> {
+pub fn get_capabilities(force_refresh: Option<bool>) -> Vec<EngineCapability> {
     let ffmpeg_report = get_ffmpeg_discovery_report();
     let ffmpeg_cap = match &ffmpeg_report.binaries {
         Some(bins) => EngineCapability {
@@ -291,7 +291,11 @@ pub fn get_capabilities() -> Vec<EngineCapability> {
         notes: Some(pdf_caps.notes.clone()),
     };
 
-    let ytdlp_caps = get_downloader_capabilities();
+    let ytdlp_caps = if force_refresh.unwrap_or(false) {
+        refresh_downloader_capabilities()
+    } else {
+        get_downloader_capabilities()
+    };
     let ytdlp_cap = EngineCapability {
         id: "ytdlp".to_string(),
         name: "Downloader (yt-dlp)".to_string(),

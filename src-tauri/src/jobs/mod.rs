@@ -9,9 +9,9 @@ use tokio::sync::mpsc;
 
 use crate::engines::audio::{process_audio, AudioEngineError, AudioJobOptions};
 use crate::engines::downloader::{
-    cleanup_job_download_temp, download_media, execute_download_with_binaries, get_yt_dlp_binary,
-    DownloadMediaOptions, DownloadMediaResult, DownloadStage, DownloaderError, SupportedPlatform,
-    ValidatedUrl,
+    cleanup_job_download_temp, download_media, execute_download_with_binaries,
+    get_yt_dlp_binary_for_execution, DownloadMediaOptions, DownloadMediaResult, DownloadStage,
+    DownloaderError, SupportedPlatform, ValidatedUrl,
 };
 use crate::engines::ffmpeg::{get_ffmpeg_binaries, ActiveProcessRegistry, HardwareAccelMode};
 use crate::engines::image::{convert_image, ImageConvertOptions, ImageEngineError};
@@ -684,11 +684,12 @@ async fn process_single_job(
                             platform: SupportedPlatform::Youtube,
                             host: "127.0.0.1".to_string(),
                         };
+                        let yt_bin = get_yt_dlp_binary_for_execution();
                         execute_download_with_binaries(
                             &job_id_owned,
                             &validated,
                             &opts,
-                            get_yt_dlp_binary(),
+                            yt_bin.as_ref(),
                             get_ffmpeg_binaries(),
                             &flag_clone,
                             Some(&registry_clone),

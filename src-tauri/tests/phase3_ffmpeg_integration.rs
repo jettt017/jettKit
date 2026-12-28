@@ -17,7 +17,7 @@ fn capabilities_detects_local_ffmpeg_via_path() {
     assert!(bins.ffprobe_path.is_file());
     assert!(bins.version.as_deref().map(|v| !v.is_empty()).unwrap_or(false));
 
-    let caps = get_capabilities();
+    let caps = get_capabilities(None);
     let ffmpeg_cap = caps
         .iter()
         .find(|c| c.id == "ffmpeg")

@@ -238,6 +238,95 @@ pub struct DownloadAnalysisResult {
 }
 
 static YT_DLP_CACHE: OnceLock<Option<YtDlpBinary>> = OnceLock::new();
+static YT_DLP_CAP_CACHE: OnceLock<YtDlpCapabilityCache> = OnceLock::new();
+
+const YT_DLP_SUCCESS_TTL_SECS: u64 = 300;
+const YT_DLP_FAILURE_TTL_SECS: u64 = 30;
+
+#[derive(Debug, Clone)]
+struct CachedYtDlpEntry {
+    binary: Option<YtDlpBinary>,
+    probed_at: Instant,
+}
+
+/// Thread-safe, TTL-bounded capability cache with in-flight probe deduplication.
+/// Prevents redundant `yt-dlp.exe --version` spawns during UI navigation, concurrent calls,
+/// or repeated settings/downloader checks (reducing PyInstaller `--onefile` temp extractions).
+pub struct YtDlpCapabilityCache {
+    state: std::sync::Mutex<Option<CachedYtDlpEntry>>,
+    probe_lock: std::sync::Mutex<()>,
+    success_ttl: Duration,
+    failure_ttl: Duration,
+}
+
+impl YtDlpCapabilityCache {
+    pub fn new(success_ttl: Duration, failure_ttl: Duration) -> Self {
+        Self {
+            state: std::sync::Mutex::new(None),
+            probe_lock: std::sync::Mutex::new(()),
+            success_ttl,
+            failure_ttl,
+        }
+    }
+
+    pub fn cached_fresh(&self) -> Option<Option<YtDlpBinary>> {
+        let guard = self.state.lock().ok()?;
+        let entry = guard.as_ref()?;
+        let ttl = if entry.binary.is_some() {
+            self.success_ttl
+        } else {
+            self.failure_ttl
+        };
+        if entry.probed_at.elapsed() < ttl {
+            Some(entry.binary.clone())
+        } else {
+            None
+        }
+    }
+
+    pub fn invalidate(&self) {
+        if let Ok(mut guard) = self.state.lock() {
+            *guard = None;
+        }
+    }
+
+    pub fn get_or_probe_with<F>(&self, force_refresh: bool, probe_fn: F) -> Option<YtDlpBinary>
+    where
+        F: FnOnce() -> Option<YtDlpBinary>,
+    {
+        if !force_refresh {
+            if let Some(hit) = self.cached_fresh() {
+                return hit;
+            }
+        }
+
+        // Deduplicate concurrent probes so two simultaneous callers never spawn two yt-dlp processes.
+        let _probe_guard = self.probe_lock.lock().ok();
+        if !force_refresh {
+            if let Some(hit) = self.cached_fresh() {
+                return hit;
+            }
+        }
+
+        let probed = probe_fn();
+        if let Ok(mut guard) = self.state.lock() {
+            *guard = Some(CachedYtDlpEntry {
+                binary: probed.clone(),
+                probed_at: Instant::now(),
+            });
+        }
+        probed
+    }
+}
+
+fn global_yt_dlp_cap_cache() -> &'static YtDlpCapabilityCache {
+    YT_DLP_CAP_CACHE.get_or_init(|| {
+        YtDlpCapabilityCache::new(
+            Duration::from_secs(YT_DLP_SUCCESS_TTL_SECS),
+            Duration::from_secs(YT_DLP_FAILURE_TTL_SECS),
+        )
+    })
+}
 
 /// Sensitive query parameter keys (lowercase) that must never be persisted to SQLite, History, or logs.
 const SENSITIVE_QUERY_KEYS: &[&str] = &[
@@ -529,15 +618,63 @@ fn find_first_yt_dlp_candidate() -> Option<(PathBuf, &'static str)> {
     None
 }
 
-/// Reports current downloader engine readiness without blocking offline/local features.
+/// Passive filesystem lookup for `yt-dlp` that NEVER spawns `yt-dlp.exe`.
+/// Enforces the exact same bundled-first, CWD-safe priority as `resolve_yt_dlp_binary_with_override`.
+pub fn resolve_yt_dlp_passive() -> Option<YtDlpBinary> {
+    let (path, source) = find_first_yt_dlp_candidate()?;
+    Some(YtDlpBinary {
+        path,
+        version: None,
+        source: source.to_string(),
+    })
+}
+
+/// Resolves `yt-dlp` for actual Analyze/Download execution without triggering a redundant
+/// `--version` pre-probe (eliminating back-to-back PyInstaller `--onefile` temp extractions).
+pub fn get_yt_dlp_binary_for_execution() -> Option<YtDlpBinary> {
+    if let Some(Some(cached)) = global_yt_dlp_cap_cache().cached_fresh() {
+        return Some(cached);
+    }
+    resolve_yt_dlp_passive()
+}
+
+/// Reports current downloader engine readiness passively (0 `yt-dlp.exe` spawns).
+/// Uses any fresh cached probe result if available; otherwise checks binary presence on disk
+/// so opening Settings or Downloader never spawns `yt-dlp.exe --version`.
 pub fn get_downloader_capabilities() -> DownloaderCapabilities {
     let ffmpeg_merge_available = get_ffmpeg_binaries().is_some();
-    match get_yt_dlp_binary() {
+    if let Some(cached) = global_yt_dlp_cap_cache().cached_fresh() {
+        return build_downloader_capabilities(cached.as_ref(), ffmpeg_merge_available, true);
+    }
+    let passive = resolve_yt_dlp_passive();
+    build_downloader_capabilities(passive.as_ref(), ffmpeg_merge_available, false)
+}
+
+/// Explicitly probes `yt-dlp.exe --version` with in-flight deduplication and TTL caching.
+/// Intended ONLY for explicit user-triggered "Refresh engine status" actions.
+pub fn refresh_downloader_capabilities() -> DownloaderCapabilities {
+    let ffmpeg_merge_available = get_ffmpeg_binaries().is_some();
+    let probed = global_yt_dlp_cap_cache()
+        .get_or_probe_with(true, || resolve_yt_dlp_binary_with_override(None));
+    build_downloader_capabilities(probed.as_ref(), ffmpeg_merge_available, true)
+}
+
+fn build_downloader_capabilities(
+    bin: Option<&YtDlpBinary>,
+    ffmpeg_merge_available: bool,
+    was_probed: bool,
+) -> DownloaderCapabilities {
+    match bin {
         Some(bin) => {
             let merge_note = if ffmpeg_merge_available {
                 "FFmpeg merge ready"
             } else {
                 "FFmpeg unavailable (progressive formats only)"
+            };
+            let readiness = if was_probed {
+                "verified"
+            } else {
+                "ready (lazy-initialized on demand)"
             };
             DownloaderCapabilities {
                 available: true,
@@ -546,8 +683,8 @@ pub fn get_downloader_capabilities() -> DownloaderCapabilities {
                 source: Some(bin.source.clone()),
                 ffmpeg_merge_available,
                 notes: format!(
-                    "Local yt-dlp detected via {} ({}). Offline local tools remain independent.",
-                    bin.source, merge_note
+                    "Local yt-dlp {} via {} ({}). Offline local tools remain independent.",
+                    readiness, bin.source, merge_note
                 ),
             }
         }
@@ -1449,7 +1586,8 @@ pub fn analyze_url(
     raw_url: &str,
     cancel_flag: Option<&AtomicBool>,
 ) -> Result<DownloadAnalysisResult, DownloaderError> {
-    analyze_url_with_binary_and_progress(raw_url, get_yt_dlp_binary(), cancel_flag, |_, _| {})
+    let bin = get_yt_dlp_binary_for_execution();
+    analyze_url_with_binary_and_progress(raw_url, bin.as_ref(), cancel_flag, |_, _| {})
 }
 
 /// Analyzes a public media URL and reports real backend stages (`validating`,
@@ -1462,7 +1600,8 @@ pub fn analyze_url_with_progress<F>(
 where
     F: FnMut(&'static str, &'static str),
 {
-    analyze_url_with_binary_and_progress(raw_url, get_yt_dlp_binary(), cancel_flag, on_stage)
+    let bin = get_yt_dlp_binary_for_execution();
+    analyze_url_with_binary_and_progress(raw_url, bin.as_ref(), cancel_flag, on_stage)
 }
 
 /// Testable entry point allowing explicit injection of `Option<&YtDlpBinary>`.
@@ -2457,10 +2596,11 @@ pub fn download_media<F>(
 where
     F: FnMut(DownloadProgressUpdate),
 {
+    let bin = get_yt_dlp_binary_for_execution();
     download_media_with_binaries(
         job_id,
         options,
-        get_yt_dlp_binary(),
+        bin.as_ref(),
         get_ffmpeg_binaries(),
         cancel_flag,
         registry,

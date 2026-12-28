@@ -211,6 +211,7 @@ export function SettingsView({
   const [folderError, setFolderError] = useState<string | null>(null);
   const [cacheStats, setCacheStats] = useState<ThumbnailCacheStats | null>(null);
   const [clearingCache, setClearingCache] = useState(false);
+  const [refreshingCaps, setRefreshingCaps] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -235,6 +236,20 @@ export function SettingsView({
       active = false;
     };
   }, [isDemoMode]);
+
+  const handleRefreshCapabilities = async () => {
+    setRefreshingCaps(true);
+    try {
+      const caps = await getJettKitService().getCapabilities(true);
+      setCapabilities(caps);
+      onShowNotice("Engine status refreshed.");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      onShowNotice(`Failed to refresh engine status: ${msg}`);
+    } finally {
+      setRefreshingCaps(false);
+    }
+  };
 
   const handleClearPreviewCache = async () => {
     if (isDemoMode) {
@@ -644,12 +659,22 @@ export function SettingsView({
 
       {/* Engine status */}
       <section className="space-y-4" aria-labelledby="settings-engine-heading">
-        <h2
-          id="settings-engine-heading"
-          className="text-[22px] font-bold tracking-tight text-[var(--text-primary)]"
-        >
-          Engine status
-        </h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2
+            id="settings-engine-heading"
+            className="text-[22px] font-bold tracking-tight text-[var(--text-primary)]"
+          >
+            Engine status
+          </h2>
+          <button
+            type="button"
+            disabled={refreshingCaps}
+            onClick={() => void handleRefreshCapabilities()}
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[9px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-[12px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <span>{refreshingCaps ? "Checking…" : "Refresh status"}</span>
+          </button>
+        </div>
 
         <div className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)]">
           {capabilities.map((cap) => {
