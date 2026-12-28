@@ -33,6 +33,8 @@ export function FooterWaves({ paused }: { paused: boolean }) {
             [0.73, 1, 0.85, 0.58, 0.45, 0.3][j] *
             (0.96 + 0.04 * Math.sin(seed + t));
           const count = Math.ceil(length / unit);
+          // Shorter strands need less lateral travel to avoid sharp zigzags.
+          const sway = small ? 1 : Math.min(1, length / Math.max(1, span));
           for (let k = 0; k < count; k++) {
             const u = k / count;
             const row = height + unit - k * unit;
@@ -40,8 +42,9 @@ export function FooterWaves({ paused }: { paused: boolean }) {
               span *
               (0.025 +
                 (0.85 * j) / lines +
-                0.063 * Math.sin(9 * u + t + seed) +
-                0.045 * Math.sin(4 * u - t + seed) -
+                sway *
+                  (0.063 * Math.sin(9 * u + t + seed) +
+                    0.045 * Math.sin(4 * u - t + seed)) -
                 0.055 * u);
             const hue =
               (side ? 282 : 169) +
@@ -66,8 +69,8 @@ export function FooterWaves({ paused }: { paused: boolean }) {
               ctx.fillRect(
                 Math.round(col / unit) * unit,
                 Math.round(row / unit) * unit,
-                unit * 0.9,
-                unit * 0.9
+                unit * 0.95,
+                unit * 0.95
               );
             }
           }
@@ -93,11 +96,13 @@ export function FooterWaves({ paused }: { paused: boolean }) {
     const resize = new ResizeObserver(() => {
       width = footer.clientWidth;
       height = footer.clientHeight;
+      // Keep the artwork proportional to the footer even on ultrawide screens.
       span =
         width <= 720
           ? width * 0.155
           : Math.min(
-              360,
+              240,
+              height * 0.54,
               (width - footer.querySelector('.footer-inner')!.clientWidth) *
                 0.49
             );
