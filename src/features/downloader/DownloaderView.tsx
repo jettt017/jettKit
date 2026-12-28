@@ -1095,10 +1095,16 @@ export function DownloaderView({
                       isNative={isNative}
                     />
                     <div className="min-w-0">
-                      <p className="truncate text-[14px] font-semibold text-[var(--text-primary)]">
+                      <p
+                        className="truncate text-[14px] font-semibold text-[var(--text-primary)]"
+                        title={job.outputName || job.title}
+                      >
                         {job.outputName || job.title}
                       </p>
-                      <p className="truncate text-[13px] text-[var(--text-secondary)]">
+                      <p
+                        className="truncate text-[13px] text-[var(--text-secondary)]"
+                        title={job.operationLabel ?? job.stageLabel}
+                      >
                         {job.operationLabel ?? job.stageLabel}
                         {(job.outputBytes ?? job.inputBytes) > 0
                           ? ` · ${formatBytes(job.outputBytes ?? job.inputBytes)}`
@@ -1110,8 +1116,16 @@ export function DownloaderView({
                           {[job.stageLabel, speedText, etaText].filter(Boolean).join(" · ")}
                         </p>
                       )}
+                      {job.status === "cancelled" && (
+                        <p className="mt-0.5 truncate text-[12px] text-[var(--text-secondary)]">
+                          Cancelled by user
+                        </p>
+                      )}
                       {job.status === "failed" && job.errorMessage && (
-                        <p className="mt-0.5 truncate text-[12px] text-rose-600 dark:text-rose-300">
+                        <p
+                          className="mt-0.5 truncate text-[12px] text-rose-600 dark:text-rose-300"
+                          title={job.errorMessage}
+                        >
                           {job.errorMessage}
                         </p>
                       )}
@@ -1136,7 +1150,15 @@ export function DownloaderView({
                     )}
 
                     {isFailed && (
-                      <span className="rounded-md bg-rose-500/12 px-2 py-0.5 text-[12px] font-medium text-rose-700 dark:text-rose-300">
+                      <span
+                        className={`rounded-md px-2 py-0.5 text-[12px] font-medium ${
+                          job.status === "cancelled"
+                            ? "bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
+                            : job.status === "interrupted"
+                              ? "bg-amber-500/12 text-amber-700 dark:text-amber-300"
+                              : "bg-rose-500/12 text-rose-700 dark:text-rose-300"
+                        }`}
+                      >
                         {job.status === "cancelled"
                           ? "Cancelled"
                           : job.status === "interrupted"

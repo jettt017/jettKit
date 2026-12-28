@@ -364,7 +364,10 @@ export function ImageStudioView({
                 className="h-14 w-14 shrink-0 select-none object-contain"
               />
               <div className="min-w-0">
-                <h2 className="truncate text-[20px] font-bold tracking-tight text-[var(--text-primary)]">
+                <h2
+                  className="truncate text-[20px] font-bold tracking-tight text-[var(--text-primary)]"
+                  title={activeInput.name}
+                >
                   {activeInput.name}
                 </h2>
                 <p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">

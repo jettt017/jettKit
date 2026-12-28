@@ -370,22 +370,22 @@ fn compress_pdf_reports_sensitive_feature_warnings_and_preserves_smask() {
 
     let joined = res.warnings.join(" | ").to_lowercase();
     assert!(
-        joined.contains("tanda tangan"),
+        joined.contains("digital signature"),
         "expected digital signature warning, got: {:?}",
         res.warnings
     );
     assert!(
-        joined.contains("formulir") || joined.contains("acroform"),
+        joined.contains("form") || joined.contains("acroform"),
         "expected form warning, got: {:?}",
         res.warnings
     );
     assert!(
-        joined.contains("hyperlink") || joined.contains("tautan"),
+        joined.contains("hyperlink") || joined.contains("link"),
         "expected hyperlink warning, got: {:?}",
         res.warnings
     );
     assert!(
-        joined.contains("transparansi") || joined.contains("smask"),
+        joined.contains("transparency") || joined.contains("smask"),
         "expected transparency warning, got: {:?}",
         res.warnings
     );
@@ -450,7 +450,7 @@ fn compress_pdf_size_guard_keeps_source_when_not_smaller() {
     assert!(res
         .warnings
         .iter()
-        .any(|w| w.contains("tidak lebih kecil") || w.contains("dipertahankan")));
+        .any(|w| w.contains("not smaller") || w.contains("kept unchanged")));
 }
 
 #[test]

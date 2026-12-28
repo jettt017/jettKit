@@ -359,7 +359,7 @@ export const demoAdapter: JettKitService = {
     }
     if (scenario === "private") {
       throw new Error(
-        "[access_restricted] Akses terbatas / memerlukan login (tidak didukung di v1.0)."
+        "[access_restricted] Access restricted or login required (not supported in v1.0)."
       );
     }
     if (scenario === "restricted") {

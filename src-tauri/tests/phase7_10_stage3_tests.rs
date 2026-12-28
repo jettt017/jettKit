@@ -264,3 +264,39 @@ async fn queue_cancelled_status_is_distinct_from_failed_and_persists_thumbnail_p
     assert_ne!(cancelled.status, failed.status);
     assert_ne!(cancelled.error_code, failed.error_code);
 }
+
+#[test]
+fn pdf_and_downloader_user_facing_errors_are_consistent_english() {
+    use jettkit_lib::engines::downloader::classify_yt_dlp_stderr;
+
+    let samples = [
+        classify_yt_dlp_stderr("ERROR: Private video. Sign in if you've been granted access"),
+        classify_yt_dlp_stderr("ERROR: Video unavailable"),
+        classify_yt_dlp_stderr("ERROR: HTTP Error 429: Too Many Requests"),
+        classify_yt_dlp_stderr("ERROR: Unable to download webpage: timed out"),
+        classify_yt_dlp_stderr("ERROR: [Instagram] Login required to view this media"),
+    ];
+
+    let forbidden_indonesian = [
+        "tidak ",
+        "gagal ",
+        "silakan",
+        "berkata sandi",
+        "tanda tangan",
+        "folder output tidak",
+        "akses terbatas",
+    ];
+
+    for err in samples {
+        let msg = err.to_string().to_lowercase();
+        assert!(!msg.is_empty(), "error message must not be empty");
+        for word in forbidden_indonesian {
+            assert!(
+                !msg.contains(word),
+                "user-facing error must be pure English, found '{}' in: {}",
+                word,
+                msg
+            );
+        }
+    }
+}

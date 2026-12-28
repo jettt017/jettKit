@@ -114,7 +114,7 @@ const SAMPLE_DOCS: PdfDocItem[] = [
     isEncrypted: false,
     hasSignature: true,
     pdfWarnings: [
-      "PDF memiliki tanda tangan digital; memodifikasi dokumen dapat membatalkan validitas tanda tangan.",
+      "This PDF contains a digital signature; modifying the document may invalidate the signature.",
     ],
     accent: DOC_ACCENTS[1],
   },
@@ -1164,7 +1164,7 @@ export function PDFStudioView({
                   Encrypted PDF cannot be modified ({encryptedDocs.map((d) => d.name).join(", ")})
                 </p>
                 <p className="mt-0.5 text-[12px] opacity-90">
-                  JettKit v1.0 menolak modifikasi PDF terenkripsi/berkata sandi untuk menjaga integritas file. Hapus file terenkripsi dari daftar untuk melanjutkan.
+                  JettKit v1.0 refuses to modify encrypted or password-protected PDFs to protect file integrity. Remove the encrypted file from the list to continue.
                 </p>
               </div>
             </div>

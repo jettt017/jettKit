@@ -631,7 +631,10 @@ export function VideoStudioView({
                 className="h-14 w-14 shrink-0 select-none object-contain"
               />
               <div className="min-w-0">
-                <h2 className="truncate text-[20px] font-bold tracking-tight text-[var(--text-primary)]">
+                <h2
+                  className="truncate text-[20px] font-bold tracking-tight text-[var(--text-primary)]"
+                  title={activeInput.name}
+                >
                   {activeInput.name}
                 </h2>
                 <p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">
@@ -792,7 +795,10 @@ export function VideoStudioView({
                           {idx + 1}
                         </span>
                         <div className="min-w-0">
-                          <p className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
+                          <p
+                            className="truncate text-[13px] font-semibold text-[var(--text-primary)]"
+                            title={clip.name}
+                          >
                             {clip.name}
                           </p>
                           <p className="text-[11px] text-[var(--text-secondary)]">

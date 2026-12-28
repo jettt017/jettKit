@@ -366,7 +366,7 @@ async fn process_single_job(
     // Pre-flight output directory write permission check before invoking any heavy engine.
     if let Err(err) = validate_output_dir(&PathBuf::from(&job.output_dir)) {
         let msg = format!(
-            "Folder output tidak dapat ditulis ({}): {}",
+            "Output folder is not writable ({}): {}",
             job.output_dir, err
         );
         let _ = storage.update_job_state(

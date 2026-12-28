@@ -262,37 +262,37 @@ pub fn inspect_pdf(path: &Path) -> Result<PdfInspectResult, PdfEngineError> {
     let mut warnings = Vec::new();
     if is_encrypted {
         warnings.push(
-            "PDF ini terenkripsi/berkata sandi dan tidak dapat dimodifikasi sebelum dekripsi."
+            "This PDF is encrypted/password-protected and cannot be modified before decryption."
                 .to_string(),
         );
     }
     if features.has_signature {
         warnings.push(
-            "PDF memiliki tanda tangan digital; memodifikasi dokumen dapat membatalkan validitas tanda tangan."
+            "This PDF contains a digital signature; modifying the document may invalidate the signature."
                 .to_string(),
         );
     }
     if features.has_forms {
         warnings.push(
-            "PDF memiliki formulir interaktif (AcroForm); sebagian field formulir berpotensi hilang saat digabung atau dipisah."
+            "This PDF contains interactive form fields (AcroForm); some form fields may not be preserved when merging or splitting."
                 .to_string(),
         );
     }
     if features.has_hyperlinks {
         warnings.push(
-            "PDF memiliki tautan (hyperlink/anotasi); sebagian tautan internal berpotensi berubah setelah manipulasi halaman."
+            "This PDF contains hyperlinks or annotations; some internal links may change after page modifications."
                 .to_string(),
         );
     }
     if features.has_outlines {
         warnings.push(
-            "PDF memiliki daftar isi/bookmark (Outlines); struktur bookmark berpotensi tidak terbawa penuh."
+            "This PDF contains bookmarks (Outlines); bookmark structure may not be fully preserved."
                 .to_string(),
         );
     }
     if has_oversized_pages {
         warnings.push(
-            "PDF memiliki halaman berdimensi sangat besar (> 50 inci); proses render mungkin membutuhkan memori ekstra."
+            "This PDF contains oversized pages (> 50 inches); rendering may require extra memory."
                 .to_string(),
         );
     }
@@ -910,13 +910,13 @@ fn collect_feature_warnings(doc: &Document, warnings: &mut Vec<String>) {
         }
     };
     if f.has_signature {
-        push_unique("Tanda tangan digital terdeteksi; modifikasi PDF dapat membatalkan validitas tanda tangan.");
+        push_unique("Digital signature detected; modifying this PDF may invalidate the signature.");
     }
     if f.has_forms {
-        push_unique("Formulir interaktif (AcroForm) terdeteksi; sebagian field berpotensi tidak terbawa penuh.");
+        push_unique("Interactive form fields (AcroForm) detected; some fields may not be fully preserved.");
     }
     if f.has_hyperlinks {
-        push_unique("Tautan (hyperlink) terdeteksi; sebagian tautan internal berpotensi berubah.");
+        push_unique("Hyperlinks detected; some internal links may change after page modifications.");
     }
 }
 
@@ -1867,7 +1867,7 @@ where
 
         if was_downscaled && !downscale_warned {
             warnings.push(format!(
-                "Sebagian halaman di-downscale otomatis agar tidak melebihi batas RAM render ({} px / {} MP).",
+                "Some pages were automatically downscaled to stay within the render memory limit ({} px / {} MP).",
                 MAX_RENDER_DIMENSION_PX,
                 MAX_RENDER_PIXELS / 1_000_000
             ));
@@ -1944,13 +1944,13 @@ where
 fn bind_pdfium_lazy() -> Result<Pdfium, PdfEngineError> {
     let Some(lib_path) = find_pdfium_library() else {
         return Err(PdfEngineError::PdfiumUnavailable(
-            "pdfium.dll tidak ditemukan secara lokal (cek PDFIUM_PATH, folder aplikasi, atau PATH). Fitur PDF-to-Images & Thumbnail membutuhkan pdfium.dll, sedangkan fitur non-PDFium (Inspect, Merge, Split, Reorder, Rotate, Images-to-PDF) tetap berjalan penuh.".to_string(),
+            "pdfium.dll was not found locally (check PDFIUM_PATH, the application folder, or PATH). PDF-to-Images export and page thumbnails require pdfium.dll; non-PDFium features (Inspect, Merge, Split, Reorder, Rotate, Images-to-PDF) remain fully available.".to_string(),
         ));
     };
 
     let bindings = Pdfium::bind_to_library(&lib_path).map_err(|e| {
         PdfEngineError::PdfiumUnavailable(format!(
-            "Gagal memuat pdfium.dll di '{}': {}. Fitur non-PDFium tetap berjalan penuh.",
+            "Failed to load pdfium.dll at '{}': {}. Non-PDFium features remain fully available.",
             lib_path.display(),
             e
         ))
@@ -2272,7 +2272,7 @@ where
         }
         kept_source_copy = true;
         warnings.push(format!(
-            "Hasil kompresi ({} B) tidak lebih kecil dari file sumber ({} B); file sumber dipertahankan apa adanya agar ukuran tidak membengkak.",
+            "Compressed output ({} B) is not smaller than the source file ({} B); the original file was kept unchanged to avoid size bloat.",
             compressed_bytes, original_bytes
         ));
     }
@@ -2327,19 +2327,19 @@ fn collect_compression_warnings(f: &DetectedFeatures, warnings: &mut Vec<String>
         }
     };
     if f.has_signature {
-        push_unique("Tanda tangan digital terdeteksi; mengompresi PDF dapat membatalkan validitas tanda tangan digital.");
+        push_unique("Digital signature detected; compressing this PDF may invalidate the signature.");
     }
     if f.has_forms {
-        push_unique("Formulir interaktif (AcroForm) terdeteksi; harap verifikasi kembali field formulir setelah kompresi.");
+        push_unique("Interactive form fields (AcroForm) detected; please verify form fields after compression.");
     }
     if f.has_hyperlinks {
-        push_unique("Tautan (hyperlink) terdeteksi; tautan dipertahankan secara struktural, harap cek kembali tautan internal.");
+        push_unique("Hyperlinks detected; links are preserved structurally, please verify internal links after compression.");
     }
     if f.has_transparency {
-        push_unique("Transparansi / alpha mask (SMask/Group) terdeteksi; gambar dengan mask transparansi dilewati agar tampilan tidak rusak.");
+        push_unique("Transparency / alpha mask (SMask/Group) detected; masked images were skipped to preserve visual fidelity.");
     }
     if f.has_embedded_fonts {
-        push_unique("Font tertanam terdeteksi; teks dan font dipertahankan tanpa rasterisasi.");
+        push_unique("Embedded fonts detected; text and fonts are preserved without rasterization.");
     }
 }
 
