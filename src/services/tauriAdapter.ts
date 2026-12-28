@@ -22,6 +22,8 @@ import type {
   ThumbnailCacheStats,
   ThumbnailRequest,
   ThumbnailResult,
+  VideoFilmstripFrameEvent,
+  VideoFilmstripResult,
   VideoJobOptions,
   VideoMergeCompatibility,
 } from "./types";
@@ -340,6 +342,32 @@ export const tauriAdapter: JettKitService = {
 
   async clearThumbnailCache(): Promise<ThumbnailCacheStats> {
     return invoke<ThumbnailCacheStats>("clear_thumbnail_cache");
+  },
+
+  async generateVideoFilmstrip(
+    path: string,
+    count: number,
+    width: number,
+    requestId?: string
+  ): Promise<VideoFilmstripResult> {
+    return invoke<VideoFilmstripResult>("generate_video_filmstrip", {
+      path,
+      count,
+      width,
+      requestId: requestId ?? null,
+    });
+  },
+
+  async subscribeVideoFilmstripFrame(
+    onFrame: (event: VideoFilmstripFrameEvent) => void
+  ): Promise<() => void> {
+    const unlisten = await listen<VideoFilmstripFrameEvent>(
+      "video_filmstrip_frame",
+      (event) => onFrame(event.payload)
+    );
+    return () => {
+      unlisten();
+    };
   },
 
   async enqueueDownloadJob(options: DownloadJobOptions): Promise<JobItem> {

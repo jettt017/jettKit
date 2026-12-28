@@ -308,6 +308,27 @@ export interface ThumbnailCacheStats {
   maxDiskBytes: number;
 }
 
+export interface FilmstripFrame {
+  index: number;
+  timestampSec: number;
+  thumbnailPath: string;
+  width: number;
+  height: number;
+}
+
+export interface VideoFilmstripResult {
+  status: "ready" | "fallback";
+  durationSec: number;
+  frames: FilmstripFrame[];
+  cacheHit: boolean;
+  fallbackReason?: string;
+}
+
+export interface VideoFilmstripFrameEvent {
+  requestId: string;
+  frame: FilmstripFrame;
+}
+
 export interface DownloadAnalysisProgressEvent {
   requestId: string;
   stage: "validating" | "retrieving" | "checking_formats" | "finalizing" | string;
@@ -423,6 +444,15 @@ export interface JettKitService {
   cancelThumbnailRequest?(requestId: string): Promise<boolean>;
   getThumbnailCacheStats?(): Promise<ThumbnailCacheStats>;
   clearThumbnailCache?(): Promise<ThumbnailCacheStats>;
+  generateVideoFilmstrip?(
+    path: string,
+    count: number,
+    width: number,
+    requestId?: string
+  ): Promise<VideoFilmstripResult>;
+  subscribeVideoFilmstripFrame?(
+    onFrame: (event: VideoFilmstripFrameEvent) => void
+  ): Promise<() => void>;
   enqueueDownloadJob?(options: DownloadJobOptions): Promise<JobItem>;
   renderPdfThumbnail?(
     path: string,

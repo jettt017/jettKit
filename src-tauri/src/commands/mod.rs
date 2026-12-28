@@ -28,7 +28,8 @@ use crate::engines::video::{
 use crate::files::{default_output_dir, open_in_explorer, validate_output_dir};
 use crate::jobs::JobManager;
 use crate::services::thumbnail_service::{
-    ThumbnailCacheStats, ThumbnailRequest, ThumbnailResult, ThumbnailService,
+    FilmstripFrame, ThumbnailCacheStats, ThumbnailRequest, ThumbnailResult, ThumbnailService,
+    VideoFilmstripResult,
 };
 use crate::storage::{HistoryRecord, JobRecord, NewJob, NewJobInput, Storage};
 
@@ -46,6 +47,13 @@ pub struct DownloadAnalysisProgressEvent {
     pub request_id: String,
     pub stage: String,
     pub label: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoFilmstripFrameEvent {
+    pub request_id: String,
+    pub frame: FilmstripFrame,
 }
 
 fn allow_asset_file(app: &tauri::AppHandle, path: &Path) {
@@ -1018,6 +1026,56 @@ pub fn get_thumbnail_cache_stats(
 #[tauri::command]
 pub fn clear_thumbnail_cache(state: State<'_, AppState>) -> Result<ThumbnailCacheStats, String> {
     state.thumbnails.clear_cache().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn generate_video_filmstrip(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+    count: Option<u32>,
+    width: Option<u32>,
+    request_id: Option<String>,
+) -> Result<VideoFilmstripResult, String> {
+    let pb = PathBuf::from(&path);
+    if !pb.is_file() {
+        return Err(format!("Video file not found: {}", path));
+    }
+    allow_asset_file(&app, &pb);
+
+    let req_id = request_id
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| format!("fs-{}", uuid::Uuid::new_v4()));
+
+    let app_for_cb = app.clone();
+    let req_id_for_cb = req_id.clone();
+
+    let result = state
+        .thumbnails
+        .generate_video_filmstrip(
+            &path,
+            count.unwrap_or(8),
+            width.unwrap_or(180),
+            Some(req_id),
+            move |frame| {
+                allow_asset_file(&app_for_cb, &PathBuf::from(&frame.thumbnail_path));
+                let _ = app_for_cb.emit(
+                    "video_filmstrip_frame",
+                    VideoFilmstripFrameEvent {
+                        request_id: req_id_for_cb.clone(),
+                        frame: frame.clone(),
+                    },
+                );
+            },
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+
+    for frame in &result.frames {
+        allow_asset_file(&app, &PathBuf::from(&frame.thumbnail_path));
+    }
+
+    Ok(result)
 }
 
 #[tauri::command]

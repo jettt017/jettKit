@@ -129,6 +129,26 @@ pub struct ThumbnailCacheStats {
     pub max_disk_bytes: u64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FilmstripFrame {
+    pub index: u32,
+    pub timestamp_sec: f64,
+    pub thumbnail_path: String,
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoFilmstripResult {
+    pub status: String,
+    pub duration_sec: f64,
+    pub frames: Vec<FilmstripFrame>,
+    pub cache_hit: bool,
+    pub fallback_reason: Option<String>,
+}
+
 #[derive(Debug, Clone)]
 pub struct ThumbnailCacheConfig {
     pub cache_dir: PathBuf,
@@ -495,6 +515,100 @@ impl ThumbnailService {
         Ok(generated)
     }
 
+    /// Generates an evenly distributed video filmstrip using bounded background FFmpeg
+    /// fast-seeking (`-ss` before `-i`), disk-cached per frame, with cancellation and
+    /// progressive per-frame callback support.
+    pub async fn generate_video_filmstrip<F>(
+        &self,
+        source_path: &str,
+        count: u32,
+        width: u32,
+        request_id: Option<String>,
+        on_frame: F,
+    ) -> Result<VideoFilmstripResult, ThumbnailError>
+    where
+        F: FnMut(&FilmstripFrame) + Send + 'static,
+    {
+        let source_pb = PathBuf::from(source_path.trim());
+        if source_path.trim().is_empty() || !source_pb.is_file() {
+            return Err(ThumbnailError::SourceNotFound(source_path.to_string()));
+        }
+
+        let frame_count = count.clamp(2, 24);
+        let max_edge = width.clamp(64, 320);
+        let source_tag = normalize_source_tag(source_path);
+
+        let meta = fs::metadata(&source_pb)?;
+        let size_bytes = meta.len();
+        let (mtime_secs, mtime_nanos) = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| (d.as_secs(), d.subsec_nanos()))
+            .unwrap_or((0, 0));
+
+        // Register optional cancellation flag so `cancel_request(request_id)` works seamlessly
+        let cancel_flag = Arc::new(AtomicBool::new(false));
+        if let Some(ref req_id) = request_id {
+            if let Ok(mut flags) = self.cancel_flags.lock() {
+                flags.insert(req_id.clone(), Arc::clone(&cancel_flag));
+            }
+        }
+        struct FilmstripCancelGuard<'a> {
+            service: &'a ThumbnailService,
+            req_id: Option<String>,
+        }
+        impl Drop for FilmstripCancelGuard<'_> {
+            fn drop(&mut self) {
+                if let Some(ref id) = self.req_id {
+                    if let Ok(mut flags) = self.service.cancel_flags.lock() {
+                        flags.remove(id);
+                    }
+                }
+            }
+        }
+        let _cancel_guard = FilmstripCancelGuard {
+            service: self,
+            req_id: request_id,
+        };
+
+        // Acquire single heavy concurrency permit for the entire filmstrip to avoid
+        // spawning many concurrent FFmpeg processes.
+        let _permit = self
+            .heavy_sem
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(|_| ThumbnailError::Cancelled)?;
+
+        if cancel_flag.load(Ordering::SeqCst) {
+            return Err(ThumbnailError::Cancelled);
+        }
+
+        let cache_dir = self.config.cache_dir.clone();
+        let flag_clone = Arc::clone(&cancel_flag);
+
+        let result = tokio::task::spawn_blocking(move || {
+            generate_video_filmstrip_blocking(
+                &source_pb,
+                &source_tag,
+                mtime_secs,
+                mtime_nanos,
+                size_bytes,
+                frame_count,
+                max_edge,
+                &cache_dir,
+                &flag_clone,
+                on_frame,
+            )
+        })
+        .await
+        .map_err(|e| ThumbnailError::GenerationFailed(format!("Filmstrip task join error: {}", e)))??;
+
+        self.evict_disk_cache_if_needed();
+        Ok(result)
+    }
+
     /// Safely fetches a remote media thumbnail from an allowlisted CDN (only called from backend
     /// with URLs produced by verified `yt-dlp` analysis — NEVER from arbitrary frontend input),
     /// validates every redirect & resolved IP (anti-SSRF), decodes with pixel caps, and stores
@@ -713,6 +827,218 @@ fn compute_remote_cache_key(url: &str, max_w: u32, max_h: u32) -> String {
     format!("thumb_dl_{}_{}", u_hash, p_hash)
 }
 
+/// Computes evenly distributed representative timestamps (in seconds) across a video's duration.
+/// Each timestamp sits at the center of its segment `((i + 0.5) / count) * duration`, avoiding
+/// black lead-in at exact `0.0` and EOF seek failures at exact `duration`.
+pub fn compute_filmstrip_timestamps(duration_sec: f64, count: u32) -> Vec<f64> {
+    let n = count.clamp(1, 24);
+    if !duration_sec.is_finite() || duration_sec <= 0.0 {
+        return vec![0.0; n as usize];
+    }
+    let safe_max = (duration_sec - 0.05).max(0.0);
+    (0..n)
+        .map(|i| {
+            let frac = (i as f64 + 0.5) / (n as f64);
+            let ts = (frac * duration_sec).clamp(0.0, safe_max);
+            (ts * 1000.0).round() / 1000.0
+        })
+        .collect()
+}
+
+fn compute_filmstrip_frame_key(
+    normalized_source: &str,
+    mtime_secs: u64,
+    mtime_nanos: u32,
+    size_bytes: u64,
+    count: u32,
+    max_edge: u32,
+    index: u32,
+) -> String {
+    let src_hash = source_hash_prefix(normalized_source);
+    let params_str = format!(
+        "filmstrip|{}|{}|{}|{}|{}|{}",
+        mtime_secs, mtime_nanos, size_bytes, count, max_edge, index
+    );
+    let params_hash = format!("{:016x}", fnv1a_64(&params_str));
+    format!("thumb_{}_fs_{}_{:02}", src_hash, params_hash, index)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn generate_video_filmstrip_blocking<F>(
+    source_path: &Path,
+    source_tag: &str,
+    mtime_secs: u64,
+    mtime_nanos: u32,
+    size_bytes: u64,
+    count: u32,
+    max_edge: u32,
+    cache_dir: &Path,
+    cancel_flag: &AtomicBool,
+    mut on_frame: F,
+) -> Result<VideoFilmstripResult, ThumbnailError>
+where
+    F: FnMut(&FilmstripFrame),
+{
+    if cancel_flag.load(Ordering::SeqCst) {
+        return Err(ThumbnailError::Cancelled);
+    }
+
+    let Some(bins) = get_ffmpeg_binaries() else {
+        return Ok(VideoFilmstripResult {
+            status: "fallback".to_string(),
+            duration_sec: 0.0,
+            frames: Vec::new(),
+            cache_hit: false,
+            fallback_reason: Some("ffmpeg_unavailable".to_string()),
+        });
+    };
+
+    let probed = probe_media(source_path).map_err(|e| {
+        ThumbnailError::GenerationFailed(format!("Failed to probe video for filmstrip: {}", e))
+    })?;
+    let duration_sec = probed
+        .duration_sec
+        .filter(|d| d.is_finite() && *d > 0.0)
+        .unwrap_or(0.0);
+
+    if duration_sec <= 0.0 {
+        return Ok(VideoFilmstripResult {
+            status: "fallback".to_string(),
+            duration_sec: 0.0,
+            frames: Vec::new(),
+            cache_hit: false,
+            fallback_reason: Some("unknown_duration".to_string()),
+        });
+    }
+
+    let timestamps = compute_filmstrip_timestamps(duration_sec, count);
+    let mut frames = Vec::with_capacity(timestamps.len());
+    let mut all_cache_hits = true;
+
+    for (idx, ts) in timestamps.iter().copied().enumerate() {
+        if cancel_flag.load(Ordering::SeqCst) {
+            return Err(ThumbnailError::Cancelled);
+        }
+
+        let frame_key = compute_filmstrip_frame_key(
+            source_tag,
+            mtime_secs,
+            mtime_nanos,
+            size_bytes,
+            count,
+            max_edge,
+            idx as u32,
+        );
+
+        // Check disk cache first for this frame
+        let mut cached_frame: Option<FilmstripFrame> = None;
+        for ext in ["webp", "jpg", "png"] {
+            let p = cache_dir.join(format!("{}.{}", frame_key, ext));
+            if p.is_file() {
+                if let Ok(m) = fs::metadata(&p) {
+                    if m.len() > 0 {
+                        let (w, h) = ImageReader::open(&p)
+                            .ok()
+                            .and_then(|r| r.with_guessed_format().ok())
+                            .and_then(|r| r.into_dimensions().ok())
+                            .unwrap_or((max_edge, max_edge));
+                        cached_frame = Some(FilmstripFrame {
+                            index: idx as u32,
+                            timestamp_sec: ts,
+                            thumbnail_path: p.display().to_string(),
+                            width: w,
+                            height: h,
+                        });
+                        break;
+                    } else {
+                        let _ = fs::remove_file(&p);
+                    }
+                }
+            }
+        }
+
+        if let Some(frame) = cached_frame {
+            on_frame(&frame);
+            frames.push(frame);
+            continue;
+        }
+
+        all_cache_hits = false;
+
+        // Extract single frame via fast input seeking (never decodes whole video to RAM).
+        // FFmpeg autorotates portrait/rotation metadata by default; scale preserves aspect ratio.
+        let extracted = extract_video_frame_ffmpeg(
+            &bins.ffmpeg_path,
+            source_path,
+            ts,
+            max_edge,
+            max_edge,
+            cancel_flag,
+        )
+        .or_else(|| {
+            if cancel_flag.load(Ordering::SeqCst) {
+                return None;
+            }
+            let fallback_ts = (ts - 0.5).max(0.0);
+            extract_video_frame_ffmpeg(
+                &bins.ffmpeg_path,
+                source_path,
+                fallback_ts,
+                max_edge,
+                max_edge,
+                cancel_flag,
+            )
+        });
+
+        if cancel_flag.load(Ordering::SeqCst) {
+            return Err(ThumbnailError::Cancelled);
+        }
+
+        if let Some(frame_bytes) = extracted {
+            if let Ok(img) = image::load_from_memory(&frame_bytes) {
+                if let Ok(saved) = save_resized_dynamic_image(
+                    &img,
+                    max_edge,
+                    max_edge,
+                    cache_dir,
+                    &frame_key,
+                    "video",
+                ) {
+                    if let Some(thumb_path) = saved.thumbnail_path {
+                        let frame = FilmstripFrame {
+                            index: idx as u32,
+                            timestamp_sec: ts,
+                            thumbnail_path: thumb_path,
+                            width: saved.width.unwrap_or(max_edge),
+                            height: saved.height.unwrap_or(max_edge),
+                        };
+                        on_frame(&frame);
+                        frames.push(frame);
+                    }
+                }
+            }
+        }
+    }
+
+    if frames.is_empty() {
+        return Ok(VideoFilmstripResult {
+            status: "fallback".to_string(),
+            duration_sec,
+            frames: Vec::new(),
+            cache_hit: false,
+            fallback_reason: Some("filmstrip_extraction_failed".to_string()),
+        });
+    }
+
+    Ok(VideoFilmstripResult {
+        status: "ready".to_string(),
+        duration_sec,
+        frames,
+        cache_hit: all_cache_hits,
+        fallback_reason: None,
+    })
+}
+
 pub fn resolve_thumbnail_kind(path: &Path, requested: ThumbnailKind) -> ThumbnailKind {
     if requested != ThumbnailKind::Auto && requested != ThumbnailKind::Download {
         return requested;
@@ -910,7 +1236,7 @@ fn extract_video_frame_ffmpeg(
     let mut cmd = Command::new(ffmpeg_path);
     cmd.args(["-hide_banner", "-loglevel", "error"]);
     if seek_sec > 0.05 {
-        cmd.args(["-ss", &format!("{:.2}", seek_sec)]);
+        cmd.args(["-ss", &format!("{:.3}", seek_sec)]);
     }
     cmd.arg("-i")
         .arg(source_path)
@@ -1932,6 +2258,183 @@ mod tests {
         assert_eq!(
             redact_url_for_log("https://scontent.cdninstagram.com/a.jpg?oh=secret123&oe=456"),
             "https://scontent.cdninstagram.com/a.jpg?[redacted]"
+        );
+    }
+
+    #[test]
+    fn filmstrip_timestamps_are_evenly_distributed_and_bounded() {
+        let ts = compute_filmstrip_timestamps(12.0, 6);
+        assert_eq!(ts.len(), 6);
+        // Expected segment centers: 1.0, 3.0, 5.0, 7.0, 9.0, 11.0
+        for (i, expected) in [1.0, 3.0, 5.0, 7.0, 9.0, 11.0].iter().enumerate() {
+            assert!(
+                (ts[i] - expected).abs() < 0.01,
+                "frame {} expected {}, got {}",
+                i,
+                expected,
+                ts[i]
+            );
+        }
+        // Strictly monotonic and within bounds
+        for w in ts.windows(2) {
+            assert!(w[0] < w[1]);
+        }
+        assert!(ts.last().copied().unwrap() < 12.0);
+
+        // Zero / non-finite duration falls back safely
+        assert_eq!(compute_filmstrip_timestamps(0.0, 4), vec![0.0; 4]);
+        assert_eq!(compute_filmstrip_timestamps(f64::NAN, 3), vec![0.0; 3]);
+    }
+
+    #[tokio::test]
+    async fn video_filmstrip_extraction_caching_portrait_rotation_and_cancel() {
+        let Some(bins) = get_ffmpeg_binaries() else {
+            return;
+        };
+
+        let temp = tempfile::tempdir().expect("tempdir");
+        let cache_dir = temp.path().join("cache");
+        let service = Arc::new(ThumbnailService::new(ThumbnailCacheConfig {
+            cache_dir: cache_dir.clone(),
+            memory_max_entries: 16,
+            disk_max_bytes: 16 * 1024 * 1024,
+            disk_max_entries: 100,
+        }));
+
+        // 1. Landscape 6s video (320x180)
+        let landscape_path = temp.path().join("landscape.mp4");
+        let status = Command::new(&bins.ffmpeg_path)
+            .args([
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=320x180:rate=15:duration=6",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "ultrafast",
+                "-pix_fmt",
+                "yuv420p",
+            ])
+            .arg(&landscape_path)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .expect("ffmpeg landscape");
+        assert!(status.success(), "failed to create landscape test video");
+
+        let progressive_count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let prog_clone = Arc::clone(&progressive_count);
+        let res1 = service
+            .generate_video_filmstrip(
+                &landscape_path.display().to_string(),
+                6,
+                160,
+                Some("req-land-1".to_string()),
+                move |_| {
+                    prog_clone.fetch_add(1, Ordering::SeqCst);
+                },
+            )
+            .await
+            .expect("filmstrip landscape");
+
+        assert_eq!(res1.status, "ready");
+        assert!(!res1.cache_hit);
+        assert_eq!(res1.frames.len(), 6);
+        assert_eq!(progressive_count.load(Ordering::SeqCst), 6);
+        assert!((res1.duration_sec - 6.0).abs() < 0.5);
+        for (i, frame) in res1.frames.iter().enumerate() {
+            assert_eq!(frame.index, i as u32);
+            assert!(Path::new(&frame.thumbnail_path).is_file());
+            assert!(
+                frame.width > frame.height,
+                "expected landscape frame, got {}x{}",
+                frame.width,
+                frame.height
+            );
+            assert!(frame.width <= 160);
+        }
+
+        // Second call must hit disk cache
+        let res2 = service
+            .generate_video_filmstrip(
+                &landscape_path.display().to_string(),
+                6,
+                160,
+                Some("req-land-2".to_string()),
+                |_| {},
+            )
+            .await
+            .expect("filmstrip landscape cached");
+        assert_eq!(res2.status, "ready");
+        assert!(res2.cache_hit);
+        assert_eq!(res2.frames.len(), 6);
+
+        // 2. Rotated video (320x180 encoded with 90-degree display rotation -> portrait output)
+        let rotated_path = temp.path().join("rotated_portrait.mp4");
+        let status_rot = Command::new(&bins.ffmpeg_path)
+            .args([
+                "-y",
+                "-display_rotation",
+                "90",
+                "-i",
+            ])
+            .arg(&landscape_path)
+            .args(["-c", "copy"])
+            .arg(&rotated_path)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .expect("ffmpeg rotated");
+        assert!(status_rot.success(), "failed to create rotated video");
+
+        let res_rot = service
+            .generate_video_filmstrip(
+                &rotated_path.display().to_string(),
+                4,
+                160,
+                Some("req-rot-1".to_string()),
+                |_| {},
+            )
+            .await
+            .expect("filmstrip rotated");
+        assert_eq!(res_rot.status, "ready");
+        assert_eq!(res_rot.frames.len(), 4);
+        for frame in &res_rot.frames {
+            assert!(
+                frame.height > frame.width,
+                "expected autorotated portrait frame (height > width), got {}x{}",
+                frame.width,
+                frame.height
+            );
+            assert!(frame.height <= 160);
+        }
+
+        // 3. Cancellation test: cancel immediately after starting a fresh uncached request
+        let svc_cancel = Arc::clone(&service);
+        let path_cancel = landscape_path.display().to_string();
+        let req_cancel = "req-cancel-mid".to_string();
+        let req_cancel_trigger = req_cancel.clone();
+
+        // Trigger cancellation as soon as frame 0 is emitted (guarantees mid-flight cancellation)
+        let svc_for_cb = Arc::clone(&service);
+        let cancel_result = svc_cancel
+            .generate_video_filmstrip(
+                &path_cancel,
+                12,
+                140,
+                Some(req_cancel),
+                move |_| {
+                    svc_for_cb.cancel_request(&req_cancel_trigger);
+                },
+            )
+            .await;
+
+        assert!(
+            matches!(cancel_result, Err(ThumbnailError::Cancelled)),
+            "expected Cancelled error, got {:?}",
+            cancel_result
         );
     }
 }

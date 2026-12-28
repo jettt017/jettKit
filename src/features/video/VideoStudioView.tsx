@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import videoGlassIcon from "../../assets/icons/video-glass.webp";
 import { GlassSelect } from "../../components/GlassSelect";
+import { VideoFilmstripTimeline } from "./VideoFilmstripTimeline";
 import { formatBytes, getJettKitService } from "../../services";
 import { resolveMediaUrl } from "../../services/mediaUrl";
 import type {
@@ -103,6 +104,7 @@ export function VideoStudioView({
   const [trimStart, setTrimStart] = useState(0);
   const [trimEnd, setTrimEnd] = useState(durationSec);
   const [videoLoadError, setVideoLoadError] = useState(false);
+  const previewRangeActiveRef = useRef(false);
   const mediaSrc = resolveMediaUrl(activeInput?.path, objectUrl);
 
   useEffect(() => {
@@ -226,20 +228,46 @@ export function VideoStudioView({
     };
   }, [objectUrl]);
 
+  // Smooth playhead synchronization with <video> playback via requestAnimationFrame
+  useEffect(() => {
+    if (!isPlaying || !mediaSrc) return;
+    let rafId = 0;
+    const tick = () => {
+      const el = videoElRef.current;
+      if (el) {
+        const cur = el.currentTime;
+        if (previewRangeActiveRef.current && cur >= trimEnd) {
+          el.pause();
+          el.currentTime = trimEnd;
+          previewRangeActiveRef.current = false;
+          setCurrentTime(trimEnd);
+          setIsPlaying(false);
+          return;
+        }
+        setCurrentTime(cur);
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [isPlaying, mediaSrc, trimEnd]);
+
   // Simulated playback timer when using demo sample (no real video element src)
   useEffect(() => {
     if (!isPlaying || mediaSrc) return;
     const id = window.setInterval(() => {
       setCurrentTime((prev) => {
-        if (prev + 1 >= durationSec) {
+        const stopAt = previewRangeActiveRef.current ? trimEnd : durationSec;
+        if (prev + 1 >= stopAt) {
+          previewRangeActiveRef.current = false;
           setIsPlaying(false);
-          return 0;
+          return mode === "trim" ? trimStart : 0;
         }
         return prev + 1;
       });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [isPlaying, mediaSrc, durationSec]);
+  }, [isPlaying, mediaSrc, durationSec, mode, trimStart, trimEnd]);
 
   const handleBrowseNativeOrFile = async () => {
     if (isNative && service.pickVideoFile && service.inspectPath) {
@@ -325,6 +353,7 @@ export function VideoStudioView({
   };
 
   const togglePlay = () => {
+    previewRangeActiveRef.current = false;
     if (videoElRef.current && mediaSrc) {
       if (isPlaying) {
         videoElRef.current.pause();
@@ -338,6 +367,38 @@ export function VideoStudioView({
     } else {
       setIsPlaying((p) => !p);
     }
+  };
+
+  const handleTrimRangeChange = (nextStart: number, nextEnd: number) => {
+    const safeDur = Math.max(0.1, durationSec);
+    const clampedS = Math.max(0, Math.min(nextStart, safeDur));
+    const clampedE = Math.max(clampedS, Math.min(nextEnd, safeDur));
+    setTrimStart(clampedS);
+    setTrimEnd(clampedE);
+  };
+
+  const handlePreviewSelection = () => {
+    if (!trimValid) return;
+    previewRangeActiveRef.current = true;
+    seekTo(trimStart);
+    if (videoElRef.current && mediaSrc) {
+      void videoElRef.current
+        .play()
+        .then(() => setIsPlaying(true))
+        .catch(() => {
+          previewRangeActiveRef.current = false;
+          setIsPlaying(false);
+        });
+    } else {
+      setIsPlaying(true);
+    }
+  };
+
+  const handleResetSelection = () => {
+    previewRangeActiveRef.current = false;
+    setTrimStart(0);
+    setTrimEnd(durationSec);
+    seekTo(0);
   };
 
   const effectiveAudioKbps = activeInput?.hasAudio === false ? 0 : audioBitrateKbps;
@@ -940,47 +1001,21 @@ export function VideoStudioView({
                 />
               </div>
 
-              {/* Synchronized Timeline Strip */}
-              <div className="studio-card rounded-[16px] p-3.5">
-                <div className="relative grid grid-cols-6 gap-1.5 overflow-hidden rounded-[10px]">
-                  {[0, 1, 2, 3, 4, 5].map((idx) => {
-                    const segStart = (durationSec / 6) * idx;
-                    const segEnd = (durationSec / 6) * (idx + 1);
-                    const isCurrent =
-                      currentTime >= segStart && currentTime <= segEnd;
-                    return (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => seekTo(segStart)}
-                        className={`h-14 cursor-pointer rounded-[8px] border transition-colors ${
-                          isCurrent
-                            ? "border-violet-500 ring-1 ring-violet-500/40"
-                            : "border-transparent opacity-80 hover:opacity-100"
-                        } bg-gradient-to-br from-violet-500/30 via-indigo-500/25 to-sky-500/25`}
-                        aria-label={`Jump to ${formatTime(segStart)}`}
-                      />
-                    );
-                  })}
-
-                  {/* Playhead indicator */}
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-y-0 w-0.5 bg-violet-500 shadow-[0_0_8px_rgba(139,92,246,0.9)]"
-                    style={{
-                      left: `${Math.min(100, (currentTime / Math.max(1, durationSec)) * 100)}%`,
-                    }}
-                  />
-                </div>
-
-                <div className="mt-2 flex justify-between text-[11px] text-[var(--text-muted)]">
-                  <span>00:00</span>
-                  <span>{formatTime(durationSec * 0.25)}</span>
-                  <span>{formatTime(durationSec * 0.5)}</span>
-                  <span>{formatTime(durationSec * 0.75)}</span>
-                  <span>{formatTime(durationSec)}</span>
-                </div>
-              </div>
+              {/* Real Filmstrip Timeline & Trim Handles */}
+              <VideoFilmstripTimeline
+                sourcePath={activeInput.path}
+                sourceId={activeInput.id}
+                durationSec={durationSec}
+                currentTime={currentTime}
+                isTrimMode={mode === "trim"}
+                trimStart={trimStart}
+                trimEnd={trimEnd}
+                isPlaying={isPlaying}
+                onSeek={seekTo}
+                onTrimChange={handleTrimRangeChange}
+                onPreviewSelection={handlePreviewSelection}
+                onResetSelection={handleResetSelection}
+              />
             </div>
             )}
 
@@ -1035,38 +1070,56 @@ export function VideoStudioView({
 
                 {/* Trim range inputs */}
                 {mode === "trim" && (
-                  <div className="grid grid-cols-2 gap-3 rounded-[14px] bg-[var(--bg-elevated)] p-3.5">
-                    <div>
-                      <label htmlFor="trim-start" className="text-[12px] font-medium text-[var(--text-secondary)]">
-                        Start (sec)
-                      </label>
-                      <input
-                        id="trim-start"
-                        type="number"
-                        min={0}
-                        max={durationSec - 1}
-                        value={trimStart}
-                        onChange={(e) => {
-                          const v = Number(e.target.value);
-                          setTrimStart(v);
-                          seekTo(v);
-                        }}
-                        className="mt-1 w-full rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-[14px]"
-                      />
+                  <div className="space-y-2.5 rounded-[14px] bg-[var(--bg-elevated)] p-3.5">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label htmlFor="trim-start" className="text-[12px] font-medium text-[var(--text-secondary)]">
+                          Start (sec)
+                        </label>
+                        <input
+                          id="trim-start"
+                          type="number"
+                          step={0.1}
+                          min={0}
+                          max={Math.max(0, durationSec - 0.2)}
+                          value={Math.round(trimStart * 100) / 100}
+                          onChange={(e) => {
+                            const v = Number(e.target.value);
+                            if (!Number.isFinite(v)) return;
+                            const clamped = Math.max(0, Math.min(v, durationSec));
+                            setTrimStart(clamped);
+                            if (clamped < trimEnd) seekTo(clamped);
+                          }}
+                          className="mt-1 w-full rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-[14px] tabular-nums"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="trim-end" className="text-[12px] font-medium text-[var(--text-secondary)]">
+                          End (sec)
+                        </label>
+                        <input
+                          id="trim-end"
+                          type="number"
+                          step={0.1}
+                          min={0.2}
+                          max={durationSec}
+                          value={Math.round(trimEnd * 100) / 100}
+                          onChange={(e) => {
+                            const v = Number(e.target.value);
+                            if (!Number.isFinite(v)) return;
+                            const clamped = Math.max(0, Math.min(v, durationSec));
+                            setTrimEnd(clamped);
+                            if (clamped > trimStart) seekTo(clamped);
+                          }}
+                          className="mt-1 w-full rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-[14px] tabular-nums"
+                        />
+                      </div>
                     </div>
-                    <div>
-                      <label htmlFor="trim-end" className="text-[12px] font-medium text-[var(--text-secondary)]">
-                        End (sec)
-                      </label>
-                      <input
-                        id="trim-end"
-                        type="number"
-                        min={1}
-                        max={durationSec}
-                        value={trimEnd}
-                        onChange={(e) => setTrimEnd(Number(e.target.value))}
-                        className="mt-1 w-full rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-[14px]"
-                      />
+                    <div className="flex items-center justify-between text-[12px] text-[var(--text-secondary)]">
+                      <span>Selected duration</span>
+                      <strong className="tabular-nums text-[var(--text-primary)]">
+                        {trimValid ? `${(trimEnd - trimStart).toFixed(1)}s` : "Invalid range"}
+                      </strong>
                     </div>
                   </div>
                 )}
