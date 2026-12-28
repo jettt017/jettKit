@@ -79,11 +79,13 @@ jobs:
       - name: Run Stripped-PATH Automated Functional Smoke Tests
         shell: pwsh
         run: |
+          $py = (Get-Command python).Source
           $sourcesManifest = Get-Content 'scripts/ytdlp-build-sources.json' -Raw -Encoding UTF8 | ConvertFrom-Json
           powershell -ExecutionPolicy Bypass -File scripts/test-minimal-ytdlp.ps1 `
             -ExePath 'C:\ytbuild\out-a\yt-dlp.exe' `
             -ExpectedVersion $sourcesManifest.ytdlp.version `
-            -ReportPath 'C:\ytbuild\artifacts\reports\smoke-test-report.json'
+            -ReportPath 'C:\ytbuild\artifacts\reports\smoke-test-report.json' `
+            -PythonExe $py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Package Binary Bundle (JettKit-ytdlp-Minimal-win64.zip + .sha256 + summary)

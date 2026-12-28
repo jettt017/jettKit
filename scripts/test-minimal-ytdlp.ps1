@@ -15,7 +15,8 @@ param(
   [Parameter(Mandatory = $true)]
   [string]$ExpectedVersion,
   [Parameter(Mandatory = $true)]
-  [string]$ReportPath
+  [string]$ReportPath,
+  [string]$PythonExe = 'python'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -125,7 +126,7 @@ $localHttpPass = $false
 $localHttpNote = ''
 try {
   # Create synthetic 256 KiB payload with MP4 ftyp header so yt-dlp generic HTTP downloader accepts it cleanly
-  $payloadPath = Join-Path $smokeTmp 'source-sample.mp4'
+  $payloadPath = Join-Path $smokeTmp 'sample.mp4'
   $bytes = New-Object byte[] (256 * 1024)
   $rng = [System.Random]::new(42)
   $rng.NextBytes($bytes)
@@ -135,47 +136,20 @@ try {
   [System.IO.File]::WriteAllBytes($payloadPath, $bytes)
   $expectedPayloadSha = Get-Sha256Hex $payloadPath
 
-  # Pick an ephemeral TCP port and start a tiny single-file HttpListener in a background PowerShell runspace
+  # Pick an ephemeral TCP port and start Python's built-in http.server on 127.0.0.1
   $tcp = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
   $tcp.Start()
   $port = ([System.Net.IPEndPoint]$tcp.LocalEndpoint).Port
   $tcp.Stop()
 
-  $serverScript = {
-    param($port, $payloadPath)
-    $listener = [System.Net.HttpListener]::new()
-    $listener.Prefixes.Add("http://127.0.0.1:$port/")
-    $listener.Start()
-    try {
-      $data = [System.IO.File]::ReadAllBytes($payloadPath)
-      $deadline = (Get-Date).AddSeconds(25)
-      while ((Get-Date) -lt $deadline) {
-        $async = $listener.BeginGetContext($null, $null)
-        if ($async.AsyncWaitHandle.WaitOne(500)) {
-          $ctx = $listener.EndGetContext($async)
-          $ctx.Response.StatusCode = 200
-          $ctx.Response.ContentType = 'video/mp4'
-          $ctx.Response.ContentLength64 = $data.Length
-          if ($ctx.Request.HttpMethod -ne 'HEAD') {
-            $ctx.Response.OutputStream.Write($data, 0, $data.Length)
-          }
-          $ctx.Response.Close()
-        }
-      }
-    } finally {
-      $listener.Stop()
-      $listener.Close()
-    }
-  }
-  $psSrv = [powershell]::Create().AddScript($serverScript).AddArgument($port).AddArgument($payloadPath)
-  $srvHandle = $psSrv.BeginInvoke()
-  Start-Sleep -Milliseconds 300
+  $srvProc = Start-Process -FilePath $PythonExe -ArgumentList @('-m', 'http.server', "$port", '--bind', '127.0.0.1', '--directory', $smokeTmp) -PassThru -WindowStyle Hidden
+  Start-Sleep -Milliseconds 800
 
   $dlOut = Join-Path $smokeTmp 'downloaded.mp4'
   $dlArgs = "--ignore-config --no-cookies-from-browser --no-playlist --no-warnings --socket-timeout 10 -o `"$dlOut`" -- http://127.0.0.1:$port/sample.mp4"
   $dlRes = Invoke-StrippedPathProcess -FilePath $ExePath -Arguments $dlArgs -TimeoutMs 25000
 
-  try { $psSrv.Stop(); $psSrv.Dispose() } catch {}
+  try { if ($srvProc -and -not $srvProc.HasExited) { $srvProc.Kill(); $srvProc.WaitForExit(3000) | Out-Null } } catch {}
 
   if ($dlRes.exitCode -eq 0 -and (Test-Path $dlOut)) {
     $actualSha = Get-Sha256Hex $dlOut
